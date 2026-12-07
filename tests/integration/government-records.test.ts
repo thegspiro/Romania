@@ -165,6 +165,82 @@ describe.skipIf(!available)('government records', () => {
     expect(corpus.hits.map((hit) => hit.id)).toEqual([id]);
   });
 
+  it('finds a source by its declassification or release date', async () => {
+    const id = await makeRecord('Situation in Romania', 'public', {
+      declassifiedOn: '1998-04-02',
+      releasedOn: '2003-11-17',
+    });
+    await makeRecord('Another Cable', 'public', { declassifiedOn: '2005-01-09' });
+
+    for (const viewer of [admin, ANONYMOUS]) {
+      expect((await listSources(harness.pool, viewer, { search: '1998-04-02' })).items).toEqual([
+        expect.objectContaining({ id }),
+      ]);
+      expect(
+        (await searchCorpus(harness.pool, viewer, '2003-11')).hits.map((hit) => hit.id),
+      ).toEqual([id]);
+    }
+  });
+
+  it('never surfaces a private record by its dates', async () => {
+    await makeRecord('Secret Cable', 'private', { declassifiedOn: '1998-04-02' });
+
+    expect((await listSources(harness.pool, ANONYMOUS, { search: '1998-04-02' })).total).toBe(0);
+    expect((await searchCorpus(harness.pool, ANONYMOUS, '1998-04-02')).total).toBe(0);
+    expect((await listSources(harness.pool, admin, { search: '1998-04-02' })).total).toBe(1);
+  });
+
+  describe('a number imported with the source', () => {
+    async function importedReport(): Promise<number> {
+      const id = await makeRecord('Intelligence Report', 'private', {});
+      // What a Zotero sync stores: a whole CSL item, including a field the
+      // editor has no input for.
+      await harness.pool.query(
+        `UPDATE source_detail SET csl_json = JSON_SET(csl_json, '$.number', 'IR-42')
+          WHERE content_item_id = ?`,
+        [id],
+      );
+      return id;
+    }
+
+    it('survives a form save that records a catalogue identifier', async () => {
+      const id = await importedReport();
+
+      await updateSource(
+        harness.pool,
+        id,
+        sourceInput({
+          title: 'Intelligence Report',
+          cslType: 'manuscript',
+          government: government({ crestNumber: CREST }),
+        }),
+      );
+
+      const source = await findSourceById(harness.pool, id, admin);
+      expect(source?.csl.number).toBe('IR-42');
+      expect(source?.citableCsl.number).toBe('IR-42');
+      expect(source?.government?.crestNumber).toBe(CREST);
+    });
+
+    it('survives a save that does not touch the record at all', async () => {
+      const id = await importedReport();
+      await updateSource(harness.pool, id, sourceInput({ title: 'Renamed' }));
+      expect((await findSourceById(harness.pool, id, admin))?.csl.number).toBe('IR-42');
+    });
+
+    it('is still filled from the record when the source never had one', async () => {
+      const id = await makeRecord('Situation in Romania', 'private', {});
+      await updateSource(
+        harness.pool,
+        id,
+        sourceInput({ cslType: 'manuscript', government: government({ crestNumber: CREST }) }),
+      );
+      const source = await findSourceById(harness.pool, id, admin);
+      expect(source?.csl.number).toBeUndefined();
+      expect(source?.citableCsl.number).toBe(CREST);
+    });
+  });
+
   it('never surfaces a private record by its identifiers', async () => {
     await makeRecord('Secret Cable', 'private', {
       crestNumber: CREST,

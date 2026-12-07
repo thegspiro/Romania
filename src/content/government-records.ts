@@ -64,10 +64,15 @@ export type GovernmentRecord = Record<TextField | DateField, string | null>;
  *
  * Every text field rather than a hand-picked few: a researcher who remembers
  * only "it was the Bucharest legation, to the Secretary" should find it too.
+ * The two dates are included as well -- they are stamped on the released copy
+ * and are how a batch of releases is remembered. MySQL compares a DATE with
+ * `LIKE` through its 'YYYY-MM-DD' text, so "1998-04" finds every document
+ * declassified that month.
  */
-export const GOVERNMENT_SEARCH_COLUMNS: readonly string[] = GOVERNMENT_TEXT_FIELDS.map(
-  (entry) => entry.column,
-);
+export const GOVERNMENT_SEARCH_COLUMNS: readonly string[] = [
+  ...GOVERNMENT_TEXT_FIELDS.map((entry) => entry.column),
+  ...GOVERNMENT_DATE_FIELDS.map((entry) => entry.column),
+];
 
 /** Columns to add to a SELECT that LEFT JOINs the table as `alias`. */
 export function governmentSelectColumns(alias: string): string {
@@ -264,6 +269,23 @@ export function naraLocation(record: GovernmentRecord): string | null {
   return parts.length === 0 ? null : parts.join(', ');
 }
 
+/**
+ * Whether the vendored Chicago style reads `genre` on this item as the item's
+ * relation to the work containing it rather than as a document type.
+ *
+ * For a chapter with a container title, and a journal article with a container
+ * and volume title, the style prints "[genre] to [container]" -- the shape of
+ * "Introduction to" or "Supplement to" (CMOS 14.12, 14.14). A FRUS document
+ * catalogued as a chapter of its volume would otherwise become "Telegram to
+ * Foreign Relations of the United States" instead of "in". The conditions
+ * mirror the style's own `<else-if>` tests, so they change only if it does.
+ */
+function genreRelatesToContainer(item: CslItem): boolean {
+  if (isEmpty(item['container-title'])) return false;
+  if (item.type === 'chapter') return true;
+  return item.type === 'article-journal' && !isEmpty(item['volume-title']);
+}
+
 function isEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
@@ -275,7 +297,8 @@ function isEmpty(value: unknown): boolean {
  * only where that variable is absent, so a footnote the operator has already
  * shaped by hand -- or that came from Zotero -- renders exactly as before:
  *
- *   genre            <- document type             "Telegram"
+ *   genre            <- document type             "Telegram"  (not for a part of a
+ *                                                              published volume)
  *   number           <- cable number, else CREST  "Telegram no. 312"
  *   archive_location <- NARA RG, entry, box, folder
  *   archive          <- release collection
@@ -296,7 +319,7 @@ export function citableCsl(csl: CslItem, record: GovernmentRecord | null): CslIt
     if (value !== null && isEmpty(item[key])) item[key] = value;
   };
 
-  fill('genre', record.documentType);
+  if (!genreRelatesToContainer(item)) fill('genre', record.documentType);
   fill('number', record.cableNumber ?? record.crestNumber);
   fill('archive_location', naraLocation(record));
   fill('archive', record.releaseCollection);

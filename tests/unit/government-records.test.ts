@@ -87,6 +87,61 @@ describe('citableCsl', () => {
     expect(item).toEqual(TELEGRAM);
   });
 
+  describe('a document published as part of a volume', () => {
+    // A FRUS document catalogued as a chapter of its volume, with the original
+    // record described as a telegram beside it.
+    const FRUS_CHAPTER: CslItem = {
+      id: 'schoenfeld-to-secstate',
+      type: 'chapter',
+      title: 'The Minister in Romania (Schoenfeld) to the Secretary of State',
+      'container-title': 'Foreign Relations of the United States, 1947',
+      volume: 'IV',
+      publisher: 'Government Printing Office',
+      issued: { 'date-parts': [[1972]] },
+    };
+    const TELEGRAM_RECORD = record({ documentType: 'Telegram' });
+
+    it('does not fill the genre, which the style reads as "[genre] to [volume]"', () => {
+      expect(citableCsl(FRUS_CHAPTER, TELEGRAM_RECORD).genre).toBeUndefined();
+    });
+
+    it('still cites the chapter "in" its volume, in the note and the bibliography', () => {
+      const item = citableCsl(FRUS_CHAPTER, TELEGRAM_RECORD);
+      expect(renderNote(item)).toBe(
+        '“The Minister in Romania (Schoenfeld) to the Secretary of State,” in ' +
+          '<i>Foreign Relations of the United States, 1947</i>, IV ' +
+          '(Government Printing Office, 1972).',
+      );
+      expect(renderBibliographyEntry(item)).toContain(
+        'In <i>Foreign Relations of the United States, 1947</i>',
+      );
+    });
+
+    it('keeps a genre the stored record gives it on purpose', () => {
+      const introduction: CslItem = { ...FRUS_CHAPTER, genre: 'Introduction' };
+      expect(citableCsl(introduction, TELEGRAM_RECORD).genre).toBe('Introduction');
+    });
+
+    it('fills the genre of a journal article with no volume title', () => {
+      const article: CslItem = { ...FRUS_CHAPTER, type: 'article-journal' };
+      expect(citableCsl(article, TELEGRAM_RECORD).genre).toBe('Telegram');
+    });
+
+    it('does not fill the genre of a journal article in a titled special issue', () => {
+      const article: CslItem = {
+        ...FRUS_CHAPTER,
+        type: 'article-journal',
+        'volume-title': 'Special Issue on the Cold War in the Balkans',
+      };
+      expect(citableCsl(article, TELEGRAM_RECORD).genre).toBeUndefined();
+    });
+
+    it('fills a chapter that names no container, since the style has nothing to relate it to', () => {
+      const loose: CslItem = { ...FRUS_CHAPTER, 'container-title': undefined };
+      expect(citableCsl(loose, TELEGRAM_RECORD).genre).toBe('Telegram');
+    });
+  });
+
   it('renders a Chicago note and bibliography entry through citeproc', () => {
     const item = citableCsl(
       TELEGRAM,
