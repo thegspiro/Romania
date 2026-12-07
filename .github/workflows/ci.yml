@@ -265,10 +265,17 @@ jobs:
       # relying on whatever the runner image happens to carry, because a
       # missing client would make this job fail for a reason unrelated to the
       # thing it is testing.
+      #
+      # --no-upgrade because the runner image also carries mysql-server, which
+      # pins mysql-client to its own version: when Ubuntu publishes a point
+      # release, upgrading the client drags the server along, and the server's
+      # postinst fails on the runner -- a red job before the drill has run.
+      # A client already present is all this step needs.
       - name: Install the MySQL client tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mysql-client
+          sudo apt-get install -y -qq --no-upgrade mysql-client
+          mysqldump --version
 
       - name: Build
         run: npm run build
