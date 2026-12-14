@@ -286,6 +286,22 @@ function genreRelatesToContainer(item: CslItem): boolean {
   return item.type === 'article-journal' && !isEmpty(item['volume-title']);
 }
 
+/**
+ * Whether the item is a part of a published work -- a FRUS document catalogued
+ * as a chapter of its volume, or an article in a journal.
+ *
+ * Its CSL `number` belongs to the publication, and Chicago prints it beside
+ * the container ("Foreign Relations of the United States, 1947, no. 312, IV").
+ * The original cable's number is not the publication's, so it is not filled.
+ */
+function isPartOfPublishedWork(item: CslItem): boolean {
+  if (isEmpty(item['container-title'])) return false;
+  return item.type === 'chapter' || item.type === 'article-journal';
+}
+
+/** The archive a NARA record group, entry, box and folder are a location in. */
+export const NATIONAL_ARCHIVES = 'National Archives and Records Administration';
+
 function isEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
@@ -297,16 +313,25 @@ function isEmpty(value: unknown): boolean {
  * only where that variable is absent, so a footnote the operator has already
  * shaped by hand -- or that came from Zotero -- renders exactly as before:
  *
- *   genre            <- document type             "Telegram"  (not for a part of a
- *                                                              published volume)
+ *   genre            <- document type             "Telegram"
  *   number           <- cable number, else CREST  "Telegram no. 312"
  *   archive_location <- NARA RG, entry, box, folder
- *   archive          <- release collection
+ *   archive          <- the National Archives, when that location was filled;
+ *                       otherwise the release collection
+ *
+ * The archive follows the location because Chicago prints the two as one
+ * place: "RG 59, box 6662, National Archives and Records Administration". A
+ * record group and box are a NARA location, so pairing them with "State
+ * Department FOIA Virtual Reading Room" -- where the released copy came from
+ * -- would cite a box in a reading room that has none.
  *
  * Applied at render time and never written back, so the Zotero sync, which
  * replaces `csl_json` wholesale, cannot strip it. The FRUS fields are left
  * out on purpose: a FRUS document is a chapter of a published volume and is
- * cited as one, through the ordinary CSL fields.
+ * cited as one, through the ordinary CSL fields. For the same reason a part of
+ * a published work takes no number from the original record, and no genre
+ * where the style would read it as the part's relation to the whole -- see
+ * `isPartOfPublishedWork` and `genreRelatesToContainer`.
  *
  * Every path that hands a source to citeproc or to Pandoc goes through this
  * function, so the web footnote and the compiled document agree.
@@ -320,9 +345,12 @@ export function citableCsl(csl: CslItem, record: GovernmentRecord | null): CslIt
   };
 
   if (!genreRelatesToContainer(item)) fill('genre', record.documentType);
-  fill('number', record.cableNumber ?? record.crestNumber);
-  fill('archive_location', naraLocation(record));
-  fill('archive', record.releaseCollection);
+  if (!isPartOfPublishedWork(item)) fill('number', record.cableNumber ?? record.crestNumber);
+
+  const nara = naraLocation(record);
+  const naraFilled = nara !== null && isEmpty(item.archive_location);
+  fill('archive_location', nara);
+  fill('archive', naraFilled ? NATIONAL_ARCHIVES : record.releaseCollection);
 
   return item;
 }

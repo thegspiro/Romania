@@ -294,11 +294,16 @@ and release dates, and the collection the released copy came from.
 - The record lives in its own table, `source_government_record`, which the
   Zotero sync never writes. A sync cannot erase a CREST number typed here.
 - The citation still comes from the CSL record and the vendored Chicago style.
-  Document type, cable number (or CREST number), NARA location and release
-  collection fill the CSL variables Chicago prints (`genre`, `number`,
-  `archive_location`, `archive`) **only where those are blank**, at render
-  time, so a footnote shaped by hand or by Zotero is unchanged. FRUS documents
-  are chapters of published volumes and are cited through the ordinary fields.
+  Document type, cable number (or CREST number) and NARA location fill the CSL
+  variables Chicago prints (`genre`, `number`, `archive_location`) **only where
+  those are blank**, at render time, so a footnote shaped by hand or by Zotero
+  is unchanged. A blank `archive` is filled with the National Archives and
+  Records Administration when the NARA location was filled -- Chicago prints
+  the two as one place -- and with the release collection otherwise.
+- FRUS documents are chapters of published volumes and are cited through the
+  ordinary fields. A chapter in a volume, or an article in a journal, takes no
+  number from the original record, and no document type where the style would
+  print it as "Telegram to _Foreign Relations…_".
 - The export writes the record into `sources/provenance.json` and the filled
   citation into `sources/references.json`.
 
