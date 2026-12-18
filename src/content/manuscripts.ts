@@ -860,6 +860,9 @@ export async function assembleDocument(
     sectionCount: ordered.length,
     wordCount,
     withheldCitations,
-    itemIds: [...ordered.map((section) => section.itemId), ...citedSourceIds],
+    // Once each: the outline accepts any item, a source included, and a source
+    // that is both a section and cited would otherwise be recorded twice --
+    // which the table's primary key refuses, failing the whole build.
+    itemIds: [...new Set([...ordered.map((section) => section.itemId), ...citedSourceIds])],
   };
 }

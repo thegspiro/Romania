@@ -247,6 +247,24 @@ describe.skipIf(!available)('published downloads', () => {
       expect(await recorded(adminBuild)).toEqual([chapter, cable, hidden].sort((a, b) => a - b));
     });
 
+    it('records a source once when it is both a section and cited', async () => {
+      // The outline accepts any item, so a source can be a section too. Two
+      // rows for it would break the table's primary key and fail the build.
+      const { id, chapter, cable } = await citingManuscript();
+      const added = await addSection(harness.pool, id, cable, { depth: 0, role: 'appendix' });
+      expect(added.ok).toBe(true);
+
+      const buildId = await compiled(id);
+      const rows = await queryRows<RowDataPacket & { content_item_id: number }>(
+        harness.pool,
+        'SELECT content_item_id FROM manuscript_build_item WHERE build_id = ? ORDER BY content_item_id',
+        [buildId],
+      );
+      expect(rows.map((row) => Number(row.content_item_id))).toEqual(
+        [chapter, cable].sort((a, b) => a - b),
+      );
+    });
+
     it('survives the deletion of a chapter, so the record cannot shrink', async () => {
       // Deliberately no foreign key: a cascade would delete the row and leave
       // a build that looks like it contains less and is therefore *more*
