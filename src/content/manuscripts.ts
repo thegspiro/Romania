@@ -547,11 +547,19 @@ export interface AssembledDocument {
   /** Cited sources the audience cannot see; a warning, not an error. */
   withheldCitations: string[];
   /**
-   * Every content item whose prose reached the document, in outline order.
+   * Every content item whose content reached the document: the sections, in
+   * outline order, then every source that reached the bibliography.
    *
    * Recorded so a published download can re-check, on every request, that all
    * of them are still published. The bytes are written once; this is what lets
    * the decision about them be made now rather than at compile time.
+   *
+   * A cited source is here because its catalogue reached the file: the CSL
+   * record, and with it whatever `citableCsl` filled from a government record
+   * -- cable and CREST numbers, a NARA location. Unpublishing the source must
+   * take that out of public reach, and for bytes written once the only way is
+   * to stop serving them. A citation the audience could not see is withheld
+   * from the document and contributes nothing, so it is not recorded.
    */
   itemIds: number[];
 }
@@ -795,14 +803,15 @@ export async function assembleDocument(
   const bibliography: CslItem[] = [];
   const withheldCitations: string[] = [];
   const citableSlugs = new Set<string>();
+  const citedSourceIds: number[] = [];
 
   if (citedSlugs.size > 0) {
     const slugs = [...citedSlugs];
     const placeholders = slugs.map(() => '?').join(', ');
     const visible = visibilityFilter(viewer, 'ci');
-    const rows = await queryRows<RowDataPacket & { slug: string; csl_json: unknown }>(
+    const rows = await queryRows<RowDataPacket & { id: number; slug: string; csl_json: unknown }>(
       db,
-      `SELECT ci.slug, sd.csl_json, ${governmentSelectColumns('gr')}
+      `SELECT ci.id, ci.slug, sd.csl_json, ${governmentSelectColumns('gr')}
          FROM content_item ci
          JOIN source_detail sd ON sd.content_item_id = ci.id
          LEFT JOIN source_government_record gr ON gr.content_item_id = ci.id
@@ -812,6 +821,7 @@ export async function assembleDocument(
 
     for (const row of rows) {
       citableSlugs.add(String(row.slug));
+      citedSourceIds.push(Number(row.id));
       bibliography.push(citableCsl(parseStoredCslItem(row.csl_json), governmentRecordFromRow(row)));
     }
     for (const slug of slugs) if (!citableSlugs.has(slug)) withheldCitations.push(slug);
@@ -850,6 +860,6 @@ export async function assembleDocument(
     sectionCount: ordered.length,
     wordCount,
     withheldCitations,
-    itemIds: ordered.map((section) => section.itemId),
+    itemIds: [...ordered.map((section) => section.itemId), ...citedSourceIds],
   };
 }

@@ -465,7 +465,11 @@ older, which is what a reader following a stable URL should get.
 `manuscript_build_item` is the record of what was assembled, written in the
 same transaction as the build row, and `/manuscripts/:slug/download` re-checks
 every one of those items on **every request** — invariant 3 applied to a file
-that was written once. Two decisions ride on it:
+that was written once. It holds the sections **and every source that reached
+the bibliography**, because a source's catalogue -- its CSL record and what
+`citableCsl` fills from a government record -- is printed into the file too.
+A citation the audience could not see is withheld and contributes nothing, so
+it is not recorded. Two decisions ride on it:
 
 - It has **no foreign key to `content_item`**. A cascade would delete the row
   when the chapter was deleted, leaving a build that appears to contain fewer
