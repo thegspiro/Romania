@@ -98,7 +98,7 @@ describe('toCsv', () => {
               endDate: '1941-07-06',
               endPrecision: 'day',
             }),
-            place: { title: 'Iași', href: '/places/iasi' },
+            place: { id: 7, title: 'Iași', href: '/places/iasi' },
           }),
         ],
         ORIGIN,

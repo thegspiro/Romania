@@ -560,6 +560,12 @@ export interface AssembledDocument {
    * take that out of public reach, and for bytes written once the only way is
    * to stop serving them. A citation the audience could not see is withheld
    * from the document and contributes nothing, so it is not recorded.
+   *
+   * The same holds for every other item whose catalogue text was printed: a
+   * mention written without display text prints its target's title, and a
+   * timeline block prints events, their places, and the events an undated one
+   * is placed by. A target printed only as the operator's own display text, or
+   * withheld behind the marker, put nothing of its record in the file.
    */
   itemIds: number[];
 }
@@ -776,6 +782,17 @@ export async function assembleDocument(
       canView(viewer, row.visibility) ? row.title : WITHHELD_IN_PANDOC,
     ]),
   );
+
+  // Every target whose catalogue title is about to be printed in place of
+  // display text the operator did not write. Like a cited source, the title is
+  // then in the file for good, so unpublishing the target has to stop the
+  // file being served. A mention with its own display text prints only the
+  // operator's words, and a withheld one prints the marker: neither is here.
+  const printedTitleIds = allReferences.flatMap((reference) => {
+    if (reference.kind === 'cite' || reference.argument !== undefined) return [];
+    const row = resolved.get(`${targetKind(reference.kind)}:${reference.slug}`);
+    return row !== undefined && canView(viewer, row.visibility) ? [Number(row.id)] : [];
+  });
   for (const section of sections) {
     // A section's title in this manuscript wins over its own title. Every
     // section survived the viewer's filter in `listSections`, so this cannot
@@ -790,6 +807,19 @@ export async function assembleDocument(
     db,
     [...bodies.values()].flatMap((body) => parseTimelineDirectives(body)),
     viewer,
+  );
+
+  // A chronology prints each event's title and date, its place's title, and
+  // the anchors an undated event is placed by -- whose dates also decided
+  // where it sits in the list. All of them are recorded.
+  const timelineItemIds = [...timelineEntries.values()].flatMap((entries) =>
+    entries.flatMap((entry) => [
+      entry.id,
+      ...(entry.place === null ? [] : [entry.place.id]),
+      ...(entry.bounds === null
+        ? []
+        : [...entry.bounds.after, ...entry.bounds.before].map((anchor) => anchor.id)),
+    ]),
   );
 
   // Resolved BEFORE the sections are rewritten, because the rewrite has to
@@ -863,6 +893,13 @@ export async function assembleDocument(
     // Once each: the outline accepts any item, a source included, and a source
     // that is both a section and cited would otherwise be recorded twice --
     // which the table's primary key refuses, failing the whole build.
-    itemIds: [...new Set([...ordered.map((section) => section.itemId), ...citedSourceIds])],
+    itemIds: [
+      ...new Set([
+        ...ordered.map((section) => section.itemId),
+        ...citedSourceIds,
+        ...printedTitleIds,
+        ...timelineItemIds,
+      ]),
+    ],
   };
 }

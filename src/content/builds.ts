@@ -420,9 +420,9 @@ export async function findPublicDownload(
 
   const build = toRecord(row);
   // Belt and braces, and not redundant: the query above proves the manuscript
-  // and the build are published, this proves the sections and cited sources
-  // inside the file still are. A chapter or source unpublished after the
-  // document was compiled is exactly the case the bytes cannot know about.
+  // and the build are published, this proves every item whose record is
+  // printed inside the file still is -- sections, cited sources, mentioned
+  // subjects, timeline events. One unpublished after the document was compiled is exactly the case the bytes cannot know about.
   if (build.itemCount === 0) return null;
   if ((await countWithheldItems(db, build.id)) > 0) return null;
 
