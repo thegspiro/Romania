@@ -25,6 +25,11 @@ import {
 import { slugify, uniqueSlug } from './slug.js';
 import { canView, visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { parseStoredCslItem, type CslItem } from '../citations/csl.js';
+import {
+  citableCsl,
+  governmentRecordFromRow,
+  governmentSelectColumns,
+} from './government-records.js';
 import { parseReferences, referenceHref, targetKind } from './references.js';
 import { resolveTargets } from './mentions.js';
 import {
@@ -542,11 +547,25 @@ export interface AssembledDocument {
   /** Cited sources the audience cannot see; a warning, not an error. */
   withheldCitations: string[];
   /**
-   * Every content item whose prose reached the document, in outline order.
+   * Every content item whose content reached the document: the sections, in
+   * outline order, then every source that reached the bibliography.
    *
    * Recorded so a published download can re-check, on every request, that all
    * of them are still published. The bytes are written once; this is what lets
    * the decision about them be made now rather than at compile time.
+   *
+   * A cited source is here because its catalogue reached the file: the CSL
+   * record, and with it whatever `citableCsl` filled from a government record
+   * -- cable and CREST numbers, a NARA location. Unpublishing the source must
+   * take that out of public reach, and for bytes written once the only way is
+   * to stop serving them. A citation the audience could not see is withheld
+   * from the document and contributes nothing, so it is not recorded.
+   *
+   * The same holds for every other item whose catalogue text was printed: a
+   * mention written without display text prints its target's title, and a
+   * timeline block prints events, their places, and the events an undated one
+   * is placed by. A target printed only as the operator's own display text, or
+   * withheld behind the marker, put nothing of its record in the file.
    */
   itemIds: number[];
 }
@@ -763,6 +782,17 @@ export async function assembleDocument(
       canView(viewer, row.visibility) ? row.title : WITHHELD_IN_PANDOC,
     ]),
   );
+
+  // Every target whose catalogue title is about to be printed in place of
+  // display text the operator did not write. Like a cited source, the title is
+  // then in the file for good, so unpublishing the target has to stop the
+  // file being served. A mention with its own display text prints only the
+  // operator's words, and a withheld one prints the marker: neither is here.
+  const printedTitleIds = allReferences.flatMap((reference) => {
+    if (reference.kind === 'cite' || reference.argument !== undefined) return [];
+    const row = resolved.get(`${targetKind(reference.kind)}:${reference.slug}`);
+    return row !== undefined && canView(viewer, row.visibility) ? [Number(row.id)] : [];
+  });
   for (const section of sections) {
     // A section's title in this manuscript wins over its own title. Every
     // section survived the viewer's filter in `listSections`, so this cannot
@@ -779,6 +809,19 @@ export async function assembleDocument(
     viewer,
   );
 
+  // A chronology prints each event's title and date, its place's title, and
+  // the anchors an undated event is placed by -- whose dates also decided
+  // where it sits in the list. All of them are recorded.
+  const timelineItemIds = [...timelineEntries.values()].flatMap((entries) =>
+    entries.flatMap((entry) => [
+      entry.id,
+      ...(entry.place === null ? [] : [entry.place.id]),
+      ...(entry.bounds === null
+        ? []
+        : [...entry.bounds.after, ...entry.bounds.before].map((anchor) => anchor.id)),
+    ]),
+  );
+
   // Resolved BEFORE the sections are rewritten, because the rewrite has to
   // know which citations it may emit. Only sources the viewer may see reach
   // the bibliography; a citation to one they may not see would otherwise
@@ -790,23 +833,26 @@ export async function assembleDocument(
   const bibliography: CslItem[] = [];
   const withheldCitations: string[] = [];
   const citableSlugs = new Set<string>();
+  const citedSourceIds: number[] = [];
 
   if (citedSlugs.size > 0) {
     const slugs = [...citedSlugs];
     const placeholders = slugs.map(() => '?').join(', ');
     const visible = visibilityFilter(viewer, 'ci');
-    const rows = await queryRows<RowDataPacket & { slug: string; csl_json: unknown }>(
+    const rows = await queryRows<RowDataPacket & { id: number; slug: string; csl_json: unknown }>(
       db,
-      `SELECT ci.slug, sd.csl_json
+      `SELECT ci.id, ci.slug, sd.csl_json, ${governmentSelectColumns('gr')}
          FROM content_item ci
          JOIN source_detail sd ON sd.content_item_id = ci.id
+         LEFT JOIN source_government_record gr ON gr.content_item_id = ci.id
         WHERE ci.kind = 'source' AND ci.slug IN (${placeholders}) AND ${visible.sql}`,
       [...slugs, ...visible.params],
     );
 
     for (const row of rows) {
       citableSlugs.add(String(row.slug));
-      bibliography.push(parseStoredCslItem(row.csl_json));
+      citedSourceIds.push(Number(row.id));
+      bibliography.push(citableCsl(parseStoredCslItem(row.csl_json), governmentRecordFromRow(row)));
     }
     for (const slug of slugs) if (!citableSlugs.has(slug)) withheldCitations.push(slug);
   }
@@ -844,6 +890,16 @@ export async function assembleDocument(
     sectionCount: ordered.length,
     wordCount,
     withheldCitations,
-    itemIds: ordered.map((section) => section.itemId),
+    // Once each: the outline accepts any item, a source included, and a source
+    // that is both a section and cited would otherwise be recorded twice --
+    // which the table's primary key refuses, failing the whole build.
+    itemIds: [
+      ...new Set([
+        ...ordered.map((section) => section.itemId),
+        ...citedSourceIds,
+        ...printedTitleIds,
+        ...timelineItemIds,
+      ]),
+    ],
   };
 }

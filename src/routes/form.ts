@@ -214,7 +214,7 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
     kind: 'error',
     text:
       'Something this build was compiled from is no longer published, so the file would ' +
-      'disclose it. Compile it again, or publish those sections first.',
+      'disclose it. Compile it again, or publish what it names first.',
   },
 
   geocode_queued: {

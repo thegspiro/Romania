@@ -465,7 +465,14 @@ older, which is what a reader following a stable URL should get.
 `manuscript_build_item` is the record of what was assembled, written in the
 same transaction as the build row, and `/manuscripts/:slug/download` re-checks
 every one of those items on **every request** — invariant 3 applied to a file
-that was written once. Two decisions ride on it:
+that was written once. It holds the sections **and every other item whose
+record was printed into the file**: each source that reached the bibliography
+(its CSL record and what `citableCsl` fills from a government record), each
+mention target whose title stood in for missing display text, and each event
+in a timeline block with its place and the anchors that place an undated one.
+A target printed only as the operator's own display text, or withheld behind
+the marker, put nothing of its record in the file, so it is not recorded --
+recording it would only block publishing. Two decisions ride on it:
 
 - It has **no foreign key to `content_item`**. A cascade would delete the row
   when the chapter was deleted, leaving a build that appears to contain fewer
@@ -725,6 +732,7 @@ the properties being asserted actually live.
 | Storage backends, local and S3              | `src/files/backend.ts`              |
 | Moving a corpus between backends            | `src/files/migrate.ts`              |
 | Access-checked file lookup, file owners     | `src/files/repository.ts`           |
+| Government-record catalogue, citation fill  | `src/content/government-records.ts` |
 | Zotero sync, link and merge rules           | `worker/jobs/zotero_sync.py`        |
 | Sync queueing and state for the admin       | `src/content/zotero.ts`             |
 | Job runner                                  | `worker/runner.py`                  |

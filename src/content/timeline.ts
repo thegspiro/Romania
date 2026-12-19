@@ -561,8 +561,12 @@ export interface TimelineEntry {
   dates: EventDates;
   /** Already formatted; templates print this rather than re-deciding. */
   dateLabel: string;
-  /** Null when the event has no place OR the viewer may not see the one it has. */
-  place: { title: string; href: string } | null;
+  /**
+   * Null when the event has no place OR the viewer may not see the one it has.
+   * `id` is there for a compiled document, which records every item whose
+   * title it printed so the published file can be re-checked on each request.
+   */
+  place: { id: number; title: string; href: string } | null;
   /**
    * Where the event sits when nothing dates it directly. Null when it carries
    * its own date, or when no visible bound places it.
@@ -574,7 +578,7 @@ const EVENT_COLUMNS = `
   ci.id, ci.slug, ci.title, ci.summary, ci.visibility,
   d.start_date, d.end_date, d.start_time, d.end_time,
   d.start_precision, d.end_precision, d.is_circa,
-  place.slug AS place_slug, place.title AS place_title,
+  place.id AS place_id, place.slug AS place_slug, place.title AS place_title,
   lower_bound.earliest AS bound_earliest,
   upper_bound.latest AS bound_latest
 `;
@@ -704,6 +708,7 @@ interface EventRow extends RowDataPacket {
   start_precision: DatePrecision;
   end_precision: DatePrecision;
   is_circa: number;
+  place_id: number | null;
   place_slug: string | null;
   place_title: string | null;
   bound_earliest: Date | string | null;
@@ -744,9 +749,13 @@ function toEntry(row: EventRow): TimelineEntry {
     // Null here means "no place to show", whether because there is none or
     // because the viewer may not see it. The template cannot tell them apart.
     place:
-      row.place_slug === null || row.place_title === null
+      row.place_id === null || row.place_slug === null || row.place_title === null
         ? null
-        : { title: row.place_title, href: referenceHref('place', row.place_slug) },
+        : {
+            id: Number(row.place_id),
+            title: row.place_title,
+            href: referenceHref('place', row.place_slug),
+          },
     // The anchors' names are filled in afterwards, by `attachBounds`; the SQL
     // supplies only the window, because that is what ordering needs before the
     // page is cut.

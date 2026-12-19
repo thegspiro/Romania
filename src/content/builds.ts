@@ -392,8 +392,8 @@ async function countWithheldItems(db: Pool | PoolConnection, buildId: number): P
  *
  * This is invariant 3 for a file that was written once. Everything it asks is
  * asked now, at request time: the manuscript is still published, a build is
- * still published, its bytes are still on record, and every section that went
- * into it is still readable by a visitor. Any one of them failing means null,
+ * still published, its bytes are still on record, and every section and cited
+ * source that went into it is still readable by a visitor. Any one of them failing means null,
  * and the route turns null into a 404 -- never a 403, because the existence of
  * an unpublished manuscript is itself the disclosure.
  */
@@ -420,9 +420,9 @@ export async function findPublicDownload(
 
   const build = toRecord(row);
   // Belt and braces, and not redundant: the query above proves the manuscript
-  // and the build are published, this proves the sections inside the file
-  // still are. A chapter unpublished after the document was compiled is
-  // exactly the case the bytes cannot know about.
+  // and the build are published, this proves every item whose record is
+  // printed inside the file still is -- sections, cited sources, mentioned
+  // subjects, timeline events. One unpublished after the document was compiled is exactly the case the bytes cannot know about.
   if (build.itemCount === 0) return null;
   if ((await countWithheldItems(db, build.id)) > 0) return null;
 
