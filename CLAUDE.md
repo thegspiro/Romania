@@ -452,6 +452,13 @@ in the fetched copy. An image that is not listed becomes its description, so
 the worker still decides nothing, and an address such as `/etc/hostname` can
 never read a file from the container.
 
+**Only an `admin` build embeds images.** `requestBuild` stages an empty
+`images.json` for a `public` one, which prints descriptions instead. The
+download re-check knows items, not files, so an image detached from its item
+would otherwise stay readable inside a published document after its own address
+had begun answering 404. Embedding them needs a per-build record of files,
+re-checked with the `findServableFile` rule on every download.
+
 **Citations with nothing between them share one footnote.** `[@a][@b]` is a
 reference link to Pandoc, which printed the first citation as text.
 `referencesToPandoc` merges them, and escapes `;`, `@` and `[` in a locator.
@@ -486,7 +493,6 @@ record was printed into the file**: each source that reached the bibliography
 (its CSL record and what `citableCsl` fills from a government record), each
 mention target whose title stood in for missing display text, and each event
 in a timeline block with its place and the anchors that place an undated one.
-The item that owns each embedded image is recorded too.
 A target printed only as the operator's own display text, or withheld behind
 the marker, put nothing of its record in the file, so it is not recorded --
 recording it would only block publishing. Two decisions ride on it:

@@ -184,9 +184,14 @@ export async function requestBuild(
     // Which stored file stands behind each image address. The decision about
     // each was made during assembly; the worker embeds what is listed here and
     // prints the description of anything that is not.
+    //
+    // None for a public build. Its download is re-checked item by item, and
+    // nothing records which files it holds: an image detached from its item,
+    // or withdrawn, would stay readable inside the document.
+    const images = options.audience === 'admin' ? document.images : [];
     await storage.put(
       stagingKey(buildId, 'images.json'),
-      Buffer.from(JSON.stringify(document.images, null, 2), 'utf8'),
+      Buffer.from(JSON.stringify(images, null, 2), 'utf8'),
     );
 
     await execute(

@@ -758,9 +758,8 @@ async function resolveImages(
   db: Pool | PoolConnection,
   sources: readonly string[],
   viewer: Viewer,
-): Promise<{ images: EmbeddedImage[]; ownerIds: number[] }> {
+): Promise<EmbeddedImage[]> {
   const images: EmbeddedImage[] = [];
-  const ownerIds: number[] = [];
 
   for (const src of new Set(sources)) {
     const match = /^\/files\/(\d{1,15})\/([a-z0-9][a-z0-9-]{0,31})$/.exec(src);
@@ -772,12 +771,11 @@ async function resolveImages(
       const extension = file === null ? undefined : EMBEDDABLE_IMAGES[file.mimeType];
       if (file === null || extension === undefined) continue;
       images.push({ src, storageKey: file.storageKey, extension });
-      ownerIds.push(file.ownerItemId);
       break;
     }
   }
 
-  return { images, ownerIds };
+  return images;
 }
 
 /** A stable, Pandoc-safe anchor for a section heading. */
@@ -957,7 +955,7 @@ export async function assembleDocument(
     for (const slug of slugs) if (!citableSlugs.has(slug)) withheldCitations.push(slug);
   }
 
-  const { images, ownerIds: imageOwnerIds } = await resolveImages(
+  const images = await resolveImages(
     db,
     [...bodies.values(), manuscript.abstractMarkdown ?? ''].flatMap((body) => imageSources(body)),
     viewer,
@@ -1006,7 +1004,6 @@ export async function assembleDocument(
         ...citedSourceIds,
         ...printedTitleIds,
         ...timelineItemIds,
-        ...imageOwnerIds,
       ]),
     ],
   };

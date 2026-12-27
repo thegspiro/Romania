@@ -274,23 +274,21 @@ describe.skipIf(!available)('compiled document assembly', () => {
       return { artifactId, src: `/files/${fileId}/original`, fileId };
     }
 
-    it('is listed with its stored file, and its owner recorded for the re-check', async () => {
-      const { artifactId, src } = await photograph('public');
+    it('is listed with its stored file', async () => {
+      const { src } = await photograph('public');
       const document = await assemble(await manuscriptWith(`![The square](${src})`));
 
       expect(document.images).toEqual([
         { src, storageKey: `files/bb/bb/${sha}`, extension: 'jpg' },
       ]);
-      expect(document.itemIds).toContain(artifactId);
     });
 
     it('is not listed for an audience that may not see it', async () => {
-      const { artifactId, src } = await photograph('private');
+      const { src } = await photograph('private');
       const id = await manuscriptWith(`![The square](${src})`);
 
       const asPublic = await assemble(id);
       expect(asPublic.images).toEqual([]);
-      expect(asPublic.itemIds).not.toContain(artifactId);
       expect((await assemble(id, admin)).images).toHaveLength(1);
     });
 

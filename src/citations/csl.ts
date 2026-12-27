@@ -352,9 +352,13 @@ function carryNames(
 ): CslName[] | undefined {
   if (edited === undefined || stored === undefined) return edited;
   const remaining = [...stored];
+  // The stored line goes through the form's own parser before it is compared:
+  // "Archives,Bucharest" comes back as "Archives, Bucharest" untouched.
+  const asSubmitted = (name: CslName): string =>
+    formatCreators(parseCreators(formatCreators([name])));
   return edited.map((name) => {
     const line = formatCreators([name]);
-    const index = remaining.findIndex((candidate) => formatCreators([candidate]) === line);
+    const index = remaining.findIndex((candidate) => asSubmitted(candidate) === line);
     return index === -1 ? name : remaining.splice(index, 1)[0]!;
   });
 }

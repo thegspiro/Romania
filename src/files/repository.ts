@@ -108,8 +108,6 @@ export interface ServableFile {
   originalFilename: string;
   /** Used for ETag and cache validation. */
   sha256: string;
-  /** The item, visible to this viewer, through which the file was reached. */
-  ownerItemId: number;
 }
 
 /**
@@ -130,8 +128,7 @@ export async function findServableFile(
   if (variant === 'original') {
     const row = await queryOne<RowDataPacket>(
       db,
-      `SELECT fo.mime_type, fo.byte_size, fo.storage_key, fo.original_filename, fo.sha256,
-              ci.id AS owner_item_id
+      `SELECT fo.mime_type, fo.byte_size, fo.storage_key, fo.original_filename, fo.sha256
          FROM file_object fo
          JOIN (${FILE_OWNERS}) owner ON owner.file_object_id = fo.id
          JOIN content_item ci ON ci.id = owner.content_item_id
@@ -146,14 +143,12 @@ export async function findServableFile(
       storageKey: String(row.storage_key),
       originalFilename: String(row.original_filename),
       sha256: String(row.sha256),
-      ownerItemId: Number(row.owner_item_id),
     };
   }
 
   const row = await queryOne<RowDataPacket>(
     db,
-    `SELECT fd.mime_type, fd.byte_size, fd.storage_key, fo.original_filename, fo.sha256,
-            ci.id AS owner_item_id
+    `SELECT fd.mime_type, fd.byte_size, fd.storage_key, fo.original_filename, fo.sha256
        FROM file_derivative fd
        JOIN file_object fo ON fo.id = fd.file_object_id
        JOIN (${FILE_OWNERS}) owner ON owner.file_object_id = fo.id
@@ -169,7 +164,6 @@ export async function findServableFile(
     storageKey: String(row.storage_key),
     originalFilename: String(row.original_filename),
     sha256: String(row.sha256),
-    ownerItemId: Number(row.owner_item_id),
   };
 }
 

@@ -223,6 +223,20 @@ describe('carryUneditedCsl', () => {
     ]);
   });
 
+  it('keeps an organization whose comma the form spaces differently', () => {
+    const archive = parseStoredCslItem({
+      id: 'x',
+      type: 'book',
+      author: [{ literal: 'Archives,Bucharest' }],
+    });
+    const saved: CslItem = {
+      id: 'x',
+      type: 'book',
+      author: parseCreators(formatCreators(archive.author)),
+    };
+    expect(carryUneditedCsl(saved, archive).author).toEqual([{ literal: 'Archives,Bucharest' }]);
+  });
+
   it('leaves a field the operator emptied empty', () => {
     const merged = carryUneditedCsl({ id: 'x', type: 'book', title: 'T' }, stored);
     expect(merged).not.toHaveProperty('publisher');
