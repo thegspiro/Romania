@@ -34,11 +34,13 @@ import { parseReferences, referenceHref, targetKind } from './references.js';
 import { resolveTargets } from './mentions.js';
 import {
   countWords,
+  imageSources,
   locateTimelineBlocks,
   parseTimelineDirectives,
   WITHHELD_LABEL,
 } from './markdown.js';
 import { resolveTimelineDirectives, timelineDirectiveKey, type TimelineEntry } from './timeline.js';
+import { findServableFile } from '../files/repository.js';
 
 export const SECTION_ROLES = ['front_matter', 'body', 'appendix', 'back_matter'] as const;
 export type SectionRole = (typeof SECTION_ROLES)[number];
@@ -539,9 +541,23 @@ export async function moveSection(
 
 // --- Assembly --------------------------------------------------------------
 
+/** An uploaded image the document shows, and where its bytes are stored. */
+export interface EmbeddedImage {
+  /** The address exactly as Pandoc will read it from the prose. */
+  src: string;
+  storageKey: string;
+  /** Pandoc and TeX both decide what an image is from its extension. */
+  extension: 'jpg' | 'png';
+}
+
 export interface AssembledDocument {
   markdown: string;
   bibliography: CslItem[];
+  /**
+   * Images to embed, each already checked against the build's viewer. An image
+   * the prose names that is not here is replaced by its description.
+   */
+  images: EmbeddedImage[];
   sectionCount: number;
   wordCount: number;
   /** Cited sources the audience cannot see; a warning, not an error. */
@@ -564,7 +580,8 @@ export interface AssembledDocument {
    * The same holds for every other item whose catalogue text was printed: a
    * mention written without display text prints its target's title, and a
    * timeline block prints events, their places, and the events an undated one
-   * is placed by. A target printed only as the operator's own display text, or
+   * is placed by. An embedded image records the item that owns its file. A
+   * target printed only as the operator's own display text, or
    * withheld behind the marker, put nothing of its record in the file.
    */
   itemIds: number[];
@@ -627,7 +644,33 @@ export function demoteHeadings(markdown: string, levels: number): string {
 export const WITHHELD_IN_PANDOC = `\\[${WITHHELD_LABEL}\\]`;
 
 /**
+ * A page reference that Pandoc reads as text rather than as citation syntax.
+ *
+ * Inside `[@key, ...]` a semicolon starts another citation, `@` starts a key
+ * and `[` opens a bracket. Unescaped, "45; see also 47" makes the whole
+ * citation unparseable, and Pandoc prints it into the sentence beside an empty
+ * footnote. A trailing backslash would escape the closing bracket instead.
+ */
+function pandocLocator(locator: string): string {
+  return locator
+    .replace(/(\\*)([;@[])/g, (_match, slashes: string, character: string) =>
+      // An odd run of backslashes means the character is escaped already.
+      slashes.length % 2 === 1 ? `${slashes}${character}` : `${slashes}\\${character}`,
+    )
+    .replace(/\\+$/, (slashes) => (slashes.length % 2 === 1 ? `${slashes}\\` : slashes));
+}
+
+/** An empty comment: ends one Markdown construct before the next, and prints nothing. */
+const PANDOC_SEPARATOR = '<!-- -->';
+
+/**
  * Rewrites this application's reference syntax into Pandoc's.
+ *
+ * Citations written directly against each other become **one** footnote. Side
+ * by side, `[@a][@b]` is Markdown for a reference link, so Pandoc prints the
+ * first as text; and Chicago puts several sources for one claim in a single
+ * note, where two adjacent numbers would read as "12". For the same reason a
+ * citation is separated from any bracket that touches it.
  *
  * `titles` and `citableSlugs` are both **already filtered for the build's
  * viewer** by `assembleDocument`; this function makes no visibility decision
@@ -646,8 +689,22 @@ export function referencesToPandoc(
 
   let result = '';
   let cursor = 0;
+  // Citations gathered so far for the footnote being built.
+  let cluster: string[] = [];
+
+  const closeCluster = (): void => {
+    if (cluster.length === 0) return;
+    if (result.endsWith(']')) result += PANDOC_SEPARATOR;
+    result += `[${cluster.join('; ')}]`;
+    if (/^[[({:]/.test(markdown.slice(cursor, cursor + 1))) result += PANDOC_SEPARATOR;
+    cluster = [];
+  };
 
   for (const reference of references) {
+    const citable = reference.kind === 'cite' && citableSlugs.has(reference.slug);
+    // Anything between two citations, a space included, keeps them apart.
+    if (!citable || reference.index !== cursor) closeCluster();
+
     result += markdown.slice(cursor, reference.index);
     cursor = reference.index + reference.raw.length;
 
@@ -660,10 +717,11 @@ export function referencesToPandoc(
         continue;
       }
       // Pandoc citation keys accept our slug charset unchanged.
-      result +=
+      cluster.push(
         reference.argument === undefined
-          ? `[@${reference.slug}]`
-          : `[@${reference.slug}, ${reference.argument}]`;
+          ? `@${reference.slug}`
+          : `@${reference.slug}, ${pandocLocator(reference.argument)}`,
+      );
       continue;
     }
 
@@ -677,7 +735,49 @@ export function referencesToPandoc(
     result += anchor === undefined ? label : `[${label}](#${anchor})`;
   }
 
+  closeCluster();
   return result + markdown.slice(cursor);
+}
+
+const EMBEDDABLE_IMAGES: Readonly<Record<string, EmbeddedImage['extension']>> = Object.freeze({
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+});
+
+/**
+ * Resolves the uploaded images a document shows, for the build's viewer.
+ *
+ * `findServableFile` decides, exactly as it does for the same address on the
+ * page: an image the audience may not see is left out, and its description
+ * printed instead. That decision is made here because the worker makes none.
+ *
+ * Word and TeX take JPEG and PNG. Anything else -- a TIFF scan, a PDF -- is
+ * shown through the `web` rendition the worker already made for the page.
+ */
+async function resolveImages(
+  db: Pool | PoolConnection,
+  sources: readonly string[],
+  viewer: Viewer,
+): Promise<{ images: EmbeddedImage[]; ownerIds: number[] }> {
+  const images: EmbeddedImage[] = [];
+  const ownerIds: number[] = [];
+
+  for (const src of new Set(sources)) {
+    const match = /^\/files\/(\d{1,15})\/([a-z0-9][a-z0-9-]{0,31})$/.exec(src);
+    if (match === null) continue;
+    const fileId = Number(match[1]);
+
+    for (const variant of new Set([match[2]!, 'web'])) {
+      const file = await findServableFile(db, fileId, variant, viewer);
+      const extension = file === null ? undefined : EMBEDDABLE_IMAGES[file.mimeType];
+      if (file === null || extension === undefined) continue;
+      images.push({ src, storageKey: file.storageKey, extension });
+      ownerIds.push(file.ownerItemId);
+      break;
+    }
+  }
+
+  return { images, ownerIds };
 }
 
 /** A stable, Pandoc-safe anchor for a section heading. */
@@ -857,6 +957,12 @@ export async function assembleDocument(
     for (const slug of slugs) if (!citableSlugs.has(slug)) withheldCitations.push(slug);
   }
 
+  const { images, ownerIds: imageOwnerIds } = await resolveImages(
+    db,
+    [...bodies.values(), manuscript.abstractMarkdown ?? ''].flatMap((body) => imageSources(body)),
+    viewer,
+  );
+
   const parts: string[] = [];
   let wordCount = 0;
 
@@ -887,6 +993,7 @@ export async function assembleDocument(
   return {
     markdown: parts.join('\n\n'),
     bibliography,
+    images,
     sectionCount: ordered.length,
     wordCount,
     withheldCitations,
@@ -899,6 +1006,7 @@ export async function assembleDocument(
         ...citedSourceIds,
         ...printedTitleIds,
         ...timelineItemIds,
+        ...imageOwnerIds,
       ]),
     ],
   };

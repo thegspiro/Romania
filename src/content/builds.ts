@@ -181,6 +181,14 @@ export async function requestBuild(
       Buffer.from(JSON.stringify(document.bibliography, null, 2), 'utf8'),
     );
 
+    // Which stored file stands behind each image address. The decision about
+    // each was made during assembly; the worker embeds what is listed here and
+    // prints the description of anything that is not.
+    await storage.put(
+      stagingKey(buildId, 'images.json'),
+      Buffer.from(JSON.stringify(document.images, null, 2), 'utf8'),
+    );
+
     await execute(
       connection,
       `INSERT INTO job (kind, payload) VALUES ('manuscript.compile', CAST(? AS JSON))`,

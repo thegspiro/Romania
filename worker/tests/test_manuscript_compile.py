@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from worker.config import Config
 from worker.jobs import manuscript_compile
@@ -312,3 +314,89 @@ class TestEndToEnd:
 
         assert first["sha256"] == second["sha256"]
         assert first["storage_key"] == second["storage_key"]
+
+    def test_side_by_side_citations_and_a_semicolon_stay_in_the_footnote(
+        self, tmp_path: Path
+    ) -> None:
+        # The syntax `referencesToPandoc` emits, read by the real Pandoc.
+        stage(tmp_path, 40)
+        other = {**BIBLIOGRAPHY[0], "id": "raport", "title": "Raport"}
+        staging = tmp_path / "builds" / "40"
+        (staging / "references.json").write_text(
+            json.dumps([*BIBLIOGRAPHY, other]), encoding="utf-8"
+        )
+        (staging / "document.md").write_text(
+            "One.[@raport, f. 12; @the-hooligan-year, 3]\n\n"
+            "Two.[@raport, 45\\; see also 47]\n\n"
+            "[@raport]<!-- -->: three.\n",
+            encoding="utf-8",
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 40, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        # Pandoc wraps lines and joins abbreviations with a non-breaking space.
+        html = " ".join(html.split())
+        body, _, notes = html.partition('class="footnotes')
+
+        assert body.count("footnote-ref") == 3
+        assert "see also 47" not in body
+        assert "see also 47" in notes
+        assert "f. 12" in notes
+        assert ": three." in body
+
+
+@requires_pandoc
+class TestImages:
+    @staticmethod
+    def _stage(root: Path, build_id: int, images: list[dict[str, str]]) -> bytes:
+        staging = root / "builds" / str(build_id)
+        staging.mkdir(parents=True)
+        (staging / "document.md").write_text(
+            "![The square](/files/1/web)\n\n"
+            "![Withheld scene](/files/2/web)\n\n"
+            "Inline ![host file](/etc/hostname) here.\n",
+            encoding="utf-8",
+        )
+        (staging / "images.json").write_text(json.dumps(images), encoding="utf-8")
+        picture = root / "source.png"
+        Image.new("RGB", (4, 4), "red").save(picture)
+        stored = root / "files" / "ab" / "cd" / "photo"
+        stored.parent.mkdir(parents=True)
+        shutil.copyfile(picture, stored)
+        return stored.read_bytes()
+
+    LISTED = [{"src": "/files/1/web", "storageKey": "files/ab/cd/photo", "extension": "png"}]
+
+    def test_word_output_embeds_listed_images_and_describes_the_rest(
+        self, tmp_path: Path
+    ) -> None:
+        picture = self._stage(tmp_path, 50, self.LISTED)
+        stored = manuscript_compile._compile(make_config(tmp_path), 50, "docx")
+
+        with zipfile.ZipFile(tmp_path / stored["storage_key"]) as archive:
+            media = [name for name in archive.namelist() if name.startswith("word/media/")]
+            text = archive.read("word/document.xml").decode("utf-8")
+            assert [archive.read(name) for name in media] == [picture]
+        assert text.count("Withheld scene") == 1
+        assert "host file" in text
+        assert "/files/" not in text
+
+    def test_html_output_carries_its_images_inside_the_file(self, tmp_path: Path) -> None:
+        self._stage(tmp_path, 51, self.LISTED)
+        stored = manuscript_compile._compile(make_config(tmp_path), 51, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+
+        assert html.count("<img") == 1
+        assert 'src="data:image/png;base64,' in html
+        assert "/files/2/web" not in html
+
+    def test_a_listed_image_with_no_stored_file_fails_by_name(self, tmp_path: Path) -> None:
+        self._stage(tmp_path, 52, [{**self.LISTED[0], "storageKey": "files/ab/cd/gone"}])
+        with pytest.raises(CompileError, match="/files/1/web is missing"):
+            manuscript_compile._compile(make_config(tmp_path), 52, "docx")
+
+    def test_a_build_staged_before_images_were_listed_still_compiles(
+        self, tmp_path: Path
+    ) -> None:
+        self._stage(tmp_path, 53, [])
+        (tmp_path / "builds" / "53" / "images.json").unlink()
+        assert manuscript_compile._compile(make_config(tmp_path), 53, "docx")["byte_size"] > 0

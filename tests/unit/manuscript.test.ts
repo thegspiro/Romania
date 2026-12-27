@@ -88,6 +88,45 @@ describe('referencesToPandoc', () => {
     ).toBe('As argued.[@hooligan-year, 45-47]');
   });
 
+  describe('citations Pandoc would otherwise misread', () => {
+    const both = new Set(['hooligan-year', 'raport']);
+    const rewrite = (markdown: string): string =>
+      referencesToPandoc(markdown, anchors, titles, both);
+
+    it('puts citations written side by side in one footnote', () => {
+      expect(rewrite('Claim.[[cite:raport|f. 12]][[cite:hooligan-year|3]] Next.')).toBe(
+        'Claim.[@raport, f. 12; @hooligan-year, 3] Next.',
+      );
+      expect(rewrite('Claim.[[cite:raport]][[cite:hooligan-year]]')).toBe(
+        'Claim.[@raport; @hooligan-year]',
+      );
+    });
+
+    it('keeps citations apart when anything stands between them', () => {
+      expect(rewrite('A.[[cite:raport]] [[cite:hooligan-year]]')).toBe(
+        'A.[@raport] [@hooligan-year]',
+      );
+    });
+
+    it('does not merge a withheld citation into its neighbour', () => {
+      const result = referencesToPandoc('A.[[cite:raport]][[cite:hidden]]', anchors, titles, both);
+      expect(result).toBe(`A.[@raport]<!-- -->${WITHHELD_IN_PANDOC}`);
+    });
+
+    it('escapes a page reference that would end or split the citation', () => {
+      expect(rewrite('[[cite:raport|45; see also 47]]')).toBe('[@raport, 45\\; see also 47]');
+      expect(rewrite('[[cite:raport|45\\; 47]]')).toBe('[@raport, 45\\; 47]');
+      expect(rewrite('[[cite:raport|a@b [sic]]')).toBe('[@raport, a\\@b \\[sic]');
+      expect(rewrite('[[cite:raport|45\\]]')).toBe('[@raport, 45\\\\]');
+    });
+
+    it('separates a citation from brackets that touch it', () => {
+      expect(rewrite('A[[cite:raport]](so he said)')).toBe('A[@raport]<!-- -->(so he said)');
+      expect(rewrite('[[cite:raport]]: a start')).toBe('[@raport]<!-- -->: a start');
+      expect(rewrite('[sic][[cite:raport]]')).toBe('[sic]<!-- -->[@raport]');
+    });
+  });
+
   it('omits the locator when none was given', () => {
     expect(referencesToPandoc('[[cite:hooligan-year]]', anchors, titles, citable)).toBe(
       '[@hooligan-year]',

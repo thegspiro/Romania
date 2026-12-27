@@ -240,7 +240,7 @@ bug, it is that nobody can build the image in 2031.
   `--public` export is assembled with `ANONYMOUS` and is the same kind of
   object as a `public` manuscript build: one file holding everything at once.
   `tests/integration/export.test.ts` pins that it leaks no private prose, no
-  private artifact, and no storage key.
+  private artifact, no private note on a source, and no storage key.
 - `artifactFileKeys` is the one read that goes around `ArtifactRecord`, because
   no _page_ needs a storage key and an export does. It applies the filter like
   anything else; keep it that way.
@@ -445,6 +445,22 @@ and `tests/integration/build-assembly.test.ts` pins both halves against a real
 assembly rather than against the rewrite in isolation -- the defect was in what
 `assembleDocument` handed the rewrite, not in the rewrite itself.
 
+**An image in prose is resolved during assembly, not by Pandoc.** The prose
+names `/files/:id/:variant`; `resolveImages` asks `findServableFile` for the
+build's viewer and stages `images.json`, and `worker/filters/images.lua` swaps
+in the fetched copy. An image that is not listed becomes its description, so
+the worker still decides nothing, and an address such as `/etc/hostname` can
+never read a file from the container.
+
+**Citations with nothing between them share one footnote.** `[@a][@b]` is a
+reference link to Pandoc, which printed the first citation as text.
+`referencesToPandoc` merges them, and escapes `;`, `@` and `[` in a locator.
+
+**A source save starts from the stored CSL record.** `carryUneditedCsl` keeps
+every variable the editor has no field for, and the full date or name behind
+one left as displayed. Adding a form field means adding it to `FORM_FIELDS`,
+or clearing it in the form will not clear it.
+
 A compiled file holds many sections at once, so it is the one place a mistake
 would leak everything. `manuscript_build.audience` records what it was
 assembled for; a `public` build is assembled with `ANONYMOUS`. Compiled outputs
@@ -470,6 +486,7 @@ record was printed into the file**: each source that reached the bibliography
 (its CSL record and what `citableCsl` fills from a government record), each
 mention target whose title stood in for missing display text, and each event
 in a timeline block with its place and the anchors that place an undated one.
+The item that owns each embedded image is recorded too.
 A target printed only as the operator's own display text, or withheld behind
 the marker, put nothing of its record in the file, so it is not recorded --
 recording it would only block publishing. Two decisions ride on it:

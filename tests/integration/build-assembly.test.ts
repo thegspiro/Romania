@@ -23,6 +23,8 @@ import { createHarness, databaseAvailable, truncateContent, type Harness } from 
 import { createEssay } from '../../src/content/essays.js';
 import { createEntity } from '../../src/content/entities.js';
 import { createSource } from '../../src/content/sources.js';
+import { attachFile, createArtifact } from '../../src/content/artifacts.js';
+import { insertFileObject } from '../../src/files/repository.js';
 import {
   addSection,
   assembleDocument,
@@ -240,6 +242,76 @@ describe.skipIf(!available)('compiled document assembly', () => {
       expect(markdown).toContain('[@a-private-file]');
       expect(bibliography).toHaveLength(1);
       expect(withheldCitations).toEqual([]);
+    });
+  });
+
+  describe('an uploaded image', () => {
+    const sha = 'b'.repeat(64);
+
+    async function photograph(visibility: Visibility, mimeType = 'image/jpeg') {
+      const artifactId = await createArtifact(harness.pool, {
+        title: 'A Photograph',
+        titleOriginal: '',
+        language: '',
+        summary: '',
+        visibility,
+        noindex: false,
+        provenance: '',
+        repositoryName: '',
+        physicalLocation: '',
+        dateCreated: '',
+        creditLine: '',
+        rightsStatement: '',
+      });
+      const fileId = await insertFileObject(harness.pool, {
+        sha256: sha,
+        byteSize: 10,
+        mimeType,
+        originalFilename: 'photo',
+        storageKey: `files/bb/bb/${sha}`,
+      });
+      await attachFile(harness.pool, artifactId, fileId);
+      return { artifactId, src: `/files/${fileId}/original`, fileId };
+    }
+
+    it('is listed with its stored file, and its owner recorded for the re-check', async () => {
+      const { artifactId, src } = await photograph('public');
+      const document = await assemble(await manuscriptWith(`![The square](${src})`));
+
+      expect(document.images).toEqual([
+        { src, storageKey: `files/bb/bb/${sha}`, extension: 'jpg' },
+      ]);
+      expect(document.itemIds).toContain(artifactId);
+    });
+
+    it('is not listed for an audience that may not see it', async () => {
+      const { artifactId, src } = await photograph('private');
+      const id = await manuscriptWith(`![The square](${src})`);
+
+      const asPublic = await assemble(id);
+      expect(asPublic.images).toEqual([]);
+      expect(asPublic.itemIds).not.toContain(artifactId);
+      expect((await assemble(id, admin)).images).toHaveLength(1);
+    });
+
+    it('uses the web rendition of a file Word cannot show', async () => {
+      const { src, fileId } = await photograph('public', 'image/tiff');
+      const id = await manuscriptWith(`![The square](${src})`);
+      expect((await assemble(id)).images).toEqual([]);
+
+      const web = `derivatives/web/bb/bb/${sha}.jpg`;
+      await harness.pool.query(
+        `INSERT INTO file_derivative (file_object_id, variant, mime_type, byte_size, storage_key)
+         VALUES (?, 'web', 'image/jpeg', 5, ?)`,
+        [fileId, web],
+      );
+      expect((await assemble(id)).images).toEqual([{ src, storageKey: web, extension: 'jpg' }]);
+    });
+
+    it('ignores one inside a code sample, and any other address', async () => {
+      const { src } = await photograph('public');
+      const id = await manuscriptWith(`\`![x](${src})\`\n\n![y](/etc/hostname)`);
+      expect((await assemble(id)).images).toEqual([]);
     });
   });
 });
