@@ -24,6 +24,8 @@ import {
   deleteManuscript,
   findManuscriptById,
   isSectionRole,
+  UnknownChapterError,
+  switchableSections,
   listManuscripts,
   listSections,
   moveSection,
@@ -31,18 +33,33 @@ import {
   updateManuscript,
   updateSection,
   type ManuscriptInput,
+  type SectionRecord,
 } from '../content/manuscripts.js';
 import {
   BUILD_FORMATS,
   BUILD_MEDIA,
+  buildFilename,
+  buildLabel,
   findBuild,
   isBuildAudience,
   isBuildFormat,
+  isBuildLayout,
   listBuilds,
   publishBuild,
   requestBuild,
   withdrawBuild,
 } from '../content/builds.js';
+import {
+  PARTS,
+  PART_LABELS,
+  STORED_PARTS,
+  listParts,
+  partState,
+  saveSwitches,
+  type Part,
+} from '../content/document-parts.js';
+import { isAppendixStart, startAppendix } from '../content/appendix-drafts.js';
+import { withTransaction } from '../db/pool.js';
 import { findFileObject } from '../files/repository.js';
 import { StorageObjectNotFoundError } from '../files/backend.js';
 import { listEssays } from '../content/essays.js';
@@ -51,6 +68,7 @@ import { actorId, flashFor, parseId, readCheckbox, readInteger, readString } fro
 
 function readManuscriptForm(body: unknown): { input: ManuscriptInput; errors: string[] } {
   const errors: string[] = [];
+  const fields = (body ?? {}) as Record<string, unknown>;
 
   const title = readString(body, 'title').trim();
   if (title === '') errors.push('A title is required.');
@@ -71,8 +89,33 @@ function readManuscriptForm(body: unknown): { input: ManuscriptInput; errors: st
       abstractMarkdown: readString(body, 'abstractMarkdown'),
       acknowledgementsMarkdown: readString(body, 'acknowledgementsMarkdown'),
       numberSections: readCheckbox(body, 'numberSections'),
+      partTexts: Object.fromEntries(
+        STORED_PARTS.filter((part) => typeof fields[part] === 'string').map((part) => [
+          part,
+          readString(body, part),
+        ]),
+      ),
     },
     errors,
+  };
+}
+
+/**
+ * The switches as posted. An unticked box posts nothing, so the pieces they
+ * were offered for are read from the outline rather than from the form.
+ */
+function readSwitches(
+  body: unknown,
+  outline: readonly SectionRecord[],
+): { parts: Set<Part>; sections: Map<number, boolean> } {
+  return {
+    parts: new Set(PARTS.filter((part) => readCheckbox(body, `part_${part}`))),
+    sections: new Map(
+      switchableSections(outline).map((section) => [
+        section.id,
+        readCheckbox(body, `section_${section.id}`),
+      ]),
+    ),
   };
 }
 
@@ -117,7 +160,12 @@ export function registerAdminManuscriptRoutes(
         request,
         reply,
         'admin/manuscripts/form',
-        { mode: 'create', action: '/admin/manuscripts', values: input, errors },
+        {
+          mode: 'create',
+          action: '/admin/manuscripts',
+          values: { ...input, ...input.partTexts },
+          errors,
+        },
         { status: 400, noindex: true },
       );
     }
@@ -151,7 +199,12 @@ export function registerAdminManuscriptRoutes(
         mode: 'edit',
         action: `/admin/manuscripts/${id}`,
         manuscript,
-        values: manuscript,
+        values: {
+          ...manuscript,
+          ...Object.fromEntries(
+            (await listParts(pool, manuscript)).map((record) => [record.part, record.body]),
+          ),
+        },
         errors: [],
       },
       { noindex: true, flash: flashFor(request) },
@@ -170,7 +223,13 @@ export function registerAdminManuscriptRoutes(
         request,
         reply,
         'admin/manuscripts/form',
-        { mode: 'edit', action: `/admin/manuscripts/${id}`, manuscript, values: input, errors },
+        {
+          mode: 'edit',
+          action: `/admin/manuscripts/${id}`,
+          manuscript,
+          values: { ...input, ...input.partTexts },
+          errors,
+        },
         { status: 400, noindex: true },
       );
     }
@@ -219,8 +278,34 @@ export function registerAdminManuscriptRoutes(
         maxDepth: MAX_SECTION_DEPTH,
         // Only offer essays that are not already in this manuscript.
         available: essays.items.filter((essay) => !placed.has(essay.id)),
-        builds: await listBuilds(pool, id),
-        formats: BUILD_FORMATS,
+        builds: (await listBuilds(pool, id)).map((build) => ({
+          ...build,
+          label: buildLabel(build),
+          leftOut:
+            build.choices === null || build.choices.chapter !== null
+              ? []
+              : [
+                  ...PARTS.filter((part) => !build.choices!.parts.includes(part)).map(
+                    (part) => PART_LABELS[part],
+                  ),
+                  ...build.choices.sectionsLeftOut,
+                ],
+        })),
+        outputs: BUILD_FORMATS.flatMap((format) =>
+          format === 'pdf'
+            ? [
+                { value: 'pdf', label: buildLabel({ format, layout: 'reading' }) },
+                { value: 'pdf-editing', label: buildLabel({ format, layout: 'editing' }) },
+              ]
+            : [{ value: format, label: buildLabel({ format, layout: 'reading' }) }],
+        ),
+        parts: (await listParts(pool, manuscript)).map((record) => ({
+          ...record,
+          label: PART_LABELS[record.part],
+          state: partState(record, manuscript),
+        })),
+        switchable: switchableSections(sections),
+        chapters: sections.filter((section) => section.depth === 0),
         wordCount: sections.reduce((total, section) => total + section.wordCount, 0),
       },
       { noindex: true, flash: flashFor(request) },
@@ -279,21 +364,90 @@ export function registerAdminManuscriptRoutes(
 
   // --- Compilation ---------------------------------------------------------
 
+  // --- Front and back matter -----------------------------------------------
+
+  /** The usual choice of parts, which every export starts from. */
+  admin.post('/admin/manuscripts/:id/parts', async (request, reply) => {
+    const id = parseId(request);
+    if ((await findManuscriptById(pool, id, request.viewer)) === null) {
+      throw notFound(`manuscript ${id}`);
+    }
+    const switches = readSwitches(request.body, await listSections(pool, id, request.viewer));
+    await withTransaction(pool, (connection) =>
+      saveSwitches(connection, id, switches.parts, switches.sections),
+    );
+    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=parts_saved`);
+  });
+
+  /** A private first draft of an appendix, made from the records. */
+  admin.post('/admin/manuscripts/:id/appendix', async (request, reply) => {
+    const id = parseId(request);
+    if ((await findManuscriptById(pool, id, request.viewer)) === null) {
+      throw notFound(`manuscript ${id}`);
+    }
+    const start = readString(request.body, 'from');
+    if (!isAppendixStart(start)) throw badRequest('Unknown starting point.');
+
+    const outcome = await startAppendix(pool, id, start, request.viewer);
+    if (!outcome.ok) {
+      return reply.redirect(`/admin/manuscripts/${id}/outline?msg=appendix_no_records`);
+    }
+    await recordAudit(
+      pool,
+      {
+        actor: actorId(request),
+        action: 'source.create',
+        itemId: outcome.essayId,
+        detail: { kind: 'essay', appendixFrom: start, manuscriptId: id },
+        ip: request.ip,
+      },
+      request.log,
+    );
+    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=appendix_started`);
+  });
+
   admin.post('/admin/manuscripts/:id/build', async (request, reply) => {
     const id = parseId(request);
     const manuscript = await findManuscriptById(pool, id, request.viewer);
     if (manuscript === null) throw notFound(`manuscript ${id}`);
 
-    const format = readString(request.body, 'format');
+    const [format, version] = readString(request.body, 'format').split('-');
+    const layout = version ?? 'reading';
     const audience = readString(request.body, 'audience');
     if (!isBuildFormat(format)) throw badRequest('Unknown output format.');
     if (!isBuildAudience(audience)) throw badRequest('Unknown audience.');
+    if (!isBuildLayout(layout)) throw badRequest('Unknown version.');
+    if (layout === 'editing' && (format !== 'pdf' || audience !== 'admin')) {
+      return reply.redirect(`/admin/manuscripts/${id}/outline?msg=build_editing_private`);
+    }
 
-    const result = await requestBuild(pool, config, storage, manuscript, {
-      format,
-      audience,
-      requestedBy: request.viewer.kind === 'admin' ? request.viewer.userId : null,
-    });
+    const chapterId = readInteger(request.body, 'chapter', 0);
+    // Only a form that showed the switches says anything about them.
+    const switches = readCheckbox(request.body, 'choosing')
+      ? readSwitches(request.body, await listSections(pool, id, request.viewer))
+      : null;
+
+    let result;
+    try {
+      result = await requestBuild(pool, config, storage, manuscript, {
+        format,
+        layout,
+        audience,
+        requestedBy: request.viewer.kind === 'admin' ? request.viewer.userId : null,
+        ...(chapterId > 0 ? { chapterId } : {}),
+        ...(switches === null
+          ? {}
+          : {
+              parts: switches.parts,
+              sectionsOff: new Set(
+                [...switches.sections].filter(([, isOn]) => !isOn).map(([section]) => section),
+              ),
+            }),
+      });
+    } catch (error) {
+      if (!(error instanceof UnknownChapterError)) throw error;
+      return reply.redirect(`/admin/manuscripts/${id}/outline?msg=build_unknown_chapter`);
+    }
 
     await recordAudit(
       pool,
@@ -305,6 +459,7 @@ export function registerAdminManuscriptRoutes(
           kind: 'manuscript.build',
           buildId: result.buildId,
           format,
+          layout,
           audience,
           sections: result.sectionCount,
           withheldCitations: result.withheldCitations,
@@ -408,6 +563,9 @@ export function registerAdminManuscriptRoutes(
       throw notFound(`build ${buildId} has no output`);
     }
 
+    const manuscript = await findManuscriptById(pool, id, request.viewer);
+    if (manuscript === null) throw notFound(`manuscript ${id}`);
+
     const file = await findFileObject(pool, build.fileObjectId);
     if (file === null) throw notFound(`build ${buildId} output is missing`);
 
@@ -422,7 +580,7 @@ export function registerAdminManuscriptRoutes(
     }
 
     const media = BUILD_MEDIA[build.format];
-    const filename = `manuscript-${build.audience}-${build.id}.${media.extension}`;
+    const filename = buildFilename(manuscript, build);
 
     return (
       reply

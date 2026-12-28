@@ -503,8 +503,9 @@ describe.skipIf(!available)('manuscripts', () => {
         headers: { cookie: cookieHeader(jar) },
       });
       expect(authenticated.statusCode).toBe(200);
-      expect(authenticated.headers['content-disposition']).toBe(
-        `attachment; filename="manuscript-admin-${build.buildId}.html"`,
+      // The name says what it is of, which version, and the day.
+      expect(authenticated.headers['content-disposition']).toMatch(
+        /^attachment; filename="a-dissertation-html-\d{4}-\d{2}-\d{2}\.html"$/,
       );
       expect(authenticated.headers['cache-control']).toBe('private, no-store');
       expect(authenticated.headers['x-content-type-options']).toBe('nosniff');

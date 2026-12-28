@@ -163,6 +163,7 @@ export async function truncateContent(pool: Pool): Promise<void> {
     'manuscript_build_item',
     'manuscript_published_build',
     'manuscript_build',
+    'manuscript_part',
     'manuscript_section',
     'source_zotero_link',
     'zotero_library_state',

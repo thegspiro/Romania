@@ -27,8 +27,8 @@ import {
 } from '../db/pool.js';
 import type { Config } from '../config.js';
 import { ANONYMOUS, adminViewer, visibilityFilter, type Viewer } from './visibility.js';
-import { withoutPrivateMarks } from './marks.js';
-import { assembleDocument, type ManuscriptRecord } from './manuscripts.js';
+import { assembleDocument, type DocumentChoices, type ManuscriptRecord } from './manuscripts.js';
+import { writtenDate, type Part } from './document-parts.js';
 import type { StorageBackend } from '../files/backend.js';
 
 export const BUILD_FORMATS = ['pdf', 'docx', 'html', 'latex', 'markdown'] as const;
@@ -36,6 +36,27 @@ export type BuildFormat = (typeof BUILD_FORMATS)[number];
 
 export function isBuildFormat(value: unknown): value is BuildFormat {
   return typeof value === 'string' && (BUILD_FORMATS as readonly string[]).includes(value);
+}
+
+/**
+ * The version of a PDF. Single spaced for reading, or double spaced with line
+ * numbers, a wide margin and every mark shown, for working through by hand.
+ */
+export const BUILD_LAYOUTS = ['reading', 'editing'] as const;
+export type BuildLayout = (typeof BUILD_LAYOUTS)[number];
+
+export function isBuildLayout(value: unknown): value is BuildLayout {
+  return typeof value === 'string' && (BUILD_LAYOUTS as readonly string[]).includes(value);
+}
+
+/** What was chosen for one file, kept so a list of files can say what each is. */
+export interface BuildChoices {
+  parts: Part[];
+  /** Titles of the front- and back-matter pieces left out of it. */
+  sectionsLeftOut: string[];
+  /** Null for the whole document. */
+  chapter: { slug: string; title: string } | null;
+  numberSections: boolean;
 }
 
 export type BuildAudience = 'admin' | 'public';
@@ -48,7 +69,10 @@ export interface BuildRecord {
   id: number;
   manuscriptItemId: number;
   format: BuildFormat;
+  layout: BuildLayout;
   audience: BuildAudience;
+  /** Null for one compiled before there was anything to choose. */
+  choices: BuildChoices | null;
   state: 'pending' | 'running' | 'succeeded' | 'failed';
   fileObjectId: number | null;
   sectionCount: number;
@@ -70,6 +94,13 @@ function toRecord(row: RowDataPacket): BuildRecord {
     id: Number(row.id),
     manuscriptItemId: Number(row.manuscript_item_id),
     format: row.format as BuildFormat,
+    layout: row.layout as BuildLayout,
+    choices:
+      row.choices === null
+        ? null
+        : ((typeof row.choices === 'string'
+            ? JSON.parse(row.choices)
+            : row.choices) as BuildChoices),
     audience: row.audience as BuildAudience,
     state: row.state as BuildRecord['state'],
     fileObjectId: row.file_object_id === null ? null : Number(row.file_object_id),
@@ -86,7 +117,7 @@ function toRecord(row: RowDataPacket): BuildRecord {
 }
 
 const BUILD_COLUMNS =
-  'b.id, b.manuscript_item_id, b.format, b.audience, b.state, b.file_object_id, ' +
+  'b.id, b.manuscript_item_id, b.format, b.layout, b.choices, b.audience, b.state, b.file_object_id, ' +
   'b.section_count, b.word_count, b.source_needed_count, b.log, b.created_at, b.finished_at, ' +
   'p.published_at, p.published_by, ' +
   // Counted rather than joined row by row: the download re-check needs the
@@ -131,27 +162,49 @@ export async function requestBuild(
   config: Config,
   storage: StorageBackend,
   manuscript: ManuscriptRecord,
-  options: { format: BuildFormat; audience: BuildAudience; requestedBy: number | null },
+  options: {
+    format: BuildFormat;
+    audience: BuildAudience;
+    requestedBy: number | null;
+    layout?: BuildLayout;
+  } & Pick<DocumentChoices, 'parts' | 'sectionsOff' | 'chapterId'>,
 ): Promise<RequestBuildResult> {
+  const layout = options.layout ?? 'reading';
+  // It prints the marks the author left for themselves.
+  if (layout === 'editing' && (options.format !== 'pdf' || options.audience !== 'admin')) {
+    throw new TypeError('An editing copy is a PDF for its author only.');
+  }
+
   const viewer: Viewer =
     options.audience === 'public' ? ANONYMOUS : adminViewer(options.requestedBy ?? 0);
 
-  const document = await assembleDocument(pool, manuscript, viewer);
+  const document = await assembleDocument(pool, manuscript, viewer, {
+    ...options,
+    showMarks: layout === 'editing',
+  });
+  const choices: BuildChoices = {
+    parts: document.parts,
+    sectionsLeftOut: document.sectionsLeftOut,
+    chapter: document.chapter,
+    numberSections: manuscript.numberSections,
+  };
 
   return withTransaction(pool, async (connection) => {
     const inserted = await execute(
       connection,
       `INSERT INTO manuscript_build
-         (manuscript_item_id, format, audience, state, section_count, word_count,
-          source_needed_count, requested_by)
-       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
+         (manuscript_item_id, format, layout, audience, state, section_count, word_count,
+          source_needed_count, choices, requested_by)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, CAST(? AS JSON), ?)`,
       [
         manuscript.id,
         options.format,
+        layout,
         options.audience,
         document.sectionCount,
         document.wordCount,
         document.sourceNeededCount,
+        JSON.stringify(choices),
         options.requestedBy,
       ],
     );
@@ -175,8 +228,7 @@ export async function requestBuild(
     // reads the same two keys whether they are files on a shared volume or
     // objects in a bucket. Pandoc never learns which.
     //
-    // Pandoc reads the title-page fields from a YAML metadata block.
-    const frontMatter = buildMetadataBlock(manuscript);
+    const frontMatter = buildMetadataBlock(manuscript, layout, choices);
     await storage.put(
       stagingKey(buildId, 'document.md'),
       Buffer.from(`${frontMatter}\n\n${document.markdown}\n`, 'utf8'),
@@ -221,20 +273,26 @@ export async function requestBuild(
  * Values are JSON-encoded, which is valid YAML for scalars and removes any
  * question of a colon or quote in a title terminating the block early.
  */
-function buildMetadataBlock(manuscript: ManuscriptRecord): string {
+function buildMetadataBlock(
+  manuscript: ManuscriptRecord,
+  layout: BuildLayout,
+  choices: BuildChoices,
+): string {
+  const title = choices.chapter?.title ?? manuscript.title;
   const fields: [string, string | boolean | null][] = [
-    ['title', manuscript.title],
-    ['subtitle', manuscript.subtitle],
-    ['author', manuscript.authorName],
-    ['date', manuscript.submittedOn],
-    ['institute', manuscript.institution],
+    // The file's own properties. `title` itself would have Pandoc print a title
+    // block, and the title page is a part like any other: it can be off.
+    ['pagetitle', title],
+    ['title-meta', title],
+    ['author-meta', manuscript.authorName],
     [
-      'abstract',
-      manuscript.abstractMarkdown === null
-        ? null
-        : withoutPrivateMarks(manuscript.abstractMarkdown),
+      'running-head',
+      layout === 'editing'
+        ? `Draft, ${writtenDate(new Date().toISOString().slice(0, 10))}`
+        : shortened(title, 80),
     ],
     ['numbersections', manuscript.numberSections],
+    ['suppress-bibliography', !choices.parts.includes('bibliography')],
     ['link-citations', true],
     ['lang', 'en'],
   ];
@@ -244,6 +302,13 @@ function buildMetadataBlock(manuscript: ManuscriptRecord): string {
     .map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
 
   return ['---', ...lines, '---'].join('\n');
+}
+
+/** Cut at a word, for the one line at the top of a page. */
+function shortened(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  const cut = value.slice(0, limit);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 1))}…`;
 }
 
 export async function listBuilds(
@@ -287,6 +352,39 @@ export const BUILD_MEDIA: Readonly<Record<BuildFormat, { extension: string; mime
     markdown: { extension: 'md', mimeType: 'text/markdown' },
   });
 
+const LAYOUT_LABELS: Readonly<Record<BuildLayout, string>> = Object.freeze({
+  reading: 'reading copy',
+  editing: 'editing copy',
+});
+
+const FORMAT_LABELS: Readonly<Record<BuildFormat, string>> = Object.freeze({
+  pdf: 'PDF',
+  docx: 'Word file',
+  html: 'Web page',
+  latex: 'LaTeX',
+  markdown: 'Markdown',
+});
+
+/** "PDF, editing copy": what a compiled file is, for people. */
+export function buildLabel(build: Pick<BuildRecord, 'format' | 'layout'>): string {
+  const label = FORMAT_LABELS[build.format];
+  return build.format === 'pdf' ? `${label}, ${LAYOUT_LABELS[build.layout]}` : label;
+}
+
+/**
+ * The name a compiled file is saved under: what it is of, which version, and
+ * the day. It is what stops an editing copy being sent to a committee.
+ */
+export function buildFilename(manuscript: ManuscriptRecord, build: BuildRecord): string {
+  const slug = build.choices?.chapter?.slug ?? manuscript.slug;
+  const short = slug.length <= 60 ? slug : slug.slice(0, 60).replace(/-[^-]*$/, '');
+  const version =
+    build.format === 'pdf' ? LAYOUT_LABELS[build.layout].replace(' ', '-') : build.format;
+  const day = build.createdAt.toISOString().slice(0, 10);
+  const audience = build.audience === 'public' ? '-public' : '';
+  return `${short}-${version}${audience}-${day}.${BUILD_MEDIA[build.format].extension}`;
+}
+
 // --- Publishing ------------------------------------------------------------
 
 /**
@@ -302,6 +400,7 @@ export type PublishRefusal =
   | 'manuscript_not_public'
   | 'no_recorded_items'
   | 'source_needed'
+  | 'one_chapter'
   | 'contains_unpublished';
 
 export type PublishOutcome = { ok: true } | { ok: false; reason: PublishRefusal };
@@ -348,6 +447,8 @@ export async function publishBuild(
     if (build.audience !== 'public') return { ok: false, reason: 'not_public_audience' };
     if (build.itemCount === 0) return { ok: false, reason: 'no_recorded_items' };
     if (build.sourceNeededCount > 0) return { ok: false, reason: 'source_needed' };
+    // The address is the manuscript's, and says nothing about a single chapter.
+    if ((build.choices?.chapter ?? null) !== null) return { ok: false, reason: 'one_chapter' };
 
     // FOR UPDATE on the manuscript, not because this read needs it but because
     // the write below does: at most one build per manuscript may be published,

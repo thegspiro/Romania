@@ -31,7 +31,19 @@ import {
   governmentSelectColumns,
 } from './government-records.js';
 import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
-import { countSourceNeeded, withoutPrivateMarks } from './marks.js';
+import { countSourceNeeded, withPrintedMarks, withoutPrivateMarks } from './marks.js';
+import {
+  PART_LABELS,
+  PARTS,
+  committeePage,
+  copyrightPage,
+  listParts,
+  partMarker,
+  savePartTexts,
+  titlePage,
+  type Part,
+  type StoredPart,
+} from './document-parts.js';
 import { resolveTargets } from './mentions.js';
 import {
   countWords,
@@ -92,6 +104,8 @@ export interface SectionRecord {
   wordCount: number;
   /** What it is meant to be, or null when nobody has said. */
   wordTarget: WordTarget | null;
+  /** Whether a compiled document has it. Asked only of front and back matter. */
+  isOn: boolean;
   href: string;
 }
 
@@ -197,7 +211,7 @@ export async function listSections(
   const rows = await queryRows<RowDataPacket>(
     db,
     `SELECT ms.id, ms.content_item_id, ms.position, ms.depth, ms.role, ms.title_override,
-            ms.word_target_low, ms.word_target_high,
+            ms.word_target_low, ms.word_target_high, ms.is_on,
             ci.kind, ci.slug, ci.title, ci.visibility,
             COALESCE(ed.word_count, 0) AS word_count
        FROM manuscript_section ms
@@ -227,6 +241,7 @@ export async function listSections(
             low: Number(row.word_target_low ?? row.word_target_high),
             high: Number(row.word_target_high),
           },
+    isOn: row.is_on === 1,
     href: referenceHref(String(row.kind), String(row.slug)),
   }));
 }
@@ -309,6 +324,8 @@ export interface ManuscriptInput {
   abstractMarkdown: string;
   acknowledgementsMarkdown: string;
   numberSections: boolean;
+  /** Text of the parts written in the settings. One left out is not changed. */
+  partTexts?: Readonly<Partial<Record<StoredPart, string>>>;
 }
 
 function detailParams(input: ManuscriptInput): (string | number | null)[] {
@@ -369,6 +386,7 @@ export async function createManuscriptIn(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, ...detailParams(input)],
   );
+  await savePartTexts(connection, id, input.partTexts ?? {});
   return id;
 }
 
@@ -412,6 +430,7 @@ export async function updateManuscript(
         WHERE content_item_id = ?`,
       [...detailParams(input), id],
     );
+    await savePartTexts(connection, id, input.partTexts ?? {});
     return true;
   });
 }
@@ -603,6 +622,12 @@ export interface AssembledDocument {
   wordCount: number;
   /** "Source needed" marks this document prints. */
   sourceNeededCount: number;
+  /** The parts that were switched on for it, whether or not each had text. */
+  parts: Part[];
+  /** Titles of front- and back-matter pieces this audience has but the file does not. */
+  sectionsLeftOut: string[];
+  /** The chapter it holds, when it is not the whole. */
+  chapter: { slug: string; title: string } | null;
   /** Cited sources the audience cannot see; a warning, not an error. */
   withheldCitations: string[];
   /**
@@ -637,8 +662,26 @@ export interface AssembledDocument {
  * heading, and demoting it would corrupt the sample.
  */
 export function demoteHeadings(markdown: string, levels: number): string {
-  if (levels <= 0) return markdown;
+  return levels <= 0 ? markdown : mapHeadings(markdown, (level) => level + levels);
+}
 
+/**
+ * Moves a piece's headings so that its largest one is at `top`.
+ *
+ * Some pieces start at `#` and some at `##`. Demoting both by the same amount
+ * leaves the second with a level missing under its title, which the contents
+ * list and the section numbers then show.
+ */
+export function fitHeadings(markdown: string, top: number): string {
+  let largest = 7;
+  mapHeadings(markdown, (level) => {
+    largest = Math.min(largest, level);
+    return level;
+  });
+  return largest === 7 ? markdown : mapHeadings(markdown, (level) => level + top - largest);
+}
+
+function mapHeadings(markdown: string, levelFor: (level: number) => number): string {
   let inFence = false;
   let fenceMarker = '';
 
@@ -663,7 +706,7 @@ export function demoteHeadings(markdown: string, levels: number): string {
 
       // Markdown has no heading beyond level 6; clamp rather than emit `#######`,
       // which Pandoc would render as literal text.
-      const depth = Math.min(heading[1]!.length + levels, 6);
+      const depth = Math.min(levelFor(heading[1]!.length), 6);
       return `${'#'.repeat(depth)}${line.slice(heading[1]!.length)}`;
     })
     .join('\n');
@@ -853,6 +896,78 @@ async function resolveImages(
   return images;
 }
 
+/** What is different about one compiled document. All of it optional. */
+export interface DocumentChoices {
+  /** The parts to print. Without it, the manuscript's usual choice. */
+  parts?: ReadonlySet<Part>;
+  /** Front- and back-matter sections to leave out. Without it, the usual choice. */
+  sectionsOff?: ReadonlySet<number>;
+  /** One top-level section, with the ones under it, instead of the whole. */
+  chapterId?: number;
+  /** Prints every mark for its author, instead of what others may see of them. */
+  showMarks?: boolean;
+}
+
+/** The chapter asked for is not in the outline this viewer can see. */
+export class UnknownChapterError extends Error {
+  constructor() {
+    super('no such chapter in this manuscript');
+    this.name = 'UnknownChapterError';
+  }
+}
+
+/** The sections under `index`, itself first: deeper, and of the same role. */
+function branchAt(outline: readonly SectionRecord[], index: number): SectionRecord[] {
+  const head = outline[index]!;
+  const branch = [head];
+  for (const section of outline.slice(index + 1)) {
+    if (section.role !== head.role) continue;
+    if (section.depth <= head.depth) break;
+    branch.push(section);
+  }
+  return branch;
+}
+
+/**
+ * The pieces of front and back matter that have a switch of their own.
+ *
+ * Chapters have none: leaving one out by accident would be a serious thing to
+ * hand somebody, and one chapter alone is a choice of its own. A section under
+ * another follows it.
+ */
+export function switchableSections(outline: readonly SectionRecord[]): SectionRecord[] {
+  const followers = new Set<number>();
+  return outline.filter((section, index) => {
+    if (section.role === 'body' || followers.has(section.id)) return false;
+    for (const member of branchAt(outline, index)) followers.add(member.id);
+    return true;
+  });
+}
+
+function printedSections(
+  outline: readonly SectionRecord[],
+  sectionsOff: ReadonlySet<number> | undefined,
+): SectionRecord[] {
+  const left = new Set<number>();
+  for (const section of switchableSections(outline)) {
+    const isOff = sectionsOff === undefined ? !section.isOn : sectionsOff.has(section.id);
+    if (!isOff) continue;
+    for (const member of branchAt(outline, outline.indexOf(section))) left.add(member.id);
+  }
+  return outline.filter((section) => !left.has(section.id));
+}
+
+function chapterOf(outline: readonly SectionRecord[], sectionId: number): SectionRecord[] | null {
+  const index = outline.findIndex((section) => section.id === sectionId);
+  return index === -1 || outline[index]!.depth !== 0 ? null : branchAt(outline, index);
+}
+
+/** Which chapter it is, or 0 for a piece that is not one. */
+function chapterNumber(outline: readonly SectionRecord[], sectionId: number): number {
+  const chapters = outline.filter((section) => section.role === 'body' && section.depth === 0);
+  return chapters.findIndex((section) => section.id === sectionId) + 1;
+}
+
 /** A stable, Pandoc-safe anchor for a section heading. */
 export function sectionAnchor(kind: string, slug: string): string {
   return `sec-${kind}-${slug}`;
@@ -913,8 +1028,27 @@ export async function assembleDocument(
   db: Pool | PoolConnection,
   manuscript: ManuscriptRecord,
   viewer: Viewer,
+  choices: DocumentChoices = {},
 ): Promise<AssembledDocument> {
-  const sections = await listSections(db, manuscript.id, viewer);
+  const outline = await listSections(db, manuscript.id, viewer);
+  const isWhole = choices.chapterId === undefined;
+  const sections = isWhole
+    ? printedSections(outline, choices.sectionsOff)
+    : chapterOf(outline, choices.chapterId!);
+  if (sections === null) throw new UnknownChapterError();
+
+  const parts = await listParts(db, manuscript);
+  const isPrinted = (part: Part): boolean => {
+    if (!isWhole && part !== 'bibliography') return false;
+    return choices.parts?.has(part) ?? parts.find((record) => record.part === part)!.isOn;
+  };
+  // Every text of the author's that is not a piece of the outline.
+  const partTexts = new Map(
+    parts.flatMap((record) =>
+      record.body !== null && isPrinted(record.part) ? [[record.part, record.body] as const] : [],
+    ),
+  );
+  const readable = choices.showMarks === true ? withPrintedMarks : withoutPrivateMarks;
 
   const bodies = new Map<number, string>();
   if (sections.length > 0) {
@@ -939,7 +1073,8 @@ export async function assembleDocument(
   // Titles for every mention target, not just sections: a reference written
   // without display text must print the subject's name, not a de-hyphenated
   // slug. Resolved in one query across all bodies.
-  const allReferences = [...bodies.values()].flatMap((body) => parseReferences(body));
+  const texts = [...bodies.values(), ...partTexts.values()];
+  const allReferences = texts.flatMap((body) => parseReferences(body));
   const resolved = await resolveTargets(db, allReferences);
 
   // Filtered for this build's viewer, which for a public build is ANONYMOUS.
@@ -978,7 +1113,7 @@ export async function assembleDocument(
   // could not already have read.
   const timelineEntries = await resolveTimelineDirectives(
     db,
-    [...bodies.values()].flatMap((body) => parseTimelineDirectives(body)),
+    texts.flatMap((body) => parseTimelineDirectives(body)),
     viewer,
   );
 
@@ -1032,55 +1167,88 @@ export async function assembleDocument(
 
   const images = await resolveImages(
     db,
-    [...bodies.values(), manuscript.abstractMarkdown ?? ''].flatMap((body) => imageSources(body)),
+    texts.flatMap((body) => imageSources(body)),
     viewer,
   );
 
-  const parts: string[] = [];
-  let wordCount = 0;
-  // The abstract is printed too, from the document's metadata.
-  let sourceNeededCount = countSourceNeeded(manuscript.abstractMarkdown ?? '');
-
-  const ordered = [
-    ...sections.filter((section) => section.role === 'front_matter'),
-    ...sections.filter((section) => section.role === 'body'),
-    ...sections.filter((section) => section.role === 'appendix'),
-    ...sections.filter((section) => section.role === 'back_matter'),
-  ];
-
-  for (const section of ordered) {
-    const written = bodies.get(section.itemId) ?? '';
-    sourceNeededCount += countSourceNeeded(written);
-    const body = withoutPrivateMarks(written);
-
-    const heading = `${'#'.repeat(Math.min(section.depth + 1, 6))} ${section.title} {#${sectionAnchor(section.kind, section.slug)}}`;
-    // Timelines first: the block becomes ordinary Markdown, which the
-    // reference rewrite then walks like any other prose.
-    const transformed = referencesToPandoc(
-      timelinesToPandoc(demoteHeadings(body, section.depth + 1), timelineEntries),
+  // Timelines first: a block becomes ordinary Markdown, which the reference
+  // rewrite then walks like any other prose.
+  const toPandoc = (written: string, topHeading: number): string =>
+    referencesToPandoc(
+      timelinesToPandoc(fitHeadings(readable(written), topHeading), timelineEntries),
       anchors,
       titles,
       citableSlugs,
-    );
+    ).trim();
 
-    parts.push(`${heading}\n\n${transformed.trim()}`);
-    wordCount += countWords(written);
+  const printed: string[] = [];
+  const printPart = (part: Part, content: string | null): void => {
+    if (content !== null && isPrinted(part)) printed.push(partMarker(part), content);
+  };
+  const printWritten = (part: Part): void => {
+    const written = partTexts.get(part);
+    if (written === undefined) return;
+    printPart(part, `# ${PART_LABELS[part]}\n\n${toPandoc(written, 2)}`);
+  };
+  const printSections = (role: SectionRole, marker: string): void => {
+    const group = sections.filter((section) => section.role === role);
+    if (group.length === 0) return;
+    printed.push(marker);
+    for (const section of group) {
+      const level = Math.min(section.depth + 1, 6);
+      const anchor = sectionAnchor(section.kind, section.slug);
+      printed.push(
+        `${'#'.repeat(level)} ${section.title} {#${anchor}}\n\n` +
+          toPandoc(bodies.get(section.itemId) ?? '', section.depth + 2),
+      );
+    }
+  };
+
+  const committee = partTexts.get('committee');
+  const dedication = partTexts.get('dedication');
+  printPart('title_page', titlePage(manuscript));
+  printPart('copyright', copyrightPage(manuscript, new Date().toISOString()));
+  printPart('committee', committee === undefined ? null : committeePage(manuscript, committee));
+  printWritten('abstract');
+  printPart('dedication', dedication === undefined ? null : toPandoc(dedication, 2));
+  printWritten('acknowledgments');
+  printPart('contents', '');
+  printPart('tables', '');
+  printPart('figures', '');
+  printWritten('abbreviations');
+  printWritten('translation_note');
+  printSections('front_matter', partMarker('front_section'));
+  printSections(
+    'body',
+    // A chapter printed alone keeps the number it has in the whole.
+    partMarker('main', isWhole ? {} : { number: chapterNumber(outline, choices.chapterId!) }),
+  );
+  printSections('appendix', partMarker('appendix'));
+  printSections('back_matter', partMarker('back_section'));
+  if (bibliography.length > 0) {
+    printPart('bibliography', `# ${PART_LABELS.bibliography}\n\n::: {#refs}\n:::`);
   }
+  printWritten('vita');
 
   return {
-    markdown: parts.join('\n\n'),
+    markdown: printed.filter((piece) => piece !== '').join('\n\n'),
     bibliography,
     images,
-    sectionCount: ordered.length,
-    wordCount,
-    sourceNeededCount,
+    sectionCount: sections.length,
+    wordCount: [...bodies.values()].reduce((total, body) => total + countWords(body), 0),
+    sourceNeededCount: texts.reduce((total, body) => total + countSourceNeeded(body), 0),
+    parts: PARTS.filter(isPrinted),
+    sectionsLeftOut: isWhole
+      ? outline.filter((section) => !sections.includes(section)).map((section) => section.title)
+      : [],
+    chapter: isWhole ? null : { slug: sections[0]!.slug, title: sections[0]!.title },
     withheldCitations,
     // Once each: the outline accepts any item, a source included, and a source
     // that is both a section and cited would otherwise be recorded twice --
     // which the table's primary key refuses, failing the whole build.
     itemIds: [
       ...new Set([
-        ...ordered.map((section) => section.itemId),
+        ...sections.map((section) => section.itemId),
         ...citedSourceIds,
         ...printedTitleIds,
         ...timelineItemIds,

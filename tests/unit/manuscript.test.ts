@@ -6,11 +6,13 @@
  * lives in `tests/integration/manuscripts.test.ts`, because that is where it
  * actually happens.
  */
+import { standaloneLine } from '../../src/content/document-parts.js';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_SECTION_DEPTH,
   SECTION_ROLES,
   demoteHeadings,
+  fitHeadings,
   isSectionRole,
   referencesToPandoc,
   WITHHELD_IN_PANDOC,
@@ -22,6 +24,37 @@ import {
   isBuildAudience,
   isBuildFormat,
 } from '../../src/content/builds.js';
+
+describe('fitHeadings', () => {
+  it('puts the largest heading at the level asked for, whichever it was', () => {
+    expect(fitHeadings('# A\n\n## B', 2)).toBe('## A\n\n### B');
+    expect(fitHeadings('## A\n\n### B', 2)).toBe('## A\n\n### B');
+    expect(fitHeadings('#### A', 2)).toBe('## A');
+    // The first is not always the largest.
+    expect(fitHeadings('### A\n\n## B', 3)).toBe('#### A\n\n### B');
+  });
+
+  it('ignores headings in code, and text without any', () => {
+    expect(fitHeadings('```\n# note\n```\n\n### A', 2)).toBe('```\n# note\n```\n\n## A');
+    expect(fitHeadings('Only prose.', 2)).toBe('Only prose.');
+  });
+});
+
+describe('standaloneLine', () => {
+  it('keeps a name or a title from becoming a list or a heading', () => {
+    expect(standaloneLine('1989. A Year')).toBe('1989\\. A Year');
+    expect(standaloneLine('(1) First')).toBe('(1\\) First');
+    expect(standaloneLine('A.  Researcher')).toBe('A\\. Researcher');
+    expect(standaloneLine('# Not a heading')).toBe('\\# Not a heading');
+    expect(standaloneLine('* Not a list')).toBe('\\* Not a list');
+    expect(standaloneLine('::: {.x}')).toBe('\\::: {.x}');
+  });
+
+  it('leaves emphasis and ordinary words alone', () => {
+    expect(standaloneLine('*Pravda* and the West')).toBe('*Pravda* and the West');
+    expect(standaloneLine(' The\nUniversity ')).toBe('The University');
+  });
+});
 
 describe('demoteHeadings', () => {
   it('leaves prose alone when there is nothing to demote', () => {

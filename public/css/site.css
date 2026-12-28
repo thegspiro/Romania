@@ -530,6 +530,7 @@ button.danger {
 }
 
 .link-button.danger {
+  background: none;
   color: var(--warn);
 }
 
@@ -1031,6 +1032,45 @@ button.danger {
 }
 
 /* --- Manuscript outline --------------------------------------------------- */
+
+@media (max-width: 62rem) {
+  .admin-body .data-table {
+    /* The hidden headings are positioned, and would widen the page. */
+    position: relative;
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+.part-switches {
+  columns: 18rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.part-switches li {
+  break-inside: avoid;
+  padding: 0.2rem 0;
+}
+
+.part-switches label {
+  display: inline;
+  font-weight: normal;
+}
+
+.filter-form .part-switches input {
+  min-width: 0;
+}
+
+.filter-form label select {
+  display: block;
+  width: 100%;
+}
+
+.part-choice {
+  grid-column: 1 / -1;
+}
 
 .outline-table select,
 .outline-table input[type='text'] {
