@@ -13,6 +13,7 @@ installed, so check the output before believing a green run covered it.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import zipfile
 from dataclasses import replace
@@ -28,6 +29,12 @@ from worker.jobs.manuscript_compile import FORMATS, CompileError
 
 PANDOC = shutil.which("pandoc")
 requires_pandoc = pytest.mark.skipif(PANDOC is None, reason="pandoc is not installed")
+
+NOTE_CASES: dict[str, Any] = json.loads(
+    (Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "written-notes.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 DOCUMENT = """---
 title: "A Dissertation on Romania"
@@ -131,9 +138,7 @@ class TestCompile:
             recorded["command"] = command
             recorded["kwargs"] = kwargs
             # Pandoc's job is to write the output file; stand in for it.
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"<h1>Opening Chapter</h1>")
             return Completed()
 
@@ -175,9 +180,7 @@ class TestCompile:
 
         def fake_run(command: list[str], **kwargs: Any) -> Completed:
             recorded["command"] = command
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"%PDF-1.7\n")
             return Completed()
 
@@ -200,9 +203,7 @@ class TestCompile:
 
         def fake_run(command: list[str], **kwargs: Any) -> Completed:
             recorded["command"] = command
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"x")
             return Completed()
 
@@ -220,9 +221,7 @@ class TestCompile:
             returncode = 43
             stderr = b"YAML parse exception on line 3"
 
-        monkeypatch.setattr(
-            manuscript_compile.subprocess, "run", lambda *a, **k: Completed()
-        )
+        monkeypatch.setattr(manuscript_compile.subprocess, "run", lambda *a, **k: Completed())
         with pytest.raises(CompileError, match="YAML parse exception"):
             manuscript_compile._compile(config, 10, "html")
 
@@ -236,9 +235,7 @@ class TestCompile:
             returncode = 0
             stderr = b""
 
-        monkeypatch.setattr(
-            manuscript_compile.subprocess, "run", lambda *a, **k: Completed()
-        )
+        monkeypatch.setattr(manuscript_compile.subprocess, "run", lambda *a, **k: Completed())
         with pytest.raises(CompileError, match="produced no file"):
             manuscript_compile._compile(config, 11, "html")
 
@@ -343,6 +340,75 @@ class TestEndToEnd:
         assert "f. 12" in notes
         assert ": three." in body
 
+    @pytest.mark.parametrize("case", NOTE_CASES["cases"], ids=lambda case: case["name"])
+    def test_footnotes_read_as_they_do_on_the_web_page(
+        self, tmp_path: Path, case: dict[str, Any]
+    ) -> None:
+        # The web side of the same file is tests/unit/written-notes.test.ts.
+        stage(tmp_path, 41)
+        staging = tmp_path / "builds" / "41"
+        (staging / "references.json").write_text(
+            json.dumps(NOTE_CASES["references"]), encoding="utf-8"
+        )
+        (staging / "document.md").write_text(case["pandoc"] + "\n", encoding="utf-8")
+        stored = manuscript_compile._compile(make_config(tmp_path), 41, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        printed = [
+            " ".join(re.sub(r"<[^>]+>", "", note).replace("↩︎", "").split())
+            for note in re.findall(r'<li id="fn\d+">(.*?)</li>', html, re.DOTALL)
+        ]
+        assert printed == case["notes"]
+
+    def test_an_empty_note_is_dropped_only_where_it_is_a_note(self, tmp_path: Path) -> None:
+        stage(tmp_path, 42)
+        (tmp_path / "builds" / "42" / "document.md").write_text(
+            "One.^[] Two.^[Kept.]\n\n~~~text\nPress ^[] here.\n~~~\n\n    ^[ ] indented\n\n"
+            "Term\n\n:   Meaning.\n\n    More.^[ ]\n",
+            encoding="utf-8",
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 42, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert len(re.findall(r'<li id="fn\d+">', html)) == 1
+        assert "Press ^[] here." in html
+        assert "^[ ] indented" in html
+
+    def test_a_note_of_raw_markup_is_not_empty(self, tmp_path: Path) -> None:
+        stage(tmp_path, 43)
+        (tmp_path / "builds" / "43" / "document.md").write_text(
+            "One.^[] Two.^[\\textsc{Archive copy only.}]\n", encoding="utf-8"
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 43, "latex")
+        tex = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert tex.count("\\footnote{") == 1
+        assert "Archive copy only." in tex
+        # A web page cannot print it, or a comment, and gets no number for them.
+        document = tmp_path / "builds" / "43" / "document.md"
+        document.write_text(
+            document.read_text(encoding="utf-8") + "\nThree.^[<!-- check -->]\n", encoding="utf-8"
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 43, "html")
+        assert 'id="fn1"' not in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize(
+        ("fmt", "raw"),
+        [("html", "`<!-- a --><b>Kept</b><!-- b -->`{=html}"), ("markdown", "\\textsc{Kept}")],
+    )
+    def test_raw_markup_the_format_prints_is_kept(self, tmp_path: Path, fmt: str, raw: str) -> None:
+        stage(tmp_path, 45)
+        (tmp_path / "builds" / "45" / "document.md").write_text(f"One.^[{raw}]\n", encoding="utf-8")
+        stored = manuscript_compile._compile(make_config(tmp_path), 45, fmt)
+        assert "Kept" in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+
+    def test_an_empty_note_inside_another_goes_too(self, tmp_path: Path) -> None:
+        stage(tmp_path, 44)
+        (tmp_path / "builds" / "44" / "document.md").write_text(
+            "A.^[Outer.^[] End.] B.^[“\u00a0”]\n", encoding="utf-8"
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 44, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert html.count('id="fnref1"') == 1
+        assert html.count('id="fnref2"') == 1
+
 
 @requires_pandoc
 class TestImages:
@@ -366,9 +432,7 @@ class TestImages:
 
     LISTED = [{"src": "/files/1/web", "storageKey": "files/ab/cd/photo", "extension": "png"}]
 
-    def test_word_output_embeds_listed_images_and_describes_the_rest(
-        self, tmp_path: Path
-    ) -> None:
+    def test_word_output_embeds_listed_images_and_describes_the_rest(self, tmp_path: Path) -> None:
         picture = self._stage(tmp_path, 50, self.LISTED)
         stored = manuscript_compile._compile(make_config(tmp_path), 50, "docx")
 
@@ -394,9 +458,7 @@ class TestImages:
         with pytest.raises(CompileError, match="/files/1/web is missing"):
             manuscript_compile._compile(make_config(tmp_path), 52, "docx")
 
-    def test_a_build_staged_before_images_were_listed_still_compiles(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_build_staged_before_images_were_listed_still_compiles(self, tmp_path: Path) -> None:
         self._stage(tmp_path, 53, [])
         (tmp_path / "builds" / "53" / "images.json").unlink()
         assert manuscript_compile._compile(make_config(tmp_path), 53, "docx")["byte_size"] > 0

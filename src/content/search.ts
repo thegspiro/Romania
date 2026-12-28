@@ -35,7 +35,13 @@ import {
   type PoolConnection,
 } from '../db/pool.js';
 import type { SqlParam } from '../db/pool.js';
-import { isReferenceKind, parseReferences, REFERENCE_PATTERN, targetKind } from './references.js';
+import {
+  isReferenceKind,
+  locateNotes,
+  parseReferences,
+  REFERENCE_PATTERN,
+  targetKind,
+} from './references.js';
 import { resolveTargets } from './mentions.js';
 import { GOVERNMENT_SEARCH_COLUMNS } from './government-records.js';
 import { isAdmin, visibilityFilter, type Viewer, type Visibility } from './visibility.js';
@@ -610,10 +616,19 @@ interface TargetRow {
  * reconstructable from one of them.
  */
 function readableProse(
-  markdown: string,
+  body: string,
   viewer: Viewer,
   targets: ReadonlyMap<string, TargetRow>,
 ): string {
+  // A written note stays searchable, set off in parentheses where it stands.
+  let markdown = '';
+  let copied = 0;
+  for (const note of locateNotes(body)) {
+    markdown += `${body.slice(copied, note.start - 2)} (${body.slice(note.start, note.end)})`;
+    copied = note.end + 1;
+  }
+  markdown += body.slice(copied);
+
   const pattern = new RegExp(REFERENCE_PATTERN.source, 'g');
   let readable = '';
   let cursor = 0;

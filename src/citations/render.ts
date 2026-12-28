@@ -18,7 +18,7 @@ import type { CslItem } from './csl.js';
 const { Engine: CiteprocEngine } = citeproc;
 
 const STYLE_PATH = fileURLToPath(
-  new URL('./styles/chicago-notes-bibliography.csl', import.meta.url),
+  new URL('./styles/chicago-notes-bibliography-17th-edition.csl', import.meta.url),
 );
 const LOCALE_PATH = fileURLToPath(new URL('./styles/locales-en-US.xml', import.meta.url));
 
@@ -76,33 +76,39 @@ export function sanitizeCitationHtml(html: string): string {
  *
  * `makeCitationCluster` is used rather than `processCitationCluster` precisely
  * because it does not register the citation: every note renders in its full
- * first-reference form, which is what a standalone page needs. A document
- * export that wants "Ibid." and short forms will drive the processor
- * differently, over the whole document at once.
+ * first-reference form, which is what a source's own page needs. Prose, where
+ * a second citation of the same work takes the short form, goes through
+ * `renderNoteSequence` below, on a processor of its own.
  */
 let engine: Engine | undefined;
 let registry: Record<string, CslItem> = {};
 
+/** The processor for whole documents, which does register citations. */
+let sequenceEngine: Engine | undefined;
+
+function createEngine(): Engine {
+  const style = readFileSync(STYLE_PATH, 'utf8');
+  const locale = readFileSync(LOCALE_PATH, 'utf8');
+
+  const sys: Sys = {
+    // Only en-US is vendored; the style requests it by name.
+    retrieveLocale: () => locale,
+    retrieveItem: (id) => {
+      const item = registry[id];
+      if (item === undefined) {
+        throw new Error(`citeproc requested unknown item "${id}"`);
+      }
+      return item;
+    },
+  };
+
+  const created = new CiteprocEngine(sys, style, 'en-US');
+  created.setOutputFormat('html');
+  return created;
+}
+
 function getEngine(): Engine {
-  if (engine === undefined) {
-    const style = readFileSync(STYLE_PATH, 'utf8');
-    const locale = readFileSync(LOCALE_PATH, 'utf8');
-
-    const sys: Sys = {
-      // Only en-US is vendored; the style requests it by name.
-      retrieveLocale: () => locale,
-      retrieveItem: (id) => {
-        const item = registry[id];
-        if (item === undefined) {
-          throw new Error(`citeproc requested unknown item "${id}"`);
-        }
-        return item;
-      },
-    };
-
-    engine = new CiteprocEngine(sys, style, 'en-US');
-    engine.setOutputFormat('html');
-  }
+  engine ??= createEngine();
   return engine;
 }
 
@@ -180,6 +186,50 @@ export function renderNote(item: CslItem, options: NoteOptions = {}): string {
   return sanitizeCitationHtml(load([item]).makeCitationCluster([citationItem]).trim());
 }
 
+/** The citations at one point in a text, and the footnote they belong to. */
+export interface CitationCluster {
+  items: readonly { csl: CslItem; locator?: string | undefined }[];
+  /** 1-based footnote number. Several clusters may share one written note. */
+  note: number;
+}
+
+/**
+ * Renders every citation in a text, in order.
+ *
+ * The first citation of a work gives the full note and later ones the short
+ * form Chicago asks for, which only a processor that has seen the whole text
+ * can decide. The compiled documents have always done this, through Pandoc;
+ * this is what makes the page a reader sees agree with them.
+ */
+export function renderNoteSequence(clusters: readonly CitationCluster[]): string[] {
+  if (clusters.length === 0) return [];
+
+  const items = new Map<string, CslItem>();
+  for (const cluster of clusters) {
+    for (const { csl } of cluster.items) items.set(csl.id, csl);
+  }
+  registry = Object.fromEntries(items);
+
+  sequenceEngine ??= createEngine();
+  // Registers this text's sources and forgets the previous text's.
+  sequenceEngine.updateItems([...items.keys()]);
+
+  const rendered = sequenceEngine.rebuildProcessorState(
+    clusters.map((cluster, index) => ({
+      citationID: `c${index}`,
+      citationItems: cluster.items.map(({ csl, locator }) =>
+        locator === undefined || locator === ''
+          ? { id: csl.id }
+          : { id: csl.id, locator, label: 'page' },
+      ),
+      properties: { noteIndex: cluster.note },
+    })),
+    'html',
+    [],
+  );
+  return rendered.map(([, , html]) => sanitizeCitationHtml(html.trim()));
+}
+
 /**
  * Discards the cached processor.
  *
@@ -188,5 +238,6 @@ export function renderNote(item: CslItem, options: NoteOptions = {}): string {
  */
 export function resetCitationEngine(): void {
   engine = undefined;
+  sequenceEngine = undefined;
   registry = {};
 }

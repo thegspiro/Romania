@@ -7,6 +7,11 @@
  *   [[place:iasi]]                       a mention  -> display defaults to the target's title
  *   [[cite:hooligan-year|45-47]]         a citation -> footnote on the web and in print
  *
+ * A footnote in the author's own words is Pandoc's inline note, which may hold
+ * references of its own:
+ *
+ *   ^[See also [[cite:hooligan-year|45]].]    a note -> footnote everywhere
+ *
  * The editor's sidebar picker writes these; they are never typed by hand,
  * though they remain readable and typeable on purpose. Keying them to the slug
  * rather than to a database id means the Markdown stays meaningful in any
@@ -93,6 +98,108 @@ export function parseReferences(markdown: string): ParsedReference[] {
   return found;
 }
 
+/**
+ * The end of the written note opening at `start`, or -1 if there is no note.
+ *
+ * `start` is the index of `^[`; the result is the index of the bracket that
+ * closes it. A note ends with its paragraph, so an unclosed `^[` costs one
+ * paragraph's formatting rather than swallowing the rest of the chapter.
+ *
+ * The one definition of where a note ends: the web renderer, the Pandoc
+ * rewrite and the snippets all ask here, so a note cannot be a footnote in one
+ * and stray text in another.
+ */
+export function noteEnd(source: string, start: number): number {
+  if (source.charCodeAt(start) !== 0x5e || source.charCodeAt(start + 1) !== 0x5b) return -1;
+
+  const rest = source.slice(start);
+  const paragraph = /\n[ \t\r]*\n/.exec(rest);
+  const limit = paragraph === null ? source.length : start + paragraph.index;
+
+  let depth = 1;
+  let index = start + 2;
+  while (index < limit) {
+    const literal = literalEnd(source, index);
+    if (literal !== -1 && literal <= limit) {
+      index = literal;
+      continue;
+    }
+    const character = source[index];
+    if (character === '[') {
+      depth += 1;
+    } else if (character === ']') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+    index += 1;
+  }
+  return -1;
+}
+
+/**
+ * The end of whatever at `index` is to be read whole, or -1 if nothing is.
+ *
+ * An escaped character, a span or block of code, and one of our own references.
+ * A bracket in any of them is not a bracket of the text around it: a page
+ * written "45 [recto" would otherwise hold its note open, and a note cut in the
+ * middle of a reference leaves a slug that nothing recognises any more.
+ */
+function literalEnd(source: string, index: number): number {
+  const character = source[index];
+  if (character === '\\') return Math.min(index + 2, source.length);
+
+  if (character === '[') {
+    const pattern = new RegExp(REFERENCE_PATTERN.source, 'y');
+    pattern.lastIndex = index;
+    const match = pattern.exec(source);
+    return match !== null && isReferenceKind(match[1] ?? '') ? pattern.lastIndex : -1;
+  }
+
+  if (character !== '`') return -1;
+  let open = index;
+  while (source[open] === '`') open += 1;
+  const length = open - index;
+  for (let from = open; ;) {
+    const close = source.indexOf('`', from);
+    if (close === -1) return open;
+    let end = close;
+    while (source[end] === '`') end += 1;
+    if (end - close === length) {
+      // Only a block of code, fenced by three or more, runs past a blank line.
+      return length < 3 && /\n[ \t\r]*\n/.test(source.slice(open, close)) ? open : end;
+    }
+    from = end;
+  }
+}
+
+/** A written note's text, as a half-open range between its brackets. */
+export interface NoteRange {
+  start: number;
+  end: number;
+}
+
+/** Every written note in a body, in order. A note inside a note is its text. */
+export function locateNotes(markdown: string): NoteRange[] {
+  const notes: NoteRange[] = [];
+  let index = 0;
+  while (index < markdown.length) {
+    const end = noteEnd(markdown, index);
+    if (end !== -1) {
+      notes.push({ start: index + 2, end });
+      index = end + 1;
+      continue;
+    }
+    const literal = literalEnd(markdown, index);
+    index = literal === -1 ? index + 1 : literal;
+  }
+  return notes;
+}
+
+/** Whether a note says nothing. The Note button leaves one to be filled in. */
+export function isBlankNote(text: string): boolean {
+  return text.trim() === '';
+}
+
 /** Builds the canonical text form, which is what the picker inserts. */
 export function formatReference(kind: ReferenceKind, slug: string, argument?: string): string {
   const trimmed = argument?.trim();
@@ -121,10 +228,13 @@ export interface ContextOptions {
 }
 
 export function extractContext(
-  markdown: string,
-  reference: ParsedReference,
+  body: string,
+  bodyReference: ParsedReference,
   options: ContextOptions = {},
 ): string {
+  // A reference inside a written note is quoted from the note; one in the text
+  // is quoted without the notes that interrupt it.
+  const { markdown, reference } = isolateNotes(body, bodyReference);
   const maxLength = options.maxLength ?? 300;
   // Rewrite references to their display text FIRST, tracking where this one
   // lands. Looking for sentence boundaries in the raw Markdown does not work:
@@ -183,6 +293,40 @@ export function extractContext(
     .trim();
 
   return snippet.length > maxLength ? `${snippet.slice(0, maxLength - 1).trimEnd()}…` : snippet;
+}
+
+function isolateNotes(
+  body: string,
+  reference: ParsedReference,
+): { markdown: string; reference: ParsedReference } {
+  // A note whose edge falls inside a reference is left where it is. Cutting
+  // there would leave half of a private slug behind for a public page to show.
+  const references = parseReferences(body);
+  const cuts = (position: number): boolean =>
+    references.some(({ index, raw }) => position > index && position < index + raw.length);
+  const notes = locateNotes(body).filter(
+    (note) => !cuts(note.start - 2) && !cuts(note.start) && !cuts(note.end) && !cuts(note.end + 1),
+  );
+  const within = notes.find((note) => reference.index >= note.start && reference.index < note.end);
+  if (within !== undefined) {
+    return {
+      markdown: body.slice(within.start, within.end),
+      reference: { ...reference, index: reference.index - within.start },
+    };
+  }
+
+  let markdown = '';
+  let cursor = 0;
+  let removed = 0;
+  for (const note of notes) {
+    markdown += body.slice(cursor, note.start - 2);
+    cursor = note.end + 1;
+    if (cursor <= reference.index) removed += cursor - (note.start - 2);
+  }
+  return {
+    markdown: markdown + body.slice(cursor),
+    reference: { ...reference, index: reference.index - removed },
+  };
 }
 
 /**

@@ -1,0 +1,141 @@
+{
+  "_comment": "Read by tests/unit/written-notes.test.ts and worker/tests/test_manuscript_compile.py. `markdown` is what the author wrote, `pandoc` is what the compiler is handed, and `notes` is what both the web page and the compiled document must print.",
+  "references": [
+    {
+      "id": "hooligan-year",
+      "type": "book",
+      "title": "The Hooligan Year",
+      "author": [
+        {
+          "family": "Ionescu",
+          "given": "Maria"
+        }
+      ],
+      "publisher": "Humanitas",
+      "publisher-place": "Bucharest",
+      "issued": {
+        "date-parts": [[1998]]
+      }
+    },
+    {
+      "id": "peasant-revolt",
+      "type": "article-journal",
+      "title": "Peasant Revolt and the State",
+      "author": [
+        {
+          "family": "Popescu",
+          "given": "Andrei"
+        }
+      ],
+      "container-title": "Slavic Review",
+      "volume": "57",
+      "issue": "3",
+      "page": "512-534",
+      "issued": {
+        "date-parts": [[1998]]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "full note first, short note after",
+      "markdown": "One.[[cite:hooligan-year|45]] Two.[[cite:hooligan-year|46]] Three.[[cite:peasant-revolt|513]] Four.[[cite:hooligan-year|50]]",
+      "pandoc": "One.[@hooligan-year, 45] Two.[@hooligan-year, 46] Three.[@peasant-revolt, 513] Four.[@hooligan-year, 50]",
+      "notes": [
+        "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45.",
+        "Ionescu, 46.",
+        "Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 513.",
+        "Ionescu, The Hooligan Year, 50."
+      ]
+    },
+    {
+      "name": "an explanation with no source",
+      "markdown": "Text.^[The \"second\" session was never minuted.] More.",
+      "pandoc": "Text.^[The \"second\" session was never minuted.] More.",
+      "notes": ["The “second” session was never minuted."]
+    },
+    {
+      "name": "see also, two sources in one sentence",
+      "markdown": "Text.^[See also [[cite:peasant-revolt|520]]; compare [[cite:hooligan-year|9]].]",
+      "pandoc": "Text.^[See also @{peasant-revolt} [520]; compare @{hooligan-year} [9].]",
+      "notes": [
+        "See also Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 520; compare Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 9."
+      ]
+    },
+    {
+      "name": "numbered together with citations",
+      "markdown": "One.[[cite:hooligan-year|45]] Two.^[An aside.] Three.[[cite:hooligan-year|46]]",
+      "pandoc": "One.[@hooligan-year, 45] Two.^[An aside.] Three.[@hooligan-year, 46]",
+      "notes": [
+        "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45.",
+        "An aside.",
+        "Ionescu, The Hooligan Year, 46."
+      ]
+    },
+    {
+      "name": "a source first cited in a written note is short afterwards",
+      "markdown": "One.^[Following [[cite:hooligan-year|3]].] Two.[[cite:hooligan-year|4]]",
+      "pandoc": "One.^[Following @{hooligan-year} [3].] Two.[@hooligan-year, 4]",
+      "notes": [
+        "Following Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 3.",
+        "Ionescu, 4."
+      ]
+    },
+    {
+      "name": "a citation ending the note supplies its full stop",
+      "markdown": "Text.^[See [[cite:hooligan-year|9]]]",
+      "pandoc": "Text.^[See @{hooligan-year} [9]]",
+      "notes": ["See Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 9."]
+    },
+    {
+      "name": "side by side citations share a note",
+      "markdown": "A.[[cite:hooligan-year|1]][[cite:peasant-revolt|2]] B.^[[[cite:hooligan-year|5]][[cite:peasant-revolt|6]]]",
+      "pandoc": "A.[@hooligan-year, 1; @peasant-revolt, 2] B.^[@{hooligan-year} [5]; @{peasant-revolt} [6]]",
+      "notes": [
+        "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1; Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 2.",
+        "Ionescu, The Hooligan Year, 5; Popescu, “Peasant Revolt and the State,” 6."
+      ]
+    },
+    {
+      "name": "brackets inside a note",
+      "markdown": "A.^[He wrote \"[sic]\" in [[cite:hooligan-year]] [the 1998 printing].]",
+      "pandoc": "A.^[He wrote \"[sic]\" in @{hooligan-year}<!-- --> [the 1998 printing].]",
+      "notes": [
+        "He wrote “[sic]” in Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998) [the 1998 printing]."
+      ]
+    },
+    {
+      "name": "an unmatched bracket in a page",
+      "markdown": "A.^[See [[cite:hooligan-year|45 [recto]].] B.",
+      "pandoc": "A.^[See @{hooligan-year} [45 \\[recto].] B.",
+      "notes": ["See Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45 [recto."]
+    },
+    {
+      "name": "a bracket written as code",
+      "markdown": "A.^[The sign `[` opens it.] B.^[Then `]` ends it.]",
+      "pandoc": "A.^[The sign `[` opens it.] B.^[Then `]` ends it.]",
+      "notes": ["The sign [ opens it.", "Then ] ends it."]
+    },
+    {
+      "name": "an empty note takes no number",
+      "markdown": "A.^[] B.[[cite:hooligan-year|45]] C `^[]`.",
+      "pandoc": "A.^[] B.[@hooligan-year, 45] C `^[]`.",
+      "notes": ["Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45."]
+    },
+    {
+      "name": "an empty note between citations does not part them",
+      "markdown": "A.[[cite:hooligan-year|1]]^[ ]^[\n][[cite:peasant-revolt|2]] B.^[[[cite:hooligan-year|5]][[cite:peasant-revolt|6]]]",
+      "pandoc": "A.[@hooligan-year, 1; @peasant-revolt, 2] B.^[@{hooligan-year} [5]; @{peasant-revolt} [6]]",
+      "notes": [
+        "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1; Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 2.",
+        "Ionescu, The Hooligan Year, 5; Popescu, “Peasant Revolt and the State,” 6."
+      ]
+    },
+    {
+      "name": "a repeat after an empty note is still a repeat",
+      "markdown": "A.[[cite:hooligan-year|1]]^[] B.^[ ] C.[[cite:hooligan-year|2]]",
+      "pandoc": "A.[@hooligan-year, 1]^[] B.^[ ] C.[@hooligan-year, 2]",
+      "notes": ["Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1.", "Ionescu, 2."]
+    }
+  ]
+}

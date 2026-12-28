@@ -145,6 +145,21 @@
 
   if (kindSelect) kindSelect.addEventListener('change', runSearch);
 
+  // --- Notes in the author's own words --------------------------------------
+
+  var noteButton = document.getElementById('editor-note');
+  if (noteButton) {
+    noteButton.addEventListener('click', function () {
+      // A selection becomes the note's text, for a sentence that turned out to
+      // belong at the foot of the page.
+      var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+      insertAtCursor('^[' + selected + ']');
+      // Inside the bracket, ready to type.
+      var caret = textarea.selectionStart - 1;
+      textarea.setSelectionRange(caret, caret);
+    });
+  }
+
   // --- Preview -------------------------------------------------------------
 
   if (previewButton && previewPane && previewBody) {

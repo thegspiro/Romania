@@ -30,7 +30,13 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { parseReferences, referenceHref, targetKind } from './references.js';
+import {
+  isBlankNote,
+  locateNotes,
+  parseReferences,
+  referenceHref,
+  targetKind,
+} from './references.js';
 import { resolveTargets } from './mentions.js';
 import {
   countWords,
@@ -672,6 +678,10 @@ const PANDOC_SEPARATOR = '<!-- -->';
  * note, where two adjacent numbers would read as "12". For the same reason a
  * citation is separated from any bracket that touches it.
  *
+ * A note in the author's own words is already Pandoc's syntax, `^[...]`, and
+ * passes through. A citation inside one is written `@{key} [45]` rather than
+ * `[@key, 45]`, which Pandoc would wrap in parentheses mid-sentence.
+ *
  * `titles` and `citableSlugs` are both **already filtered for the build's
  * viewer** by `assembleDocument`; this function makes no visibility decision
  * of its own and must not be given an unfiltered map. A compiled file holds
@@ -687,13 +697,27 @@ export function referencesToPandoc(
   const references = parseReferences(markdown);
   if (references.length === 0) return markdown;
 
+  const notes = locateNotes(markdown);
+  const isInNote = (index: number): boolean =>
+    notes.some((note) => index >= note.start && index < note.end);
+
   let result = '';
   let cursor = 0;
+  let inNote = false;
   // Citations gathered so far for the footnote being built.
   let cluster: string[] = [];
 
   const closeCluster = (): void => {
     if (cluster.length === 0) return;
+    if (inNote) {
+      // `word@key` is an address rather than a citation, and a bracket after
+      // the key would be read as its page.
+      if (/[\p{L}\p{N}]$/u.test(result)) result += PANDOC_SEPARATOR;
+      result += cluster.join('; ');
+      if (/^\s*\[/.test(markdown.slice(cursor, cursor + 50))) result += PANDOC_SEPARATOR;
+      cluster = [];
+      return;
+    }
     if (result.endsWith(']')) result += PANDOC_SEPARATOR;
     result += `[${cluster.join('; ')}]`;
     if (/^[[({:]/.test(markdown.slice(cursor, cursor + 1))) result += PANDOC_SEPARATOR;
@@ -702,11 +726,22 @@ export function referencesToPandoc(
 
   for (const reference of references) {
     const citable = reference.kind === 'cite' && citableSlugs.has(reference.slug);
-    // Anything between two citations, a space included, keeps them apart.
-    if (!citable || reference.index !== cursor) closeCluster();
-
-    result += markdown.slice(cursor, reference.index);
+    const between = markdown.slice(cursor, reference.index);
+    // Anything between two citations, a space included, keeps them apart. An
+    // empty note is not on the page or in the document, so it does not.
+    const isSideBySide =
+      citable &&
+      cluster.length > 0 &&
+      (between === '' ||
+        (!inNote &&
+          isOnlyBlankNotes(between) &&
+          (!between.includes('\n') || isPlainParagraph(markdown, cursor))));
+    if (!isSideBySide) {
+      closeCluster();
+      result += between;
+    }
     cursor = reference.index + reference.raw.length;
+    inNote = isInNote(reference.index);
 
     if (reference.kind === 'cite') {
       // A source the viewer may not see is absent from the bibliography, so a
@@ -717,10 +752,11 @@ export function referencesToPandoc(
         continue;
       }
       // Pandoc citation keys accept our slug charset unchanged.
+      const locator = reference.argument === undefined ? null : pandocLocator(reference.argument);
       cluster.push(
-        reference.argument === undefined
-          ? `@${reference.slug}`
-          : `@${reference.slug}, ${pandocLocator(reference.argument)}`,
+        inNote
+          ? `@{${reference.slug}}${locator === null ? '' : ` [${locator}]`}`
+          : `@${reference.slug}${locator === null ? '' : `, ${locator}`}`,
       );
       continue;
     }
@@ -732,11 +768,51 @@ export function referencesToPandoc(
     // but is withheld is present in the map, carrying the marker.
     const label = reference.argument ?? titles.get(key) ?? reference.slug.replace(/-/g, ' ');
     const anchor = sectionAnchors.get(key);
-    result += anchor === undefined ? label : `[${label}](#${anchor})`;
+    const safe = inNote && label !== WITHHELD_IN_PANDOC ? escapeBrackets(label) : label;
+    result += anchor === undefined ? safe : `[${safe}](#${anchor})`;
   }
 
   closeCluster();
   return result + markdown.slice(cursor);
+}
+
+/**
+ * Whether two lines here may be joined without changing what they are.
+ *
+ * A line ends a heading or a table row, so anything that is not clearly a
+ * paragraph is left as it stands. That costs a second footnote number at most.
+ */
+function isPlainParagraph(markdown: string, position: number): boolean {
+  const before =
+    markdown
+      .slice(0, position)
+      .split(/\n[^\S\n]*\n/)
+      .at(-1) ?? '';
+  const after = markdown.slice(position).split(/\n[^\S\n]*\n/, 1)[0] ?? '';
+  return !/^\s*(?:[-+*:]\s|[#>=~`]|--|\d+[.)])|\|/m.test(
+    (before + after).replace(/\[\[[^[\]]*\]\]/g, ''),
+  );
+}
+
+function isOnlyBlankNotes(text: string): boolean {
+  let length = 0;
+  for (const { start, end } of locateNotes(text)) {
+    if (!isBlankNote(text.slice(start, end))) return false;
+    // With the three characters around it.
+    length += end - start + 3;
+  }
+  return length === text.length;
+}
+
+/**
+ * Makes a label safe inside a note, where an unmatched bracket ends it early.
+ *
+ * A bracket that is already escaped is left alone: a second backslash would
+ * escape the first and set the bracket free again. A lone backslash at the end
+ * would do the same to whatever follows the label.
+ */
+function escapeBrackets(label: string): string {
+  return label.replace(/\\[^]|\\$|[[\]]/g, (found) => (found.length === 2 ? found : `\\${found}`));
 }
 
 const EMBEDDABLE_IMAGES: Readonly<Record<string, EmbeddedImage['extension']>> = Object.freeze({
@@ -984,7 +1060,9 @@ export async function assembleDocument(
       citableSlugs,
     );
 
-    parts.push(`${heading}\n\n${transformed.trim()}`);
+    // Blank lines only: the spaces before a first line can make it code.
+    const trimmed = transformed.replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
+    parts.push(`${heading}\n\n${trimmed}`);
     wordCount += countWords(body);
   }
 

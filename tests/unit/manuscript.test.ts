@@ -93,6 +93,22 @@ describe('referencesToPandoc', () => {
     const rewrite = (markdown: string): string =>
       referencesToPandoc(markdown, anchors, titles, both);
 
+    it('joins two lines only inside a plain paragraph', () => {
+      const pair = '[[cite:raport|1]]^[\n][[cite:hooligan-year]]';
+      expect(rewrite(`Before.\n\nOne${pair} Text.\n\n- After`)).toContain('; @');
+      for (const text of [
+        `## One${pair} Text.`,
+        `- ## One${pair} Text.`,
+        `1. ## One${pair} Text.`,
+        `> ## One${pair} Text.`,
+        `One${pair} Text.\n===`,
+        `| A | B |\n|---|---|\n| a | b${pair} | c |`,
+      ]) {
+        expect(rewrite(text)).not.toContain('; @');
+        expect(rewrite(text)).toContain('^[\n]');
+      }
+    });
+
     it('puts citations written side by side in one footnote', () => {
       expect(rewrite('Claim.[[cite:raport|f. 12]][[cite:hooligan-year|3]] Next.')).toBe(
         'Claim.[@raport, f. 12; @hooligan-year, 3] Next.',
