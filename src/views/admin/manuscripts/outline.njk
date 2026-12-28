@@ -195,7 +195,7 @@
     </form>
   </section>
 
-  <section>
+  <section id="compile">
     <h2>Compile</h2>
     <p class="hint">
       Assembles every section into one document. A <strong>public</strong>
@@ -216,7 +216,8 @@
       A <strong>reading copy</strong> is single spaced. An
       <strong>editing copy</strong> is double spaced with line numbers, a wide
       margin for notes, and every mark you left in the text; your notes on the
-      marks are never printed. One chapter alone comes without front matter.
+      marks are never printed. The <strong>committee copy</strong> is made from
+      the <a href="/admin/manuscripts/{{ manuscript.id }}/check">final check</a>. One chapter alone comes without front matter.
     </p>
 
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/build" class="filter-form">

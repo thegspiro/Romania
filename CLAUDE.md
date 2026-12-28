@@ -407,6 +407,22 @@ only; before making it stricter, note that a false alarm on every tenth
 quotation is a check nobody reads. A record the footnote needs is listed in
 `missingDetails` in `csl.ts`, beside the model it reads.
 
+**The committee copy is a layout, and its rules are in `requestBuild`.** Rules:
+
+- It is refused while the assembled document still prints `[source needed]`, for
+  a public audience, and for anything but a PDF or a Word file. The outline's
+  form refuses it too, so that it is only made where the final check is read.
+- `src/content/committee-format.ts` holds what the university asks. The page
+  settings are copied into `manuscript_build.choices`, so a file is made to the
+  settings of its day. The worker matches every value against its own list
+  before it reaches TeX.
+- A university's Word template is never used for a public build: its header and
+  footer are words nothing has checked. No item owns the file, so
+  `/files/:id/:variant` answers 404 for it.
+- Word starts page numbers again only at a section, and Pandoc writes one
+  section. `layout.lua` leaves a marker where the chapters start and
+  `worker/word_layout.py` turns it into a section break.
+
 **An upload's token is checked in the `preHandler`, not by its handler.** A
 multipart form's fields are in its stream, so the hook reads the first file and
 the fields before it, checks `_csrf`, and leaves the file on `request.upload`.
@@ -608,7 +624,7 @@ there again. Rules:
   refuses it for a public audience, not only the route.
 - A build of one chapter cannot be published: the address is the manuscript's.
 - The Python suite has no TeX, so it reads the LaTeX. The image smoke test is
-  where both PDF layouts meet the real Tectonic.
+  where all three PDF layouts meet the real Tectonic.
 
 **An image in prose is resolved during assembly, not by Pandoc.** The prose
 names `/files/:id/:variant`; `resolveImages` asks `findServableFile` for the
@@ -919,6 +935,8 @@ the properties being asserted actually live.
 | Word import: proposal, choices, creation    | `src/content/word-import.ts`        |
 | Text of sources, search, pages              | `src/content/source-text.ts`        |
 | What is unfinished before it goes out       | `src/content/final-check.ts`        |
+| What the university asks of a copy          | `src/content/committee-format.ts`   |
+| Page numbers and styles of a Word file      | `worker/word_layout.py`             |
 | Comparing quotations with source texts      | `src/content/quotation-check.ts`    |
 | What a quoted passage looks like            | `src/content/quotation.ts`          |
 | Reading an HTML file into pages             | `worker/jobs/source_text.py`        |

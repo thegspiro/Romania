@@ -267,6 +267,17 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
     kind: 'error',
     text: 'That file holds one chapter. Compile the whole document to offer it for download.',
   },
+  committee_copy_queued: {
+    kind: 'success',
+    text: 'The committee copy is being made. It appears in the list under Compile.',
+  },
+  committee_source_needed: {
+    kind: 'error',
+    text: 'Not made: some places still say a source is needed. They are listed first below.',
+  },
+  university_saved: { kind: 'success', text: 'Saved. New committee copies follow these settings.' },
+  word_template_saved: { kind: 'success', text: 'Your Word files follow this template now.' },
+  word_template_removed: { kind: 'success', text: 'The template is no longer used.' },
   build_queued: {
     kind: 'success',
     text: 'Compilation queued. Refresh in a moment for the result.',
@@ -341,6 +352,11 @@ export function flashFor(request: FastifyRequest): Flash | null {
  */
 export function safeReturn(value: string): string {
   return /^\/admin\/[A-Za-z0-9/_-]{0,190}$/.test(value) ? value : '/admin';
+}
+
+/** The first bytes of every zip archive, which a .docx is. */
+export function isZip(contents: Buffer): boolean {
+  return contents.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
 }
 
 /**

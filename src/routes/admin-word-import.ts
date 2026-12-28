@@ -25,6 +25,7 @@ import {
 import {
   actorId,
   flashFor,
+  isZip,
   parseId,
   readCheckbox,
   readInteger,
@@ -54,11 +55,6 @@ function readChoices(body: unknown, proposal: Proposal): ImportChoices {
       ),
     })),
   };
-}
-
-/** The first bytes of every zip archive, which a .docx is. */
-function isZip(contents: Buffer): boolean {
-  return contents.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
 }
 
 export function registerAdminWordImportRoutes(admin: FastifyInstance, context: AppContext): void {

@@ -1,0 +1,99 @@
+{% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
+
+{% block adminTitle %}What your university asks{% endblock %}
+
+{% block adminContent %}
+  <p><a href="/admin/manuscripts/{{ manuscript.id }}/check">Final check</a></p>
+  <h1>What your university asks</h1>
+
+  <p class="muted">
+    The committee copy follows these. Take them from your university’s
+    formatting guide.
+    {% if not settings.isSet %}Until you save them, a common American format is used.{% endif %}
+  </p>
+
+  {{ ui.errorList(errors) }}
+
+  <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/university" class="stacked-form">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+
+    <fieldset>
+      <legend>Pages</legend>
+      <p class="field">
+        <label for="lineSpacing">Line spacing</label>
+        <select id="lineSpacing" name="lineSpacing">
+          {% for option in spacings %}<option value="{{ option.value }}"{% if format.lineSpacing == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+        <span class="hint">Footnotes, block quotations and the bibliography stay single spaced.</span>
+      </p>
+      <p class="field">
+        <label for="pageNumbers">Page numbers</label>
+        <select id="pageNumbers" name="pageNumbers">
+          {% for option in places %}<option value="{{ option.value }}"{% if format.pageNumbers == option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+        <span class="hint">Front matter is numbered i, ii, iii, and the chapters start at page 1.</span>
+      </p>
+      <div class="margin-fields">
+        {% for side in sides %}
+          <p class="field">
+            <label for="margin_{{ side }}">{{ side | capitalize }} margin, in inches</label>
+            <input type="number" id="margin_{{ side }}" name="margin_{{ side }}" value="{{ format.margins[side] }}"
+                   min="{{ limits.smallest }}" max="{{ limits.largest }}" step="0.05" required />
+          </p>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Parts it requires</legend>
+      <p class="hint">
+        The final check warns you when one of these is off or empty. It does not
+        switch anything on.
+      </p>
+      <ul class="part-switches">
+        {% for entry in parts %}
+          <li>
+            <label>
+              <input type="checkbox" name="required_{{ entry.part }}"{% if entry.isRequired %} checked{% endif %} />
+              {{ entry.label }}
+            </label>
+          </li>
+        {% endfor %}
+      </ul>
+    </fieldset>
+
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+
+  <section>
+    <h2>Word template</h2>
+    <p>
+      {% if settings.template %}
+        Your Word files follow <strong>{{ settings.template.filename }}</strong>.
+      {% else %}
+        If your university gives you a Word template, add it here.
+      {% endif %}
+    </p>
+    <p class="hint">
+      Its styles, margins, headers and footers are used, in place of the page
+      settings above. Its text is not. Word files for the public do not follow
+      it.
+    </p>
+    {% if settings.template %}
+      <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/university/template/remove" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <button type="submit" class="link-button">Stop using it</button>
+      </form>
+    {% endif %}
+    <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/university/template" enctype="multipart/form-data" class="stacked-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <p class="field">
+        <label for="file">{{ 'Another template' if settings.template else 'Template' }} (.docx or .dotx)</label>
+        <input type="file" id="file" name="file" required accept=".docx,.dotx" />
+        <span class="hint">Up to {{ maxMegabytes }} MB.</span>
+      </p>
+      <button type="submit">Use this template</button>
+    </form>
+  </section>
+{% endblock %}

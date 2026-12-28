@@ -1216,6 +1216,16 @@ button.danger {
   content: '';
 }
 
+.margin-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.margin-fields .field {
+  flex: 1 1 10rem;
+}
+
 .version-names {
   margin: 1rem 0;
 }

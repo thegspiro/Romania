@@ -30,6 +30,36 @@
     <p>{{ check.total }} thing{{ 's' if check.total != 1 }} to look at.</p>
   {% endif %}
 
+  <section class="committee-copy">
+    <h2>Committee copy</h2>
+    {% if required.length > 0 %}
+      <div class="flash flash-info">
+        <p>
+          {{ 'Your university requires' if settings.isSet else 'Universities usually require' }}
+          {% for part in required %}{{ part.label }} ({{ 'switched off' if part.reason == 'off' else 'nothing written yet' }}){{ ', ' if not loop.last }}{% endfor %}.
+        </p>
+      </div>
+    {% endif %}
+    {% if sourceNeeded > 0 %}
+      <p>
+        It can be made once no place says a source is needed.
+        {{ sourceNeeded }} still do{{ 'es' if sourceNeeded == 1 }}.
+      </p>
+    {% else %}
+      <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/committee-copy" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <button type="submit" name="format" value="pdf">Make the PDF</button>
+        <button type="submit" name="format" value="docx">Make the Word file</button>
+      </form>
+    {% endif %}
+    <p class="hint">
+      It has every piece that is switched on, private ones too, and it is only
+      for you to download and send.
+      <a href="/admin/manuscripts/{{ manuscript.id }}/university">What your university asks</a>{% if not settings.isSet %}
+      is not filled in yet{% endif %}.
+    </p>
+  </section>
+
   {% if marks.length > 0 %}
     <section>
       <h2>Marks you left</h2>

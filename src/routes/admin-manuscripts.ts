@@ -491,7 +491,8 @@ export function registerAdminManuscriptRoutes(
     const audience = readString(request.body, 'audience');
     if (!isBuildFormat(format)) throw badRequest('Unknown output format.');
     if (!isBuildAudience(audience)) throw badRequest('Unknown audience.');
-    if (!isBuildLayout(layout)) throw badRequest('Unknown version.');
+    // A committee copy is asked for on the final check, not here.
+    if (!isBuildLayout(layout) || layout === 'committee') throw badRequest('Unknown version.');
     if (layout === 'editing' && (format !== 'pdf' || audience !== 'admin')) {
       return reply.redirect(`/admin/manuscripts/${id}/outline?msg=build_editing_private`);
     }
