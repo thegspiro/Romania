@@ -26,6 +26,7 @@ import { createStorageBackend, type StorageBackend } from '../files/backend.js';
 import { loadSession } from '../auth/session.js';
 import { MAX_SLUG_LENGTH } from '../content/slug.js';
 import { ANONYMOUS, adminViewer, isAdmin } from '../content/visibility.js';
+import { assetAddresses } from './assets.js';
 import { assertCsrf, cookieOptions, establishCsrfToken } from './csrf.js';
 import { HttpError, tooManyRequests } from './errors.js';
 import { renderPage } from './context.js';
@@ -110,6 +111,9 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
       autoescape: true,
       throwOnUndefined: false,
       noCache: config.NODE_ENV === 'development',
+      onConfigure: (environment: { addGlobal(name: string, value: unknown): void }) => {
+        environment.addGlobal('asset', assetAddresses(PUBLIC_ROOT));
+      },
     },
   });
 
@@ -117,7 +121,7 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
     root: PUBLIC_ROOT,
     prefix: '/assets/',
     index: false,
-    // Vendored libraries are content-stable for the life of a release.
+    // Templates ask `asset()` for an address that changes with the file.
     maxAge: config.NODE_ENV === 'production' ? '7d' : 0,
   });
 

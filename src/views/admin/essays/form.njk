@@ -384,10 +384,10 @@
 {% endblock %}
 
 {% block scripts %}
-  <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/js/autosave.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/js/material.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/vendor/writing/writing-kit.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/js/writing.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/js/source-text.js"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/editor.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/autosave.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/material.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('vendor/writing/writing-kit.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/writing.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/source-text.js') }}"></script>
 {% endblock %}
