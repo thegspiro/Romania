@@ -9,8 +9,9 @@
 /** By the server's own clock, which is UTC in the container unless TZ is set. */
 export const NIGHTLY_HOUR = 3;
 
-/** True once the hour has passed on a day that has had no run. */
+/** True when nothing has run since the hour last came round. */
 export function nightlyIsDue(now: Date, lastRun: Date | null): boolean {
   const dueAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), NIGHTLY_HOUR);
-  return now >= dueAt && (lastRun === null || lastRun < dueAt);
+  if (now < dueAt) dueAt.setDate(dueAt.getDate() - 1);
+  return lastRun === null || lastRun < dueAt;
 }

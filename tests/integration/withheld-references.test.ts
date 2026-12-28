@@ -38,6 +38,7 @@ import {
 } from '../../src/content/artifacts.js';
 import {
   createEssay,
+  createEssayIn,
   findEssayById,
   setEssayVisibility,
   updateEssay,
@@ -289,6 +290,30 @@ describe.skipIf(!available)('withheld references', () => {
         detail: {},
       });
       expect(await shownOn(publicId)).toBe('Maria Doe met Ion Antonescu at dawn.');
+    });
+
+    it('is not undone by a save that began before the withdrawal', async () => {
+      const mariaId = await person('Maria Doe', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+
+      const saving = await harness.pool.getConnection();
+      try {
+        await saving.beginTransaction();
+        // The first read fixes what a plain SELECT in this transaction sees.
+        await saving.execute('SELECT COUNT(*) FROM content_item');
+        await setEntityVisibility(harness.pool, 'person', mariaId, 'private');
+        await createEssayIn(saving, {
+          ...BLANK,
+          title: 'Saved meanwhile',
+          visibility: 'public',
+          bodyMarkdown: sentence,
+          status: 'draft',
+        });
+        await saving.commit();
+      } finally {
+        saving.release();
+      }
+      expect(await shownOn(publicId)).toBe(`[${WITHHELD_LABEL}] met Ion Antonescu at dawn.`);
     });
 
     // One row per write that can withdraw an item of some other kind. A kind

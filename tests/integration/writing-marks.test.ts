@@ -193,6 +193,21 @@ describe.skipIf(!available)('writing marks', () => {
     expect(await findMarkNotes(harness.pool, ['back1234'])).toEqual({});
   });
 
+  it('leaves a note with the chapter saved last when everything is rebuilt', async () => {
+    const from = await publicEssay();
+    const copy = (await makeEssay(harness.pool, 'Copy', 'private', 'Empty.')).id;
+    await save(copy, 'Copied [[come-back:back1234]].');
+    await save(copy, 'Cut for now.');
+    await reprojectAll(harness.pool);
+    expect(await deleteEssay(harness.pool, from)).toBe('deleted');
+
+    // The mark is in an earlier version of the copy, and restoring that
+    // version has to bring its note back.
+    expect(await findMarkNotes(harness.pool, ['back1234'])).toEqual({
+      back1234: 'Ask the archivist about this.',
+    });
+  });
+
   it('saves a note only for the author, and refuses what it cannot keep', async () => {
     const id = await publicEssay();
     const url = `/admin/essays/${id}/marks/need1234`;

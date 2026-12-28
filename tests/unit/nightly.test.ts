@@ -20,6 +20,9 @@ describe('nightlyIsDue', () => {
   it('catches up when the server was off, or has only just started', () => {
     expect(nightlyIsDue(at(10, 14), at(8, NIGHTLY_HOUR))).toBe(true);
     expect(nightlyIsDue(at(10, 14), null)).toBe(true);
+    // Started after midnight, having missed the run of the day before.
+    expect(nightlyIsDue(at(10, NIGHTLY_HOUR - 2), at(8, NIGHTLY_HOUR))).toBe(true);
+    expect(nightlyIsDue(at(10, NIGHTLY_HOUR - 2), null)).toBe(true);
   });
 
   it('counts a late run the evening before as that day, not this one', () => {

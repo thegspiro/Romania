@@ -50,9 +50,22 @@ export async function rebuildMarks(
       markContext(markdown, mark.index),
     ]),
   );
+}
 
-  // A passage cut from one chapter and pasted into another brings its notes,
-  // so deleting the first chapter afterwards must not take them.
+/**
+ * Gives the notes on this text's marks to the item it was just saved in.
+ *
+ * A passage cut from one chapter and pasted into another brings its notes, so
+ * deleting the first chapter afterwards must not take them. For a save only:
+ * rebuilding an untouched text says nothing about where a passage went.
+ */
+export async function bringMarkNotes(
+  connection: PoolConnection,
+  itemId: number,
+  markdown: string,
+): Promise<void> {
+  const marks = parseMarks(markdown);
+  if (marks.length === 0) return;
   await execute(
     connection,
     `UPDATE writing_mark_note SET content_item_id = ?

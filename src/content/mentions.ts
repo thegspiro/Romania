@@ -32,7 +32,7 @@ import {
 } from './visibility.js';
 import { blockAnchorsFor, WITHHELD_LABEL } from './markdown.js';
 import { rebuildClaimPlaces } from './claims.js';
-import { rebuildMarks } from './writing-marks.js';
+import { bringMarkNotes, rebuildMarks } from './writing-marks.js';
 import {
   extractContext,
   parseReferences,
@@ -84,6 +84,33 @@ export async function resolveTargets(
   return new Map(rows.map((row) => [`${row.kind}:${row.slug}`, row]));
 }
 
+/**
+ * What the targets are called and who may see them now, held still until this
+ * transaction ends.
+ *
+ * A plain read answers from when the transaction began. A withdrawal committed
+ * since would be missed here, and this save's rows would not yet exist for that
+ * withdrawal to refresh, so the title would be stored after all. The rows about
+ * to be written take the same locks for their foreign keys.
+ */
+async function holdTargets(
+  connection: PoolConnection,
+  targets: ReadonlyMap<string, ResolvedTargetRow>,
+): Promise<Map<string, ResolvedTargetRow>> {
+  if (targets.size === 0) return new Map();
+  const ids = [...targets.values()].map((row) => row.id);
+  const rows = await queryRows<RowDataPacket & ResolvedTargetRow>(
+    connection,
+    // Without the hint a small table may be scanned, which locks all of it.
+    `SELECT id, kind, slug, title, visibility
+       FROM content_item FORCE INDEX (PRIMARY)
+      WHERE id IN (${ids.map(() => '?').join(', ')})
+        FOR SHARE`,
+    ids,
+  );
+  return new Map(rows.map((row) => [`${row.kind}:${row.slug}`, row]));
+}
+
 export interface RebuildResult {
   mentions: number;
   citations: number;
@@ -97,18 +124,21 @@ export interface RebuildResult {
  * Rebuilds the projections for one item from its prose.
  *
  * Must be called inside the same transaction as the write that changed
- * `markdown`, so the rows and the text can never disagree.
+ * `markdown`, so the rows and the text can never disagree. `reason` is
+ * 'refresh' when the text is as it was and only its rows are derived again.
  */
 export async function rebuildReferences(
   connection: PoolConnection,
   itemId: number,
   markdown: string,
+  reason: 'save' | 'refresh' = 'save',
 ): Promise<RebuildResult> {
   await rebuildMarks(connection, itemId, markdown);
+  if (reason === 'save') await bringMarkNotes(connection, itemId, markdown);
   await rebuildClaimPlaces(connection, itemId, markdown);
 
   const references = parseReferences(markdown);
-  const targets = await resolveTargets(connection, references);
+  const targets = await holdTargets(connection, await resolveTargets(connection, references));
 
   // Which paragraph each reference sits in, so a backlink can land on the
   // sentence that named the target rather than the top of the page. Computed
@@ -541,8 +571,8 @@ async function listProseItems(pool: Pool, only?: ReadonlySet<number>): Promise<P
 }
 
 /**
- * Rebuilds each item's rows from its own prose, exactly as a save would, so
- * there is still only one thing that writes these tables.
+ * Rebuilds each item's rows from its own prose, through the same function as a
+ * save, so there is still only one thing that writes these tables.
  *
  * Each item is its own transaction, taking the same `FOR UPDATE` lock on the
  * `content_item` row that a save takes, and re-reading the prose inside it. A
@@ -577,7 +607,7 @@ async function reprojectItems(
         );
         if (row === null) return null;
 
-        return rebuildReferences(connection, entry.id, row.prose ?? '');
+        return rebuildReferences(connection, entry.id, row.prose ?? '', 'refresh');
       });
 
       if (result === null) continue;

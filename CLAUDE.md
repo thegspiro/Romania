@@ -536,8 +536,12 @@ other pages wrong. Rules:
   (`src/content/nightly.ts` says when), and `admin reproject` runs it now. It is
   not in the worker, which must not parse references.
 - It is not a reconciliation job. Every item goes through `rebuildReferences`
-  over its own prose, exactly as a save would, taking the same `FOR UPDATE`
-  lock, so there is still only one thing that writes `mention` and `citation`.
+  over its own prose, taking the `FOR UPDATE` lock a save takes, so there is
+  still only one thing that writes `mention` and `citation`. It passes
+  `'refresh'`, because the author saved nothing: a private note on a mark stays
+  with the chapter it was last saved in.
+- `rebuildReferences` reads titles with a lock (`holdTargets`). A plain read
+  answers from before a withdrawal that was committed during the save.
 
 **A map is a second view of rows the place pages already show.**
 `src/content/places.ts` reads through `visibilityFilter` like anything else, so
