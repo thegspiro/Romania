@@ -30,16 +30,9 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import {
-  isBlankNote,
-  locateNotes,
-  parseReferences,
-  referenceHref,
-  targetKind,
-} from './references.js';
+import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
 import { resolveTargets } from './mentions.js';
 import {
-  codeBlockRanges,
   countWords,
   imageSources,
   locateTimelineBlocks,
@@ -690,12 +683,11 @@ const PANDOC_SEPARATOR = '<!-- -->';
  * reaches every reader of the document at once.
  */
 export function referencesToPandoc(
-  text: string,
+  markdown: string,
   sectionAnchors: ReadonlyMap<string, string>,
   titles: ReadonlyMap<string, string>,
   citableSlugs: ReadonlySet<string>,
 ): string {
-  const markdown = withoutBlankNotes(text);
   const references = parseReferences(markdown);
   if (references.length === 0) return markdown;
 
@@ -728,10 +720,17 @@ export function referencesToPandoc(
 
   for (const reference of references) {
     const citable = reference.kind === 'cite' && citableSlugs.has(reference.slug);
-    // Anything between two citations, a space included, keeps them apart.
-    if (!citable || reference.index !== cursor) closeCluster();
-
-    result += markdown.slice(cursor, reference.index);
+    const between = markdown.slice(cursor, reference.index);
+    // Anything between two citations, a space included, keeps them apart. An
+    // empty note is not on the page or in the document, so it does not.
+    const isSideBySide =
+      citable &&
+      cluster.length > 0 &&
+      (between === '' || (!inNote && /^(?:\^\[[^\S\n]*\])+$/.test(between)));
+    if (!isSideBySide) {
+      closeCluster();
+      result += between;
+    }
     cursor = reference.index + reference.raw.length;
     inNote = isInNote(reference.index);
 
@@ -765,25 +764,6 @@ export function referencesToPandoc(
   }
 
   closeCluster();
-  return result + markdown.slice(cursor);
-}
-
-/** Pandoc would print a number with nothing at the foot of the page. */
-function withoutBlankNotes(markdown: string): string {
-  const blank = locateNotes(markdown).filter(({ start, end }) =>
-    isBlankNote(markdown.slice(start, end)),
-  );
-  if (blank.length === 0) return markdown;
-  // In a sample of code it is what the sample shows, not a note.
-  const code = codeBlockRanges(markdown);
-
-  let result = '';
-  let cursor = 0;
-  for (const { start, end } of blank) {
-    if (code.some((block) => block.start <= start && end <= block.end)) continue;
-    result += markdown.slice(cursor, start - 2);
-    cursor = end + 1;
-  }
   return result + markdown.slice(cursor);
 }
 
@@ -1043,7 +1023,9 @@ export async function assembleDocument(
       citableSlugs,
     );
 
-    parts.push(`${heading}\n\n${transformed.trim()}`);
+    // Blank lines only: the spaces before a first line can make it code.
+    const trimmed = transformed.replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
+    parts.push(`${heading}\n\n${trimmed}`);
     wordCount += countWords(body);
   }
 
