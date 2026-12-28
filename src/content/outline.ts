@@ -14,6 +14,7 @@ import type { EssayStatus } from './essays.js';
 import {
   MAX_SECTION_DEPTH,
   addSectionIn,
+  updateSection,
   type AddSectionOutcome,
   type SectionRecord,
   type SectionRole,
@@ -160,6 +161,67 @@ async function writeOutline(
   }
 }
 
+/**
+ * A piece under another is in the same part of the document as that one.
+ *
+ * A document prints its parts one after another, each from the pieces of its
+ * own role. A piece dropped under an appendix but still marked as main text
+ * would be printed with the chapters, and stay when the appendix is off.
+ */
+async function joinPart(
+  connection: PoolConnection,
+  rows: readonly OutlineRow[],
+  id: number,
+): Promise<void> {
+  const start = rows.findIndex((row) => row.id === id);
+  let parent = start - 1;
+  while (parent >= 0 && rows[parent]!.depth >= rows[start]!.depth) parent -= 1;
+  if (parent < 0) return;
+  const [above] = await queryRows<RowDataPacket & { role: SectionRole }>(
+    connection,
+    'SELECT role FROM manuscript_section WHERE id = ?',
+    [rows[parent]!.id],
+  );
+  if (above === undefined) return;
+  await setRole(connection, rows.slice(start, branchEnd(rows, start)), above.role);
+}
+
+async function setRole(
+  connection: PoolConnection,
+  rows: readonly OutlineRow[],
+  role: SectionRole,
+): Promise<void> {
+  await execute(
+    connection,
+    `UPDATE manuscript_section SET role = ? WHERE id IN (${rows.map(() => '?').join(', ')})`,
+    [role, ...rows.map((row) => row.id)],
+  );
+}
+
+/** Changes a piece. Its sections go to the part of the document it goes to. */
+export async function changePiece(
+  pool: Pool,
+  manuscriptId: number,
+  sectionId: number,
+  changes: Parameters<typeof updateSection>[3],
+): Promise<boolean> {
+  return withTransaction(pool, async (connection) => {
+    const rows = await lockOutline(connection, manuscriptId);
+    const start = rows.findIndex((row) => row.id === sectionId);
+    if (start === -1) return false;
+    const [before] = await queryRows<RowDataPacket & { role: SectionRole }>(
+      connection,
+      'SELECT role FROM manuscript_section WHERE id = ?',
+      [sectionId],
+    );
+    const changed = await updateSection(connection, manuscriptId, sectionId, changes);
+    if (changed && changes.role !== undefined && changes.role !== before?.role) {
+      await setRole(connection, rows.slice(start, branchEnd(rows, start)), changes.role);
+    }
+    return changed;
+  });
+}
+
 /** Moves a piece and its sections in front of another, or to the end. */
 export async function moveBranch(
   pool: Pool,
@@ -172,6 +234,7 @@ export async function moveBranch(
     const result = placeBranch(rows, sectionId, to.before, to.depth);
     if (typeof result === 'string') return result;
     await writeOutline(connection, result);
+    await joinPart(connection, result, sectionId);
     return 'moved';
   });
 }
@@ -191,6 +254,7 @@ export async function stepBranch(
     const result = placeBranch(rows, sectionId, to.before, to.depth);
     if (typeof result === 'string') return result;
     await writeOutline(connection, result);
+    await joinPart(connection, result, sectionId);
     return 'moved';
   });
 }
@@ -209,6 +273,7 @@ export async function addPiece(
     const result = placeBranch(rows, outcome.sectionId, options.before, options.depth);
     // A place that has gone since the page was opened leaves it at the end.
     if (typeof result !== 'string') await writeOutline(connection, result);
+    await joinPart(connection, typeof result === 'string' ? rows : result, outcome.sectionId);
     return outcome;
   });
 }

@@ -45,6 +45,16 @@ class TestPages:
         )["pages"][0]["body"]
         assert body == "It ended. So it did. The 1st time.\n\n12 See the file."
 
+    def test_a_raised_number_after_a_measurement_is_part_of_it(self) -> None:
+        found = read(
+            page(
+                "1",
+                "<p>It covered 200 m<sup>2</sup> and 5km<sup>3</sup>.<sup>2</sup> "
+                "For him<sup>2</sup> too.</p>",
+            )
+        )
+        assert found["pages"][0]["body"] == "It covered 200 m² and 5km³. For him too."
+
     def test_pictures_contents_and_scripts_are_left_behind(self) -> None:
         found = read(
             "<nav><ul><li>Contents</li></ul></nav><p>Loose words.</p>"
