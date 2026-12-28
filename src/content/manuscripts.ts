@@ -735,8 +735,7 @@ export function referencesToPandoc(
       (between === '' ||
         (!inNote &&
           isOnlyBlankNotes(between) &&
-          // A line ends a heading, and what follows it must not join it.
-          !(between.includes('\n') && isInHeading(markdown, cursor))));
+          (!between.includes('\n') || isPlainParagraph(markdown, cursor))));
     if (!isSideBySide) {
       closeCluster();
       result += between;
@@ -777,9 +776,22 @@ export function referencesToPandoc(
   return result + markdown.slice(cursor);
 }
 
-function isInHeading(markdown: string, position: number): boolean {
-  const line = markdown.slice(markdown.lastIndexOf('\n', position - 1) + 1, position);
-  return /^[\s>]*#{1,6}\s/.test(line);
+/**
+ * Whether two lines here may be joined without changing what they are.
+ *
+ * A line ends a heading or a table row, so anything that is not clearly a
+ * paragraph is left as it stands. That costs a second footnote number at most.
+ */
+function isPlainParagraph(markdown: string, position: number): boolean {
+  const before =
+    markdown
+      .slice(0, position)
+      .split(/\n[^\S\n]*\n/)
+      .at(-1) ?? '';
+  const after = markdown.slice(position).split(/\n[^\S\n]*\n/, 1)[0] ?? '';
+  return !/^\s*(?:[-+*:]\s|[#>=~`]|--|\d+[.)])|\|/m.test(
+    (before + after).replace(/\[\[[^[\]]*\]\]/g, ''),
+  );
 }
 
 function isOnlyBlankNotes(text: string): boolean {
