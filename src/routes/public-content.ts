@@ -221,8 +221,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
     // Where this piece sits in the whole, when it is part of one.
     const chronology = await listEventsMentionedBy(pool, essay.id, request.viewer);
 
-    // What the piece covers, and how that is connected. The people and sources
-    // are listed on the page already, so only the relationships are repeated.
+    // What the piece covers, and how that is connected. The people are listed on
+    // the page already; the bibliography names the sources but links to none.
     const graph = await buildWritingGraph(pool, essay, request.viewer);
     const cites = rendered.bibliography.length > 0;
 
@@ -254,6 +254,7 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
         // The editor always links to it, so the operator always gets an answer.
         hasGraph: graph.nodes.length > 1 || cites || isAdmin(request.viewer),
         graphRelationships: statedRelationships(graph),
+        graphSources: await findGraphSources(pool, graph, request.viewer, { citedByCentre: true }),
         canonicalUrl: `${config.PUBLIC_BASE_URL}${essay.href}`,
       },
       { noindex: essay.noindex || essay.visibility !== 'public' },
