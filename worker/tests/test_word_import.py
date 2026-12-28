@@ -372,6 +372,26 @@ class TestOtherQuotationMarks:
         )["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
 
+    def test_a_note_that_may_be_inside_a_quotation_is_not_ticked(self, tmp_path: Path) -> None:
+        # The link makes the inner opening mark look like the end of the outer quotation.
+        [piece] = proposal_of(
+            f"# One\n\n„{LONG} as “[the relief program](https://example.org) was a success” "
+            "[emphasis in the original] and nothing else.“ Next [come back to this].\n",
+            tmp_path,
+        )["pieces"]
+        notes = [slot for slot in piece["slots"] if slot["kind"] == "note"]
+        assert [(slot["text"], slot["ticked"]) for slot in notes] == [
+            ("emphasis in the original", False),
+            ("come back to this", True),
+        ]
+
+    def test_an_inner_quotation_that_starts_in_italics(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(
+            f"# One\n\n„{LONG} quoting “*... so we left*” [emphasis in the original] at noon“.\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+
     def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
         long = "a b c d e f g h"
         [piece] = proposal_of(

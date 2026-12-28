@@ -391,7 +391,7 @@ CURLY_MARKS = re.compile(r"[„“”«»]")
 BEFORE_OPENING = re.compile(r"(?:^|[\s(\[„“«‘—–-])\**$")
 AFTER_CLOSING = re.compile(r"\**(?:$|[\s.…,;:!?)\]" + HELD + "])")
 # “... and then” begins in the middle of a sentence, and ends in a mark of its own.
-STARTS_MID_SENTENCE = re.compile(r"\s?(?:…|\.\s?\.)[^„“”]*”")
+STARTS_MID_SENTENCE = re.compile(r"\**\s?(?:…|\.\s?\.)[^„“”]*”")
 ANYTHING = re.compile(r".+", re.DOTALL)
 
 
@@ -465,7 +465,10 @@ class Slots:
 
         edits: list[tuple[int, int, Callable[[], str]]] = []
         for note in notes:
-            edits.append((note.start(), note.end(), self._note(note.group())))
+            # With „ and “ in one paragraph, where a quotation ends can be a guess.
+            # A reminder takes words out of the text, so there the author says.
+            sure = not ("„" in text[: note.start()] and CURLY_MARKS.search(text, note.end()))
+            edits.append((note.start(), note.end(), self._note(note.group(), sure)))
         for quote in quotes if quotations else []:
             words = count_words(quote.group())
             if words < SHORT_QUOTE_WORDS or self._cited(quote, text, inlines):
@@ -484,9 +487,9 @@ class Slots:
             position = end
         return written + text[position:]
 
-    def _note(self, text: str) -> Callable[[], str]:
+    def _note(self, text: str, ticked: bool) -> Callable[[], str]:
         def make() -> str:
-            index = self.add("note", tidy(text[1:-1]), True)
+            index = self.add("note", tidy(text[1:-1]), ticked)
             return f"{SLOT_START}{index}{SLOT_TEXT}{text}{SLOT_END}"
 
         return make
