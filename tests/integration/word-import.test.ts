@@ -170,6 +170,14 @@ describe.skipIf(!available)('word import', () => {
     return { ...fields, ...changes };
   }
 
+  it('does not read a file from anybody but the author', async () => {
+    const page = await getPage(harness, '/login', new Map());
+    for (const csrf of [null, page.csrf]) {
+      const refused = await upload('/login', csrf, 'a.docx', Buffer.alloc(1024), new Map());
+      expect(refused.statusCode).toBe(403);
+    }
+  });
+
   it('takes an upload and queues it for the worker', async () => {
     const { csrf } = await getPage(harness, '/admin/imports', admin);
     const contents = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(70_000, 7)]);

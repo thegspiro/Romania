@@ -43,13 +43,15 @@
       back as escaped display text, with no href and no slug. Nothing here
       decides that; the renderer does.
     #}
-    {% if transcriptionHtml %}
+    {% if transcription %}
+      {% set rendered = transcription %}
       <section class="transcription">
         <h2>Transcription</h2>
         <div
           class="prose"
           {% if artifact.transcriptionLanguage %}lang="{{ artifact.transcriptionLanguage }}"{% endif %}
-        >{{ transcriptionHtml | safe }}</div>
+        >{{ rendered.html | safe }}</div>
+        {% include "partials/footnotes.njk" %}
       </section>
     {% endif %}
 

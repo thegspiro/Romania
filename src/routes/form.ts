@@ -132,6 +132,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   },
   claim_unworded: { kind: 'error', text: 'A claim needs some words. Nothing was changed.' },
   claim_source_saved: { kind: 'success', text: 'Source saved with this claim.' },
+  claim_source_there: {
+    kind: 'error',
+    text: 'That source is already on this claim, so nothing was changed. Edit it where it is listed.',
+  },
   claim_source_removed: { kind: 'success', text: 'Source removed from this claim.' },
   claim_source_invalid: {
     kind: 'error',

@@ -155,13 +155,43 @@ export async function saveClaim(
   return true;
 }
 
-async function claimId(db: Db, code: string): Promise<number | null> {
+export interface ClaimSourceInput {
+  position: ClaimPosition;
+  pages: string;
+  note: string;
+}
+
+async function claimId(db: Db, code: string, lock: '' | 'FOR UPDATE' = ''): Promise<number | null> {
   const row = await queryOne<RowDataPacket & { id: number }>(
     db,
-    'SELECT id FROM claim WHERE code = ?',
+    `SELECT id FROM claim WHERE code = ? ${lock}`,
     [code],
   );
   return row === null ? null : Number(row.id);
+}
+
+/**
+ * Puts a source on a claim it is not on yet.
+ *
+ * The form for this starts empty, so letting it replace what is recorded would
+ * wipe the pages and the note of a source somebody forgot they had added.
+ */
+export async function addClaimSource(
+  pool: Pool,
+  code: string,
+  sourceId: number,
+  input: ClaimSourceInput,
+): Promise<'added' | 'already_there' | 'invalid'> {
+  return withTransaction(pool, async (connection) => {
+    const id = await claimId(connection, code, 'FOR UPDATE');
+    const there = await queryOne<RowDataPacket>(
+      connection,
+      'SELECT claim_id FROM claim_source WHERE claim_id = ? AND source_item_id = ?',
+      [id ?? 0, sourceId],
+    );
+    if (there !== null) return 'already_there';
+    return (await setClaimSource(connection, code, sourceId, input)) ? 'added' : 'invalid';
+  });
 }
 
 /** Records where a source stands, replacing what was recorded before. */
@@ -169,7 +199,7 @@ export async function setClaimSource(
   db: Db,
   code: string,
   sourceId: number,
-  input: { position: ClaimPosition; pages: string; note: string },
+  input: ClaimSourceInput,
 ): Promise<boolean> {
   const id = await claimId(db, code);
   const source = await queryOne<RowDataPacket>(

@@ -40,6 +40,15 @@ describe('names in the text that are not linked yet', () => {
     ]);
   });
 
+  it('says which of the same words it means', () => {
+    const records = [record(1, 'place', 'York'), record(2, 'place', 'New York')];
+    const text = 'New York was discussed before York.';
+    expect(findUnlinkedNames(text, records, new Set()).map(({ slug, at }) => [slug, at])).toEqual([
+      ['item-2', 0],
+      ['item-1', text.lastIndexOf('York')],
+    ]);
+  });
+
   it('ignores names inside references, code and link addresses', () => {
     const records = [record(1, 'person', 'Maria Doe')];
     expect(find('[[person:x|Maria Doe]] `Maria Doe` [a](/Maria Doe)', records)).toEqual([]);

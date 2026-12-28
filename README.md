@@ -811,7 +811,8 @@ names, so it can be rewritten mechanically for another tool or simply read.
 > **A default export contains unpublished material.** It is assembled for an
 > administrator, so it holds every item regardless of visibility. The
 > directory is created `0700`. `--public` assembles it as an anonymous reader
-> instead, which is the copy that is safe to hand to somebody.
+> instead, which is the copy that is safe to hand to somebody. It needs a new
+> or empty directory, so that nothing left from an earlier export goes out with it.
 
 ### Rehearsing a restore
 
