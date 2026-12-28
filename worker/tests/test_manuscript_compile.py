@@ -391,6 +391,19 @@ class TestEndToEnd:
         tex = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
         assert tex.count("\\footnote{") == 1
         assert "Archive copy only." in tex
+        # A web page cannot print it, and gets no number for it.
+        stored = manuscript_compile._compile(make_config(tmp_path), 43, "html")
+        assert 'id="fn1"' not in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+
+    def test_an_empty_note_inside_another_goes_too(self, tmp_path: Path) -> None:
+        stage(tmp_path, 44)
+        (tmp_path / "builds" / "44" / "document.md").write_text(
+            "A.^[Outer.^[] End.] B.^[“\u00a0”]\n", encoding="utf-8"
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 44, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert html.count('id="fnref1"') == 1
+        assert html.count('id="fnref2"') == 1
 
 
 @requires_pandoc

@@ -775,6 +775,8 @@ export function referencesToPandoc(
 }
 
 function isOnlyBlankNotes(text: string): boolean {
+  // A line can end a heading, and what follows it must not join it.
+  if (text.includes('\n')) return false;
   let length = 0;
   for (const { start, end } of locateNotes(text)) {
     if (!isBlankNote(text.slice(start, end))) return false;
