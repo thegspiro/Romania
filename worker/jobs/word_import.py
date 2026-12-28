@@ -389,8 +389,9 @@ CITED_AFTER = re.compile(
 CURLY_MARKS = re.compile(r"[„“”«»]")
 # What an opening mark follows, looking past the asterisks of any emphasis.
 BEFORE_OPENING = re.compile(r"(?:^|[\s(\[„“«‘—–-])\**$")
-# Not three dots: “... and then” begins in the middle of a sentence.
-AFTER_CLOSING = re.compile(r"\**(?!\s?\.\s?\.)(?:$|[\s.,;:!?)\]" + HELD + "])")
+AFTER_CLOSING = re.compile(r"\**(?:$|[\s.…,;:!?)\]" + HELD + "])")
+# “... and then” begins in the middle of a sentence, and ends in a mark of its own.
+STARTS_MID_SENTENCE = re.compile(r"\s?(?:…|\.\s?\.)[^„“”]*”")
 ANYTHING = re.compile(r".+", re.DOTALL)
 
 
@@ -409,6 +410,7 @@ def curly_quotes(text: str) -> list[re.Match[str]]:
             closes = (
                 BEFORE_OPENING.search(text[max(at - 20, 0) : at]) is None
                 or AFTER_CLOSING.match(text, at + 1) is not None
+                and STARTS_MID_SENTENCE.match(text, at + 1) is None
             )
         else:
             closes = mark in "”»"
