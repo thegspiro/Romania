@@ -17,9 +17,7 @@ import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { isVisibility } from '../content/visibility.js';
 import {
-  MAX_SECTION_DEPTH,
   SECTION_ROLES,
-  addSection,
   createManuscript,
   deleteManuscript,
   findManuscriptById,
@@ -28,12 +26,11 @@ import {
   switchableSections,
   listManuscripts,
   listSections,
-  moveSection,
-  removeSection,
   updateManuscript,
   updateSection,
   type ManuscriptInput,
   type SectionRecord,
+  type WordTarget,
 } from '../content/manuscripts.js';
 import {
   BUILD_FORMATS,
@@ -62,9 +59,47 @@ import { isAppendixStart, startAppendix } from '../content/appendix-drafts.js';
 import { withTransaction } from '../db/pool.js';
 import { findFileObject } from '../files/repository.js';
 import { StorageObjectNotFoundError } from '../files/backend.js';
-import { listEssays } from '../content/essays.js';
+import {
+  STEPS,
+  addPiece,
+  describeOutline,
+  listUnplaced,
+  moveBranch,
+  removePiece,
+  stepBranch,
+  type MoveOutcome,
+} from '../content/outline.js';
+import { MAX_REVISION_NAME, nameWholeManuscript } from '../content/revision-names.js';
 import { recordAudit } from '../content/audit.js';
-import { actorId, flashFor, parseId, readCheckbox, readInteger, readString } from './form.js';
+import {
+  actorId,
+  editorHref,
+  flashFor,
+  parseId,
+  readCheckbox,
+  readInteger,
+  readString,
+} from './form.js';
+
+const ROLE_LABELS = {
+  front_matter: 'Front matter',
+  body: 'Chapter or section',
+  appendix: 'Appendix',
+  back_matter: 'Back matter',
+} as const;
+
+const STATUS_LABELS = { draft: 'Draft', in_review: 'In review', final: 'Final' } as const;
+
+/** Longer than any chapter, and short enough for the column. */
+const MAX_WORD_TARGET = 1_000_000;
+
+/** One number is a target; two are a range, whichever way round. */
+function readWordTarget(body: unknown): WordTarget | null {
+  const given = [readInteger(body, 'targetLow', 0), readInteger(body, 'targetHigh', 0)]
+    .filter((value) => value > 0)
+    .map((value) => Math.min(value, MAX_WORD_TARGET));
+  return given.length === 0 ? null : { low: Math.min(...given), high: Math.max(...given) };
+}
 
 function readManuscriptForm(body: unknown): { input: ManuscriptInput; errors: string[] } {
   const errors: string[] = [];
@@ -263,8 +298,7 @@ export function registerAdminManuscriptRoutes(
     if (manuscript === null) throw notFound(`manuscript ${id}`);
 
     const sections = await listSections(pool, id, request.viewer);
-    const placed = new Set(sections.map((section) => section.itemId));
-    const essays = await listEssays(pool, request.viewer, { limit: 200 });
+    const outline = await describeOutline(pool, request.viewer, sections);
 
     return renderPage(
       config,
@@ -273,11 +307,16 @@ export function registerAdminManuscriptRoutes(
       'admin/manuscripts/outline',
       {
         manuscript,
-        sections,
+        outline: outline.map((piece) => ({
+          ...piece,
+          editHref: editorHref(piece.kind, piece.itemId),
+        })),
+        roleLabels: ROLE_LABELS,
+        statusLabels: STATUS_LABELS,
+        openMarks: outline.reduce((total, piece) => total + piece.marks, 0),
         roles: SECTION_ROLES,
-        maxDepth: MAX_SECTION_DEPTH,
-        // Only offer essays that are not already in this manuscript.
-        available: essays.items.filter((essay) => !placed.has(essay.id)),
+        unplaced: await listUnplaced(pool, request.viewer, id),
+        maxNameLength: MAX_REVISION_NAME,
         builds: (await listBuilds(pool, id)).map((build) => ({
           ...build,
           label: buildLabel(build),
@@ -312,24 +351,34 @@ export function registerAdminManuscriptRoutes(
     );
   });
 
+  /** Back to the outline, at the piece that was changed. */
+  const outlineAt = (id: number, code: string, sectionId?: number): string =>
+    `/admin/manuscripts/${id}/outline?msg=${code}${sectionId === undefined ? '' : `#piece-${sectionId}`}`;
+
+  /** The piece it was dropped in front of, or null for the end. */
+  const readBefore = (body: unknown): number | null => {
+    const before = readInteger(body, 'before', 0);
+    return before > 0 ? before : null;
+  };
+
   admin.post('/admin/manuscripts/:id/sections', async (request, reply) => {
     const id = parseId(request);
     const itemId = readInteger(request.body, 'itemId', 0);
-    const depth = readInteger(request.body, 'depth', 0);
     const role = readString(request.body, 'role');
 
-    if (itemId <= 0) return reply.redirect(`/admin/manuscripts/${id}/outline?msg=section_unknown`);
+    if (itemId <= 0) return reply.redirect(outlineAt(id, 'section_unknown'));
 
-    const outcome = await addSection(pool, id, itemId, {
-      depth,
+    const outcome = await addPiece(pool, id, itemId, {
+      before: readBefore(request.body),
+      depth: readInteger(request.body, 'depth', 0),
       role: isSectionRole(role) ? role : 'body',
     });
 
     if (!outcome.ok) {
       const code = outcome.reason === 'already_present' ? 'section_duplicate' : 'section_unknown';
-      return reply.redirect(`/admin/manuscripts/${id}/outline?msg=${code}`);
+      return reply.redirect(outlineAt(id, code));
     }
-    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=section_added`);
+    return reply.redirect(outlineAt(id, 'section_added', outcome.sectionId));
   });
 
   admin.post('/admin/manuscripts/:id/sections/:sectionId', async (request, reply) => {
@@ -338,28 +387,54 @@ export function registerAdminManuscriptRoutes(
     const role = readString(request.body, 'role');
 
     const changed = await updateSection(pool, id, sectionId, {
-      depth: readInteger(request.body, 'depth', 0),
       role: isSectionRole(role) ? role : undefined,
       titleOverride: readString(request.body, 'titleOverride'),
+      wordTarget: readWordTarget(request.body),
     });
     if (!changed) throw notFound(`section ${sectionId}`);
-    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=section_updated`);
+    return reply.redirect(outlineAt(id, 'section_updated', sectionId));
   });
 
+  /**
+   * An arrow sends a step. Dragging sends the piece it was dropped in front of
+   * and a depth. Either way the sections of what is moved come along.
+   */
   admin.post('/admin/manuscripts/:id/sections/:sectionId/move', async (request, reply) => {
     const id = parseId(request);
     const sectionId = parseId(request, 'sectionId');
-    const direction = readString(request.body, 'direction') === 'up' ? 'up' : 'down';
+    const direction = readString(request.body, 'direction');
+    const step = STEPS.find((known) => known === direction);
 
-    await moveSection(pool, id, sectionId, direction);
-    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=section_updated`);
+    const outcome: MoveOutcome =
+      step === undefined
+        ? await moveBranch(pool, id, sectionId, {
+            before: readBefore(request.body),
+            depth: readInteger(request.body, 'depth', 0),
+          })
+        : await stepBranch(pool, id, sectionId, step);
+    if (outcome === 'unknown_section') throw notFound(`section ${sectionId}`);
+    const codes = {
+      moved: 'section_moved',
+      unchanged: 'section_not_moved',
+      too_deep: 'section_too_deep',
+    } as const;
+    return reply.redirect(outlineAt(id, codes[outcome], sectionId));
   });
 
   admin.post('/admin/manuscripts/:id/sections/:sectionId/delete', async (request, reply) => {
     const id = parseId(request);
     const sectionId = parseId(request, 'sectionId');
-    if (!(await removeSection(pool, id, sectionId))) throw notFound(`section ${sectionId}`);
-    return reply.redirect(`/admin/manuscripts/${id}/outline?msg=section_removed`);
+    if (!(await removePiece(pool, id, sectionId))) throw notFound(`section ${sectionId}`);
+    return reply.redirect(outlineAt(id, 'section_removed'));
+  });
+
+  admin.post('/admin/manuscripts/:id/version-name', async (request, reply) => {
+    const id = parseId(request);
+    if ((await findManuscriptById(pool, id, request.viewer)) === null) {
+      throw notFound(`manuscript ${id}`);
+    }
+    const named = await nameWholeManuscript(pool, id, readString(request.body, 'name'));
+    return reply.redirect(outlineAt(id, named > 0 ? 'versions_named' : 'version_name_missing'));
   });
 
   // --- Compilation ---------------------------------------------------------

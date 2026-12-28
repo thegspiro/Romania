@@ -517,86 +517,53 @@ export async function addSectionIn(
   return { ok: true, sectionId: result.insertId };
 }
 
-export async function removeSection(
-  db: Pool | PoolConnection,
-  manuscriptId: number,
-  sectionId: number,
-): Promise<boolean> {
-  const result = await execute(
-    db,
-    'DELETE FROM manuscript_section WHERE id = ? AND manuscript_item_id = ?',
-    [sectionId, manuscriptId],
-  );
-  return result.affectedRows > 0;
-}
-
 export async function updateSection(
   db: Pool | PoolConnection,
   manuscriptId: number,
   sectionId: number,
-  changes: { depth?: number; role?: SectionRole; titleOverride?: string },
+  changes: {
+    depth?: number;
+    role?: SectionRole;
+    titleOverride?: string;
+    /** Left alone when absent, taken away when null. */
+    wordTarget?: WordTarget | null;
+  },
 ): Promise<boolean> {
-  const current = await queryOne<RowDataPacket & { depth: number; role: SectionRole }>(
+  const current = await queryOne<
+    RowDataPacket & {
+      depth: number;
+      role: SectionRole;
+      word_target_low: number | null;
+      word_target_high: number | null;
+    }
+  >(
     db,
-    'SELECT depth, role FROM manuscript_section WHERE id = ? AND manuscript_item_id = ?',
+    'SELECT depth, role, word_target_low, word_target_high FROM manuscript_section WHERE id = ? AND manuscript_item_id = ?',
     [sectionId, manuscriptId],
   );
   if (current === null) return false;
 
+  const target =
+    changes.wordTarget === undefined
+      ? { low: current.word_target_low, high: current.word_target_high }
+      : { low: changes.wordTarget?.low ?? null, high: changes.wordTarget?.high ?? null };
+
   const result = await execute(
     db,
-    `UPDATE manuscript_section SET depth = ?, role = ?, title_override = ?
+    `UPDATE manuscript_section
+        SET depth = ?, role = ?, title_override = ?, word_target_low = ?, word_target_high = ?
       WHERE id = ? AND manuscript_item_id = ?`,
     [
       Math.min(Math.max(changes.depth ?? Number(current.depth), 0), MAX_SECTION_DEPTH),
       changes.role ?? current.role,
       changes.titleOverride === undefined ? null : text(changes.titleOverride),
+      target.low,
+      target.high,
       sectionId,
       manuscriptId,
     ],
   );
   return result.affectedRows > 0;
-}
-
-/**
- * Moves a section one place earlier or later in reading order.
- *
- * Positions are rewritten densely afterwards, so repeated moves cannot drift
- * into sparse or colliding values.
- */
-export async function moveSection(
-  pool: Pool,
-  manuscriptId: number,
-  sectionId: number,
-  direction: 'up' | 'down',
-): Promise<boolean> {
-  return withTransaction(pool, async (connection) => {
-    const rows = await queryRows<RowDataPacket & { id: number }>(
-      connection,
-      `SELECT id FROM manuscript_section
-        WHERE manuscript_item_id = ?
-        ORDER BY position ASC, id ASC
-        FOR UPDATE`,
-      [manuscriptId],
-    );
-
-    const order = rows.map((row) => Number(row.id));
-    const index = order.indexOf(sectionId);
-    if (index === -1) return false;
-
-    const target = direction === 'up' ? index - 1 : index + 1;
-    if (target < 0 || target >= order.length) return false;
-
-    [order[index], order[target]] = [order[target]!, order[index]!];
-
-    for (const [position, id] of order.entries()) {
-      await execute(connection, 'UPDATE manuscript_section SET position = ? WHERE id = ?', [
-        position,
-        id,
-      ]);
-    }
-    return true;
-  });
 }
 
 // --- Assembly --------------------------------------------------------------

@@ -1072,14 +1072,152 @@ button.danger {
   grid-column: 1 / -1;
 }
 
-.outline-table select,
-.outline-table input[type='text'] {
-  width: auto;
-  min-width: 4rem;
+.outline-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: 2.5rem;
+  align-items: start;
 }
 
-.outline-indent {
+.outline-layout h2 {
+  margin-top: 1rem;
+}
+
+@media (max-width: 75rem) {
+  .outline-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+.outline,
+.outline-unplaced ul {
+  min-height: 3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--sans);
+}
+
+.outline-piece {
+  border-bottom: 1px solid var(--rule);
+  scroll-margin-top: 4rem;
+}
+
+.outline-piece:target {
+  background: var(--accent-soft);
+}
+
+.outline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.6rem 0 0.15rem;
+}
+
+.outline-title {
+  flex: 1 1 14rem;
+}
+
+.outline-depth-0 .outline-title a {
+  font-weight: 700;
+}
+
+.outline-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.outline-progress progress {
+  width: 5rem;
+  height: 0.4rem;
+  accent-color: var(--ok);
+}
+
+.outline-handle {
+  color: var(--ink-muted);
+  cursor: grab;
+  user-select: none;
+}
+
+.outline-steps {
+  display: flex;
+  margin: 0;
+}
+
+.outline-steps button {
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: 0;
+  color: var(--ink);
+}
+
+.outline-steps button:hover {
+  background: var(--accent-soft);
+}
+
+.outline-change {
+  padding: 0 0 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.outline-change summary {
+  width: max-content;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.outline-target input[type='number'] {
   display: inline-block;
+  width: 7rem;
+}
+
+.outline-target label {
+  display: inline;
+}
+
+.outline-unplaced ul {
+  max-height: 36rem;
+  overflow-y: auto;
+  font-size: 0.875rem;
+}
+
+.outline-unplaced li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.outline-unplaced li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.is-moving {
+  opacity: 0.4;
+}
+
+.outline-drop {
+  height: 0;
+}
+
+.outline-drop::before {
+  display: block;
+  height: 3px;
+  margin-top: -3px;
+  background: var(--accent);
+  content: '';
+}
+
+.version-names {
+  margin: 1rem 0;
 }
 
 .outline-depth-1 {
@@ -1540,6 +1678,7 @@ button.danger {
 }
 
 /* The essay editor needs the width; every other page keeps its measure. */
+main.wrap:has(.outline-layout),
 main.wrap:has(.essay-workspace) {
   max-width: 88rem;
 }

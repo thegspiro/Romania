@@ -336,6 +336,14 @@ a document outline, not a tree of new content. One essay may appear in several
 manuscripts, which is what makes a chapter reusable as a journal article, but
 at most once within any one of them.
 
+The outline page is where the whole is worked on. Moving a piece takes its
+sections with it, by dragging or with the arrows. Each piece shows its status,
+its open marks, and its words against the target you gave it, counting its
+sections. Essays that are not placed are listed beside it. **Name this version
+of the whole manuscript** puts a name such as "sent to committee" on the last
+saved version of every piece, and each piece's history lists its named versions
+first. Naming changes no text.
+
 Compilation splits along the same seam as everything else:
 
 ```

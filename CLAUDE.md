@@ -560,6 +560,15 @@ whether a chapter exists behind a guessed token.
 self-referencing tree. Ordering, prev/next, subtree moves and compilation are
 all simple walks over it, and MySQL's self-referencing foreign keys have
 awkward cascade behaviour. It renders as a nested outline regardless.
+`src/content/outline.ts` is the only thing that reorders it: `placeBranch` moves
+a piece with the deeper rows after it and holds the depth to what the place
+allows, and `public/js/outline.js` repeats those limits only to draw the line.
+Status, targets and marks are read there for an administrator and are not on
+`listSections`, which visitors use.
+
+**A version's name is not part of the version.** `essay_revision_name` points at
+a revision and nothing updates the revision. One may have several names, because
+a chapter untouched between two occasions is the same version at both.
 
 **Compilation: TypeScript assembles, Python renders.** The web app walks the
 outline for a `Viewer`, demotes headings, rewrites references into Pandoc
@@ -908,6 +917,8 @@ the properties being asserted actually live.
 | Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |
 | Line diff for the comparison view           | `src/content/diff.ts`               |
+| Moving pieces of an outline, progress       | `src/content/outline.ts`            |
+| Names for earlier versions                  | `src/content/revision-names.ts`     |
 | Outline, navigation, assembly               | `src/content/manuscripts.ts`        |
 | Build records, staging, enqueue, publishing | `src/content/builds.ts`             |
 | Front and back matter, switches             | `src/content/document-parts.ts`     |
