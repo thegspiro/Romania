@@ -389,6 +389,7 @@ CITED_AFTER = re.compile(
 CURLY_MARKS = re.compile(r"[„“”«»]")
 # What an opening mark follows, looking past the asterisks of any emphasis.
 BEFORE_OPENING = re.compile(r"(?:^|[\s(\[„“«‘—–-])\**$")
+AFTER_CLOSING = re.compile(r"\**(?:$|[\s.,;:!?)\]" + HELD + "])")
 ANYTHING = re.compile(r".+", re.DOTALL)
 
 
@@ -396,14 +397,18 @@ def curly_quotes(text: str) -> list[re.Match[str]]:
     """The outermost quotations in curly marks.
 
     One inside another belongs to it. The mark “ opens an English quotation and
-    closes a German one, so there the space before it decides.
+    closes a German one, so there the spaces around it decide.
     """
     spans: list[tuple[int, int]] = []
     opened: list[tuple[str, int]] = []
     for found in CURLY_MARKS.finditer(text):
         mark, at = found.group(), found.start()
         if mark == "“" and any(opener == "„" for opener, _ in opened):
-            closes = BEFORE_OPENING.search(text[max(at - 20, 0) : at]) is None
+            # A dash comes before either: „and then—“ he said.
+            closes = (
+                BEFORE_OPENING.search(text[max(at - 20, 0) : at]) is None
+                or AFTER_CLOSING.match(text, at + 1) is not None
+            )
         else:
             closes = mark in "”»"
         if not closes:

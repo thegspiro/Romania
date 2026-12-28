@@ -7,21 +7,64 @@ Pandoc knows which of them it read as notes and which are part of a sample of
 code.
 ]]
 
+-- What the page's own test for an empty note trims, besides plain spaces.
+local SPACES = {
+  [0x09] = true, [0x0A] = true, [0x0B] = true, [0x0C] = true, [0x0D] = true,
+  [0x20] = true, [0xA0] = true, [0x1680] = true, [0x2028] = true, [0x2029] = true,
+  [0x202F] = true, [0x205F] = true, [0x3000] = true, [0xFEFF] = true,
+}
+for code = 0x2000, 0x200A do
+  SPACES[code] = true
+end
+
+local function is_empty(note)
+  local empty = true
+  local function keep()
+    empty = false
+  end
+  pandoc.Div(note.content):walk({
+    Str = function(text)
+      for _, code in utf8.codes(text.text) do
+        if not SPACES[code] then
+          empty = false
+        end
+      end
+    end,
+    Cite = keep,
+    Code = keep,
+    CodeBlock = keep,
+    Image = keep,
+    Math = keep,
+    RawBlock = keep,
+    RawInline = keep,
+  })
+  return empty
+end
+
+-- Pandoc numbered the citations while reading, empty notes included, and
+-- "Ionescu, 45" after a citation of the same work depends on those numbers.
+local number = 0
+
+local function numbered(cite)
+  for _, citation in ipairs(cite.citations) do
+    citation.note_num = number
+  end
+  return cite
+end
+
 return {
   {
+    traverse = "topdown",
     Note = function(note)
-      local is_empty = pandoc.utils.stringify(note.content):match("^%s*$") ~= nil
-      note:walk({
-        Image = function()
-          is_empty = false
-        end,
-        Math = function()
-          is_empty = false
-        end,
-      })
-      if is_empty then
-        return {}
+      if is_empty(note) then
+        return {}, false
       end
+      number = number + 1
+      return note:walk({ Cite = numbered }), false
+    end,
+    Cite = function(cite)
+      number = number + 1
+      return numbered(cite), false
     end,
   },
 }
