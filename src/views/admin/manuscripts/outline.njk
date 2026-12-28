@@ -60,7 +60,7 @@
         The arrows move it up, down, out and in.
       </p>
     {% endif %}
-      <ol class="outline" id="outline" data-csrf="{{ csrfToken }}" data-action="/admin/manuscripts/{{ manuscript.id }}/sections">
+      <ol class="outline" id="outline" data-csrf="{{ csrfToken }}" data-manuscript="{{ manuscript.id }}">
         {% for piece in outline %}
           <li id="piece-{{ piece.id }}" class="outline-piece outline-depth-{{ piece.depth }}" data-id="{{ piece.id }}" data-depth="{{ piece.depth }}">
             <div class="outline-row">
