@@ -34,7 +34,7 @@ local function is_empty(note)
   local function keep_raw(raw)
     local prints = PRINTS[WRITER]
     -- A comment is in the file and not on the page.
-    local comment = WRITER == "html" and raw.text:match("^%s*<!%-%-.*%-%->%s*$")
+    local comment = WRITER == "html" and not raw.text:gsub("<!%-%-.-%-%->", ""):match("%S")
     if (prints == nil or prints[raw.format]) and not comment then
       empty = false
     end
