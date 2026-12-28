@@ -1619,3 +1619,193 @@ main.wrap:has(.essay-workspace) {
   align-items: baseline;
   padding: 0.25rem 0;
 }
+
+/* --- The writing page ---------------------------------------------------- */
+
+.writing-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1.25rem;
+  padding: 0.6rem 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+.view-switch {
+  display: flex;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+/* A rule that sets `display` would otherwise beat the browser's own rule for
+   `hidden`, and something meant to be put away would stay on the page. */
+[hidden] {
+  display: none !important;
+}
+
+.view-switch button {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.view-switch button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.writing-title {
+  margin: 1.25rem auto 0.75rem;
+  max-width: 40rem;
+}
+
+.writing-title input {
+  max-width: none;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.writing-tools {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.writing-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.tool-space {
+  flex: 1;
+}
+
+.tool {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0.4rem 0.65rem;
+}
+
+.tool:hover,
+.tool:focus-visible {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.writing-column {
+  min-width: 0;
+}
+
+.writing-page,
+.writing-notes {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.writing-page {
+  margin-top: 1rem;
+}
+
+.writing-notes {
+  border-top: 1px solid var(--rule);
+  padding-top: 0.75rem;
+  margin-bottom: 2rem;
+}
+
+.writing-notes ol {
+  margin: 0.5rem 0 0;
+  padding-left: 2rem;
+  font-family: var(--serif);
+  font-size: 0.9375rem;
+}
+
+.writing-notes li {
+  padding: 0.3rem 0.5rem;
+}
+
+.writing-notes li.is-current {
+  background: var(--accent-soft);
+}
+
+.note-row {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.note-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.writing-notes .link-button {
+  font-size: 0.8125rem;
+}
+
+.note-fields {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.note-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+
+.note-fields input {
+  width: 8rem;
+}
+
+.note-fields > button {
+  justify-self: start;
+}
+
+.writing-details {
+  margin: 1.5rem 0;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.75rem;
+}
+
+.writing-details > summary {
+  cursor: pointer;
+  font-family: var(--sans);
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+/* Focus view: the page, its title, whether it is saved, and the way back. */
+.focus-view .site-header,
+.focus-view .site-footer,
+.focus-view .admin-nav,
+.focus-view .admin-body > h1,
+.focus-view .admin-body > p,
+.focus-view .admin-body > .flash,
+.focus-view .material,
+.focus-view .writing-details,
+.focus-view .form-actions,
+.focus-view .shares,
+.focus-view .share-comments,
+.focus-view .danger-form {
+  display: none;
+}
+
+.focus-view .admin-shell,
+.focus-view .essay-workspace {
+  display: block;
+}

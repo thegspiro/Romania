@@ -65,6 +65,7 @@
     method="post"
     action="{{ action }}"
     class="stacked-form editor-form"
+    data-writing
     {% if mode == 'edit' %}data-autosave="/admin/essays/{{ essay.id }}/draft"{% endif %}
   >
     <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
@@ -74,32 +75,41 @@
       <input type="hidden" name="draftVersion" value="{{ draftVersion }}" autocomplete="off" />
     {% endif %}
 
-    <fieldset>
-      <legend>Identity</legend>
-      <p class="field">
-        <label for="title">Title</label>
-        <input type="text" id="title" name="title" value="{{ values.title | default('') }}" required maxlength="500" />
-      </p>
-      {{ ui.field('titleOriginal', 'Title in original language', values) }}
-      {{ ui.field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en.') }}
-      {{ ui.area('summary', 'Summary', values, 'Shown in listings and as the abstract.', 3) }}
-      {{ ui.choose('status', 'Status', values, [
-        { value: 'draft', label: 'Draft' },
-        { value: 'in_review', label: 'In review' },
-        { value: 'final', label: 'Final' }
-      ]) }}
-    </fieldset>
+    <div class="writing-bar">
+      {% if mode == 'edit' %}<span id="autosave-status" class="muted small" role="status"></span>{% endif %}
+      {# Shown by the script: without it there is only the plain view. #}
+      <div id="view-switch" class="view-switch" role="group" aria-label="View" hidden>
+        <button type="button" data-view="writing" aria-pressed="true">Writing</button>
+        <button type="button" data-view="focus" aria-pressed="false">Focus</button>
+        <button type="button" data-view="plain" aria-pressed="false">Plain text</button>
+      </div>
+      <button type="submit">{{ 'Save version' if mode == 'edit' else 'Create essay' }}</button>
+    </div>
 
-    <fieldset>
-      <legend>Body</legend>
+    <p class="field writing-title">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" value="{{ values.title | default('') }}" required maxlength="500" />
+    </p>
 
-      {#
-        The editor: a plain textarea, a picker that inserts references at the
-        cursor, and a preview rendered by the server through the same pipeline
-        the published page uses.
-      #}
-      <div class="editor" id="essay-editor" data-editor="bodyMarkdown" data-csrf="{{ csrfToken }}">
-        <div class="editor-toolbar">
+    {#
+      The editor: a plain textarea that the writing page mirrors, a picker that
+      inserts references at the cursor, and a preview rendered by the server
+      through the same pipeline the published page uses.
+    #}
+    <div class="editor" id="essay-editor" data-editor="bodyMarkdown" data-csrf="{{ csrfToken }}">
+      <div class="writing-tools">
+        <div class="writing-tools-row">
+          <button type="button" class="tool" data-pick="cite">Cite</button>
+          <button type="button" class="tool" data-pick="link">Link a name</button>
+          <button type="button" class="tool" id="editor-note">Note</button>
+          <span class="tool-space"></span>
+          <button type="button" class="tool" data-format="heading" data-page-only hidden>Heading</button>
+          <button type="button" class="tool" data-format="italic" data-page-only hidden>Italic</button>
+          <button type="button" class="tool" data-format="bold" data-page-only hidden>Bold</button>
+          <button type="button" class="tool" data-format="quotation" data-page-only hidden>Quotation</button>
+          <button type="button" class="tool" id="editor-preview">Preview</button>
+        </div>
+        <div class="editor-toolbar" id="reference-bar">
           <label for="reference-kind" class="visually-hidden">Reference type</label>
           <select id="reference-kind">
             <option value="all">Anything</option>
@@ -119,44 +129,66 @@
             placeholder="Find a person, place or source to insert…"
             autocomplete="off"
           />
-
-          <button type="button" id="editor-note">Note</button>
-          <button type="button" id="editor-preview">Preview</button>
         </div>
-
         <ul id="reference-results" class="reference-results" hidden></ul>
+      </div>
 
-        <div class="editor-panes">
+      <div class="editor-panes">
+        <div class="writing-column">
+          <div id="writing-page" class="writing-page" hidden></div>
           <p class="field">
             <label for="bodyMarkdown" class="visually-hidden">Body</label>
             <textarea id="bodyMarkdown" name="bodyMarkdown" rows="28" spellcheck="true">{{ values.bodyMarkdown | default('') }}</textarea>
           </p>
+          <section id="writing-notes" class="writing-notes" aria-label="Footnotes" hidden>
+            <p class="muted small">Footnotes in this section, as they will print</p>
+            <ol id="writing-notes-list"></ol>
+          </section>
+        </div>
 
-          <div id="editor-preview-pane" class="preview-pane" hidden>
-            <h3>Preview</h3>
-            <div id="preview-body" class="prose"></div>
-            <ol id="preview-footnotes" class="footnotes"></ol>
-          </div>
+        <div id="editor-preview-pane" class="preview-pane" hidden>
+          <h3>Preview</h3>
+          <div id="preview-body" class="prose"></div>
+          <ol id="preview-footnotes" class="footnotes"></ol>
         </div>
       </div>
+    </div>
 
-      <p class="hint">
-        Markdown. Use the search above to insert a reference — it writes
-        something like <code>[[person:ion-antonescu|Antonescu]]</code> at the
-        cursor. A reference to a source becomes a footnote. <strong>Note</strong>
-        writes a footnote in your own words, like
-        <code>^[See also [[cite:hooligan-year|45]].]</code>, and it can hold
-        references too.
-      </p>
-    </fieldset>
+    <p class="hint" data-plain-only>
+      Markdown. Use the search above to insert a reference — it writes
+      something like <code>[[person:ion-antonescu|Antonescu]]</code> at the
+      cursor. A reference to a source becomes a footnote. <strong>Note</strong>
+      writes a footnote in your own words, like
+      <code>^[See also [[cite:hooligan-year|45]].]</code>, and it can hold
+      references too.
+    </p>
 
-    {{ ui.visibilityFields(values) }}
+    <details class="writing-details"{% if mode != 'edit' or errors.length > 0 %} open{% endif %}>
+      <summary>
+        Details and publication
+        <span class="muted small">
+          {{ 'Public' if values.visibility == 'public' else 'Private' }} ·
+          {{ { draft: 'Draft', in_review: 'In review', final: 'Final' }[values.status] }}
+        </span>
+      </summary>
+      <fieldset>
+        <legend>Details</legend>
+        {{ ui.field('titleOriginal', 'Title in original language', values) }}
+        {{ ui.field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en.') }}
+        {{ ui.area('summary', 'Summary', values, 'Shown in listings and as the abstract.', 3) }}
+        {{ ui.choose('status', 'Status', values, [
+          { value: 'draft', label: 'Draft' },
+          { value: 'in_review', label: 'In review' },
+          { value: 'final', label: 'Final' }
+        ]) }}
+      </fieldset>
+      {{ ui.visibilityFields(values) }}
+    </details>
 
     <div class="form-actions">
       <button type="submit">{{ 'Save version' if mode == 'edit' else 'Create essay' }}</button>
       <a href="/admin/essays">Cancel</a>
       {% if mode == 'edit' %}<a href="{{ essay.href }}">View public page</a>{% endif %}
-      {% if mode == 'edit' %}<span id="autosave-status" class="muted small" role="status"></span>{% endif %}
     </div>
   </form>
 
@@ -311,4 +343,6 @@
   <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
   <script nonce="{{ nonce }}" src="/assets/js/autosave.js"></script>
   <script nonce="{{ nonce }}" src="/assets/js/material.js"></script>
+  <script nonce="{{ nonce }}" src="/assets/vendor/writing/writing-kit.js"></script>
+  <script nonce="{{ nonce }}" src="/assets/js/writing.js"></script>
 {% endblock %}

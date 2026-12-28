@@ -10,6 +10,7 @@
 import { cp, mkdir, rm, access } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const vendorDir = join(root, 'public', 'vendor');
@@ -52,5 +53,24 @@ for (const asset of assets) {
   await cp(source, target, { recursive: true });
   copied += 1;
 }
+
+// The writing page's editor ships as many small modules, so it is bundled
+// rather than copied. Same rule either way: pinned by package-lock.json, served
+// from this origin.
+await build({
+  entryPoints: [join(root, 'scripts', 'writing-kit.mjs')],
+  outfile: join(vendorDir, 'writing', 'writing-kit.js'),
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  globalName: 'WritingKit',
+  target: 'es2022',
+  // Keeps each package's licence notice in the file that is served.
+  legalComments: 'inline',
+  banner: {
+    js: '/*! CodeMirror (MIT), copyright Marijn Haverbeke and others. https://codemirror.net */',
+  },
+  logLevel: 'warning',
+});
 
 console.log(`vendor-assets: copied ${copied}/${assets.length} assets into public/vendor`);

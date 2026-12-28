@@ -30,6 +30,7 @@ What is built and working:
 | **Share links** — one chapter to a supervisor, with anchored comments     | Complete (expiring, revocable, one essay each)                                                                      |
 | **Revision history** — every save recorded, compared and restorable       | Complete (append-only; restoring writes a new revision)                                                             |
 | **Autosave** — typing kept as a private working copy, conflicts shown     | Complete (one working copy per essay; nothing unsaved is ever published)                                            |
+| **Writing page** — formatted text, numbered footnotes, Focus view         | Complete (CodeMirror, served from this origin; the plain Markdown box remains)                                      |
 | **Sources beside the text** — cited, related and named, while writing     | Complete (each suggestion says why; private to the administrator)                                                   |
 | **People, organizations, places, events** — admin CRUD and public pages   | Complete                                                                                                            |
 | **Artifacts** — catalogue records, file upload, access-controlled serving | Complete (with a transcription, which is prose and links like any other)                                            |
@@ -173,6 +174,18 @@ follow the text back.
 
 Saving an unchanged form records nothing, so the list holds real edits rather
 than every time the button was pressed.
+
+### The writing page
+
+The essay editor shows the text the way it will read: headings as headings,
+linked names underlined, and every citation or note as its raised number, with
+the notes at the foot of the page as they will print. Click a number to go to
+its note, and **Edit** there to change the page. **Focus** hides everything but
+the page (Esc brings it back), and **Plain text** is the Markdown box, which is
+also what you get if the page's script does not load.
+
+What is stored is Markdown either way, so nothing written here depends on this
+editor. Delete next to a linked name and the link goes while the wording stays.
 
 ### Sources beside the text
 
@@ -936,3 +949,5 @@ GPL-3.0-or-later. See `LICENSE`.
 
 The vendored Citation Style Language files under `src/citations/styles/` are
 CC BY-SA 3.0 and belong to the CSL project; see the `NOTICE.md` beside them.
+The writing page uses CodeMirror (MIT), bundled at build time from
+`package-lock.json`.
