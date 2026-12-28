@@ -375,9 +375,6 @@ def flatten(blocks: list[Node]) -> list[Node]:
 
 # --- Quotations and bracketed notes ----------------------------------------
 
-# “English”, „Romanian” (closed the German way too, “), and «guillemets».
-# An „outer “inner” quotation” ends at the outer mark.
-CURLY = re.compile(r"„(?:[^„“”]|“[^„“”]*”)+[”“]|“[^“”]+”|«[^«»]+»")
 STRAIGHT = re.compile(r'"[^"]+"')
 BRACKETED = re.compile(r"\[[^\[\]]+\]")
 OPENS_QUOTE = re.compile(r"^[\s*]*[“„«\"]")
@@ -386,6 +383,44 @@ OPENS_QUOTE = re.compile(r"^[\s*]*[“„«\"]")
 CITED_AFTER = re.compile(
     rf"^(?:[^.!?{HELD}]*[.!?,;:]?[*\s]*{HELD}(\d+){HELD}|\s*\([^()]*\d[^()]*\))"
 )
+
+
+# “English”, „Romanian” (closed the German way too, “), and «guillemets».
+CURLY_MARKS = re.compile(r"[„“”«»]")
+# What an opening mark follows, looking past the asterisks of any emphasis.
+BEFORE_OPENING = re.compile(r"(?:^|[\s(\[„“«‘—–-])\**$")
+ANYTHING = re.compile(r".+", re.DOTALL)
+
+
+def curly_quotes(text: str) -> list[re.Match[str]]:
+    """The outermost quotations in curly marks.
+
+    One inside another belongs to it. The mark “ opens an English quotation and
+    closes a German one, so there the space before it decides.
+    """
+    spans: list[tuple[int, int]] = []
+    opened: list[tuple[str, int]] = []
+    for found in CURLY_MARKS.finditer(text):
+        mark, at = found.group(), found.start()
+        if mark == "“" and any(opener == "„" for opener, _ in opened):
+            closes = BEFORE_OPENING.search(text[max(at - 20, 0) : at]) is None
+        else:
+            closes = mark in "”»"
+        if not closes:
+            opened.append((mark, at))
+            continue
+        openers = {"”": "„“", "“": "„", "»": "«"}[mark]
+        matching = [index for index, (opener, _) in enumerate(opened) if opener in openers]
+        if matching:
+            spans.append((opened[matching[-1]][1], at + 1))
+            # Anything opened since was never closed.
+            del opened[matching[-1] :]
+    whole: list[re.Match[str]] = []
+    for start, end in sorted(spans):
+        match = ANYTHING.fullmatch(text, start, end)
+        if match is not None and (not whole or start >= whole[-1].end()):
+            whole.append(match)
+    return whole
 
 
 class Slots:
@@ -406,7 +441,7 @@ class Slots:
             and len(match.group()) <= MAX_NOTE_LENGTH
             and HELD not in match.group()
         ]
-        quotes = list(CURLY.finditer(text))
+        quotes = curly_quotes(text)
         # Straight marks do not say which way they face. An odd number means
         # one is not a quotation mark, and every pair after it would be wrong.
         if text.count('"') % 2 == 0:
@@ -426,6 +461,9 @@ class Slots:
         for quote in quotes if quotations else []:
             words = count_words(quote.group())
             if words < SHORT_QUOTE_WORDS or self._cited(quote, text, inlines):
+                continue
+            # Marks that do not pair up can leave one ending inside a note.
+            if any(note.start() < quote.end() < note.end() for note in notes):
                 continue
             edits.append(
                 (quote.end(), quote.end(), self._quote(quote.group(), words >= LONG_QUOTE_WORDS))
