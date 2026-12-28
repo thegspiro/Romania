@@ -16,8 +16,10 @@ import { updateEssay } from '../../src/content/essays.js';
 import { listSections, type SectionRole } from '../../src/content/manuscripts.js';
 import {
   addPiece,
+  changePiece,
   describeOutline,
   listUnplaced,
+  moveBranch,
   removePiece,
   stepBranch,
 } from '../../src/content/outline.js';
@@ -138,6 +140,40 @@ describe.skipIf(!available)('the working outline', () => {
       role: 'body',
     });
     expect((await shape())[2]).toBe('2:0:A piece used elsewhere');
+  });
+
+  it('puts a piece in the part of the document it is placed under', async () => {
+    const one = await place('One', 0);
+    const sub = await place('One a', 1);
+    await place('One a i', 2);
+    const appendix = await place('Appendix', 0, 'x', 'private', 'appendix');
+    const roles = async (): Promise<string[]> =>
+      (await listSections(harness.pool, manuscript, viewer)).map(
+        (section) => `${section.depth}:${section.title}:${section.role}`,
+      );
+
+    // Dropped under the appendix, it is part of it, though the form says main text.
+    const loose = await place('Interviews', 1);
+    expect((await roles()).at(-1)).toBe('1:Interviews:appendix');
+
+    // So is a section moved there, with everything under it.
+    await moveBranch(harness.pool, manuscript, sub.section, { before: null, depth: 1 });
+    expect((await roles()).slice(-2)).toEqual(['1:One a:appendix', '2:One a i:appendix']);
+    await moveBranch(harness.pool, manuscript, sub.section, { before: appendix.section, depth: 1 });
+    expect((await roles()).slice(0, 3)).toEqual(['0:One:body', '1:One a:body', '2:One a i:body']);
+
+    // A piece of its own keeps what it is.
+    await moveBranch(harness.pool, manuscript, loose.section, { before: one.section, depth: 0 });
+    expect((await roles())[0]).toBe('0:Interviews:appendix');
+
+    // Changing a chapter takes its sections along, and a new title changes none.
+    await changePiece(harness.pool, manuscript, one.section, { role: 'back_matter' });
+    expect((await roles()).slice(1, 4)).toEqual([
+      '0:One:back_matter',
+      '1:One a:back_matter',
+      '2:One a i:back_matter',
+    ]);
+    expect((await roles()).at(-1)).toBe('0:Appendix:appendix');
   });
 
   it('keeps the sections of a chapter that is taken out, one level up', async () => {
