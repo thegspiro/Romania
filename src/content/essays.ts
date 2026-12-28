@@ -304,7 +304,9 @@ export async function updateEssay(
       // windows loses nothing, and asking about it would teach the operator to
       // click through the question.
       const sameText =
-        existing.title === input.title.trim() && existing.body_markdown === input.bodyMarkdown;
+        existing.title === input.title.trim() &&
+        existing.body_markdown === input.bodyMarkdown &&
+        existing.status === input.status;
       if (highest !== expected.revision && !sameText) {
         throw new EssayConflictError('saved_elsewhere');
       }
@@ -312,7 +314,8 @@ export async function updateEssay(
       if (
         draft !== null &&
         draft.version !== expected.draftVersion &&
-        !sameProse(draft.bodyMarkdown, input.bodyMarkdown)
+        (draft.title.trim() !== input.title.trim() ||
+          !sameProse(draft.bodyMarkdown, input.bodyMarkdown))
       ) {
         throw new EssayConflictError('draft_elsewhere');
       }

@@ -47,7 +47,7 @@ import {
   parseRetention,
   requestBackup,
 } from '../content/backups.js';
-import { exportCorpus } from '../content/export.js';
+import { ExportDirectoryError, exportCorpus } from '../content/export.js';
 import { reprojectAll } from '../content/mentions.js';
 import { createStorageBackend } from '../files/backend.js';
 import { migrateStorage } from '../files/migrate.js';
@@ -358,7 +358,14 @@ async function run(argv: string[]): Promise<number> {
         // than useless the day it is needed. --public is the deliberate
         // opposite, for a copy that is safe to hand to somebody.
         const isPublic = flags.get('public') === 'true';
-        const summary = await exportCorpus(pool, isPublic ? ANONYMOUS : adminViewer(0), out);
+        let summary;
+        try {
+          summary = await exportCorpus(pool, isPublic ? ANONYMOUS : adminViewer(0), out);
+        } catch (error) {
+          if (!(error instanceof ExportDirectoryError)) throw error;
+          console.error(error.message);
+          return 2;
+        }
 
         console.log(`Exported to ${summary.directory}`);
         console.log(`  essays      ${summary.essays}`);

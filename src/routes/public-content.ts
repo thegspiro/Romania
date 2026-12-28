@@ -280,13 +280,13 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
         // The transcription is prose, so it renders through the same pipeline
         // an essay body does -- which is what makes a reference inside it a
         // link the viewer may follow, or escaped plain text when they may not.
-        transcriptionHtml:
+        transcription:
           artifact.transcription === null || artifact.transcription.trim() === ''
             ? null
             : renderProse(artifact.transcription, {
                 targets: await resolveForRender(pool, artifact.transcription, request.viewer),
                 viewer: request.viewer,
-              }).html,
+              }),
         mentions: await listMentionsOf(pool, artifact.id, request.viewer),
         // An artifact is an end of a typed edge like any other item -- it is
         // depicted, and it was created by someone. Read with the same filter,

@@ -214,6 +214,7 @@
     if (button.hasAttribute('data-link-reference')) {
       tell('editor:link', {
         text: button.getAttribute('data-link-text'),
+        at: Number(button.getAttribute('data-link-at')),
         reference: button.getAttribute('data-link-reference'),
       });
     }
