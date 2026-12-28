@@ -25,7 +25,7 @@ import type { Pool } from '../db/pool.js';
 import { createStorageBackend, type StorageBackend } from '../files/backend.js';
 import { loadSession } from '../auth/session.js';
 import { MAX_SLUG_LENGTH } from '../content/slug.js';
-import { ANONYMOUS, adminViewer } from '../content/visibility.js';
+import { ANONYMOUS, adminViewer, isAdmin } from '../content/visibility.js';
 import { assertCsrf, cookieOptions, establishCsrfToken } from './csrf.js';
 import { HttpError, tooManyRequests } from './errors.js';
 import { renderPage } from './context.js';
@@ -128,6 +128,7 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
   app.decorateRequest('session', null);
   app.decorateRequest('cspNonce', '');
   app.decorateRequest('csrfToken', '');
+  app.decorateRequest('upload', undefined);
 
   app.addHook('onRequest', async (request, reply) => {
     request.cspNonce = randomBytes(16).toString('base64');
@@ -154,14 +155,28 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
     applySecurityHeaders(config, request, reply, request.cspNonce);
   });
 
-  // Callback style, because there is nothing to await here. Fastify decides
-  // how to drive a hook from its arity: with fewer than three parameters it
-  // waits on the returned promise, so a synchronous two-argument hook would
-  // hang every request. Taking `done` selects the synchronous contract, and
-  // Fastify routes a throw from it to the error handler.
-  app.addHook('preHandler', (request, _reply, done) => {
-    assertCsrf(request);
-    done();
+  // An upload's fields arrive in its stream rather than in `request.body`, so
+  // the token has to be read from there. Doing it here, once, means no upload
+  // handler can forget to; each takes the file from `request.upload`. The form
+  // must put `_csrf` before the file, because only what came first is known
+  // when the file starts.
+  app.addHook('preHandler', async (request) => {
+    // Only an administrator uploads. Reading anybody else's would mean taking
+    // in a whole file before refusing it.
+    if (!request.isMultipart() || !isAdmin(request.viewer)) {
+      assertCsrf(request);
+      return;
+    }
+    const upload = await request.file();
+    const field = upload?.fields._csrf;
+    try {
+      assertCsrf(request, field !== undefined && 'value' in field ? field.value : undefined);
+    } catch (error) {
+      // Nobody will read the rest, and an unread stream holds the connection.
+      upload?.file.resume();
+      throw error;
+    }
+    request.upload = upload;
   });
 
   /*

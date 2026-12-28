@@ -195,53 +195,59 @@ export interface EssayWriteResult {
 }
 
 export async function createEssay(pool: Pool, input: EssayInput): Promise<EssayWriteResult> {
-  return withTransaction(pool, async (connection) => {
-    const slug = await uniqueSlug(
-      slugify(input.title),
-      async (candidate) => {
-        const row = await queryOne<RowDataPacket & { id: number }>(
-          connection,
-          `SELECT id FROM content_item WHERE kind = 'essay' AND slug = ?`,
-          [candidate],
-        );
-        return row !== null;
-      },
-      'essay',
-    );
+  return withTransaction(pool, (connection) => createEssayIn(connection, input));
+}
 
-    const result = await execute(
-      connection,
-      `INSERT INTO content_item
-         (kind, slug, title, title_original, language, summary, visibility, noindex, published_at)
-       VALUES ('essay', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        slug,
-        input.title.trim(),
-        text(input.titleOriginal),
-        text(input.language),
-        text(input.summary),
-        input.visibility,
-        input.noindex ? 1 : 0,
-        input.visibility === 'public' ? new Date() : null,
-      ],
-    );
+/** For a caller creating several together, which must all exist or none. */
+export async function createEssayIn(
+  connection: PoolConnection,
+  input: EssayInput,
+): Promise<EssayWriteResult> {
+  const slug = await uniqueSlug(
+    slugify(input.title),
+    async (candidate) => {
+      const row = await queryOne<RowDataPacket & { id: number }>(
+        connection,
+        `SELECT id FROM content_item WHERE kind = 'essay' AND slug = ?`,
+        [candidate],
+      );
+      return row !== null;
+    },
+    'essay',
+  );
 
-    const id = result.insertId;
-    await execute(
-      connection,
-      `INSERT INTO essay_detail (content_item_id, body_markdown, status, word_count)
-       VALUES (?, ?, ?, ?)`,
-      [id, input.bodyMarkdown, input.status, countWords(input.bodyMarkdown)],
-    );
+  const result = await execute(
+    connection,
+    `INSERT INTO content_item
+       (kind, slug, title, title_original, language, summary, visibility, noindex, published_at)
+     VALUES ('essay', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      slug,
+      input.title.trim(),
+      text(input.titleOriginal),
+      text(input.language),
+      text(input.summary),
+      input.visibility,
+      input.noindex ? 1 : 0,
+      input.visibility === 'public' ? new Date() : null,
+    ],
+  );
 
-    // Same transaction as the body: the projections cannot describe an older
-    // version of the text than the one just stored. The revision is written
-    // here for the same reason -- a history that is not atomic with the save
-    // can record text that was never committed.
-    await writeRevision(connection, id, 1, input, { source: 'save', restoredFrom: null });
-    const references = await rebuildReferences(connection, id, input.bodyMarkdown);
-    return { id, references };
-  });
+  const id = result.insertId;
+  await execute(
+    connection,
+    `INSERT INTO essay_detail (content_item_id, body_markdown, status, word_count)
+     VALUES (?, ?, ?, ?)`,
+    [id, input.bodyMarkdown, input.status, countWords(input.bodyMarkdown)],
+  );
+
+  // Same transaction as the body: the projections cannot describe an older
+  // version of the text than the one just stored. The revision is written
+  // here for the same reason -- a history that is not atomic with the save
+  // can record text that was never committed.
+  await writeRevision(connection, id, 1, input, { source: 'save', restoredFrom: null });
+  const references = await rebuildReferences(connection, id, input.bodyMarkdown);
+  return { id, references };
 }
 
 /**

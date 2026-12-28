@@ -73,7 +73,14 @@
                 <button type="submit" class="link-button">Save</button>
                 </form>
               </td>
-              <td>{{ section.wordCount }}</td>
+              <td>
+                {{ section.wordCount }}
+                {% if section.wordTarget %}
+                  <span class="muted small">
+                    of {{ section.wordTarget.low }}{% if section.wordTarget.high != section.wordTarget.low %}–{{ section.wordTarget.high }}{% endif %}
+                  </span>
+                {% endif %}
+              </td>
               <td class="row-actions">
                 <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ section.id }}/move" class="inline-form">
                   <input type="hidden" name="_csrf" value="{{ csrfToken }}" />

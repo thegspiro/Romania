@@ -1,0 +1,63 @@
+{% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
+
+{% block adminTitle %}Bring in a Word document{% endblock %}
+
+{% block adminContent %}
+  <h1>Bring in a Word document</h1>
+
+  {{ ui.errorList(errors) }}
+
+  <p class="lede">
+    The document is cut into one piece per chapter and numbered section. You
+    review the pieces first, and nothing is created until you confirm.
+  </p>
+
+  <form method="post" action="/admin/imports" enctype="multipart/form-data" class="stacked-form">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <p class="field">
+      <label for="file">Word document (.docx)</label>
+      <input type="file" id="file" name="file" required
+             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+      <span class="hint">
+        Up to {{ maxMegabytes }} MB. Tracked changes come in as if accepted, and
+        comments and pictures are not brought in.
+      </span>
+    </p>
+    <button type="submit">Upload and read it</button>
+  </form>
+
+  {% if imports.length > 0 %}
+    <h2>Uploads</h2>
+    <table class="data-table import-uploads">
+      <thead>
+        <tr>
+          <th scope="col">File</th>
+          <th scope="col">Uploaded</th>
+          <th scope="col">State</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in imports %}
+          <tr>
+            <td><a href="/admin/imports/{{ item.id }}">{{ item.filename }}</a></td>
+            <td class="muted small">{{ item.createdAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC</td>
+            <td>
+              {% if item.state == 'pending' %}Being read
+              {% elif item.state == 'ready' %}Ready to review
+              {% elif item.state == 'failed' %}Could not be read
+              {% else %}{{ item.pieceCount }} piece{{ 's' if item.pieceCount != 1 }} created{% endif %}
+            </td>
+            <td class="row-actions">
+              <form method="post" action="/admin/imports/{{ item.id }}/discard" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <button type="submit" class="link-button">{{ 'Remove from this list' if item.state == 'imported' else 'Throw away' }}</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+{% endblock %}

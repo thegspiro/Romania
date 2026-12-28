@@ -1,0 +1,148 @@
+{% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
+
+{% macro slotList(piece, kinds) %}
+  <ul class="import-slots">
+    {% for slot in piece.slots %}
+      {% if slot.kind in kinds %}
+        <li>
+          <label>
+            <input type="checkbox" name="slot-{{ piece.index }}-{{ loop.index0 }}" value="1"
+                   {% if loop.index0 in piece.choice.ticked %}checked{% endif %} />
+            <span>
+              {% if slot.kind == 'indented' %}<em>Indented, without quotation marks:</em> {% endif %}{{ slot.text }}
+            </span>
+          </label>
+        </li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% macro countOf(piece, kinds) %}{% set found = [] %}{% for slot in piece.slots %}{% if slot.kind in kinds %}{% set found = (found.push(1), found) %}{% endif %}{% endfor %}{{ found.length }}{% endmacro %}
+
+{% block adminTitle %}Review {{ wordImport.filename }}{% endblock %}
+
+{% block adminContent %}
+  <h1>{{ wordImport.filename }}</h1>
+
+  {{ ui.errorList(errors) }}
+
+  {% if wordImport.state == 'pending' %}
+    <p role="status">
+      The document is being read. This page looks again every few seconds, and
+      you can leave it and come back.
+    </p>
+  {% elif wordImport.state == 'failed' %}
+    <div class="flash flash-error" role="alert"><p>{{ wordImport.error }}</p></div>
+    <p><a href="/admin/imports">Choose another file</a></p>
+  {% elif wordImport.state == 'imported' %}
+    <p>
+      {{ wordImport.pieceCount }} piece{{ 's' if wordImport.pieceCount != 1 }} created.
+      {% if wordImport.manuscriptId %}<a href="/admin/manuscripts/{{ wordImport.manuscriptId }}/outline">Open the outline</a>{% endif %}
+    </p>
+  {% else %}
+    <dl class="import-summary">
+      <div><dt>Words in the document</dt><dd>{{ wordImport.proposal.documentWords.toLocaleString("en-US") }}</dd></div>
+      <div><dt>Words in the pieces kept, as last saved</dt><dd>{{ keptWords.toLocaleString("en-US") }}</dd></div>
+      <div><dt>Quotations with no citation</dt><dd>{{ quotations }}</dd></div>
+      <div><dt>Notes in square brackets</dt><dd>{{ notes }}</dd></div>
+      <div><dt>Footnotes, kept as notes in your own words</dt><dd>{{ wordImport.proposal.footnotes }}</dd></div>
+      {% if wordImport.proposal.images > 0 %}
+        <div><dt>Pictures, not brought in</dt><dd>{{ wordImport.proposal.images }}</dd></div>
+      {% endif %}
+    </dl>
+
+    <p class="hint">
+      A ticked quotation gets a <strong>Source needed</strong> mark, which prints
+      “[source needed]” until you choose its source. A ticked note becomes a
+      <strong>Come back</strong> mark: its words leave the text and are kept with
+      the mark, where only you can read them. Long quotations and all notes start
+      ticked. Everything is created private.
+    </p>
+
+    <form method="post" action="/admin/imports/{{ wordImport.id }}" class="stacked-form import-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+
+      <ol class="import-pieces">
+        {% for piece in pieces %}
+          <li class="import-piece import-{{ piece.choice.place }}">
+            <div class="import-row">
+              <p class="field import-order">
+                <label for="order-{{ piece.index }}">Order</label>
+                <input type="number" id="order-{{ piece.index }}" name="order-{{ piece.index }}" value="{{ piece.choice.order }}" step="1" />
+              </p>
+              <p class="field import-title">
+                <label for="title-{{ piece.index }}">Title</label>
+                <input type="text" id="title-{{ piece.index }}" name="title-{{ piece.index }}" value="{{ piece.choice.title }}" maxlength="500" />
+              </p>
+              <p class="field import-place">
+                <label for="place-{{ piece.index }}">Goes in as</label>
+                <select id="place-{{ piece.index }}" name="place-{{ piece.index }}">
+                  {% for place in places %}
+                    <option value="{{ place.value }}"{% if piece.choice.place == place.value %} selected{% endif %}>{{ place.label }}</option>
+                  {% endfor %}
+                </select>
+              </p>
+            </div>
+            <p class="muted small">
+              {{ piece.words }} words
+              {%- if piece.target %}, meant to be {{ piece.target.low }}{% if piece.target.high != piece.target.low %}–{{ piece.target.high }}{% endif %}{% endif %}
+              {%- if piece.role != 'body' %} · {{ piece.role | replace('_', ' ') }}{% endif %}
+            </p>
+            {% set quoted = countOf(piece, ['quote', 'indented']) | trim | int %}
+            {% set noted = countOf(piece, ['note']) | trim | int %}
+            {% if quoted > 0 %}
+              <details>
+                <summary>{{ quoted }} quotation{{ 's' if quoted != 1 }} with no citation</summary>
+                {{ slotList(piece, ['quote', 'indented']) }}
+              </details>
+            {% endif %}
+            {% if noted > 0 %}
+              <details>
+                <summary>{{ noted }} note{{ 's' if noted != 1 }} in square brackets</summary>
+                {{ slotList(piece, ['note']) }}
+              </details>
+            {% endif %}
+            {% if piece.excerpt %}
+              <details>
+                <summary>How it begins</summary>
+                <p class="import-excerpt">{{ piece.excerpt }}</p>
+              </details>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+
+      <fieldset>
+        <legend>Where the pieces go</legend>
+        <p class="field">
+          <label for="destination">Manuscript</label>
+          <select id="destination" name="destination">
+            <option value="new"{% if wordImport.choices.destination == 'new' %} selected{% endif %}>A new manuscript</option>
+            {% for manuscript in manuscripts %}
+              <option value="{{ manuscript.id }}"{% if wordImport.choices.destination == '' + manuscript.id %} selected{% endif %}>After what is in “{{ manuscript.title }}”</option>
+            {% endfor %}
+            <option value="none"{% if wordImport.choices.destination == 'none' %} selected{% endif %}>No manuscript, only the essays</option>
+          </select>
+        </p>
+        <p class="field">
+          <label for="manuscriptTitle">Title, if it is new</label>
+          <input type="text" id="manuscriptTitle" name="manuscriptTitle" value="{{ wordImport.choices.manuscriptTitle }}" maxlength="500" />
+        </p>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit" name="then" value="create">Create the pieces</button>
+        <button type="submit" name="then" value="save" class="link-button">Save and finish later</button>
+      </div>
+    </form>
+
+    <form method="post" action="/admin/imports/{{ wordImport.id }}/discard" class="danger-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <h2>Throw this import away</h2>
+      <p class="hint">Nothing has been created from it. You can upload the file again.</p>
+      <button type="submit" class="danger">Throw away</button>
+    </form>
+  {% endif %}
+{% endblock %}

@@ -212,7 +212,7 @@ export function registerAdminArtifactRoutes(
     const artifact = await findArtifactById(pool, id, request.viewer);
     if (artifact === null) throw notFound(`artifact ${id}`);
 
-    const upload = await request.file();
+    const upload = request.upload;
     if (upload === undefined) throw badRequest('Choose a file to upload.');
 
     let stored;

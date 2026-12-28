@@ -79,12 +79,16 @@ interface MaybeCsrfBody {
   _csrf?: unknown;
 }
 
-/** Throws when a state-changing request does not carry a matching token. */
-export function assertCsrf(request: FastifyRequest): void {
+/**
+ * Throws when a state-changing request does not carry a matching token.
+ *
+ * `fromUpload` is the token an upload carried in its own stream.
+ */
+export function assertCsrf(request: FastifyRequest, fromUpload?: unknown): void {
   if (SAFE_METHODS.has(request.method)) return;
 
   const body = request.body as MaybeCsrfBody | undefined;
-  const submitted = body?._csrf ?? request.headers['x-csrf-token'];
+  const submitted = fromUpload ?? body?._csrf ?? request.headers['x-csrf-token'];
 
   if (!csrfTokenMatches(request.csrfToken, submitted)) {
     throw forbidden(
