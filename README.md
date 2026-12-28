@@ -743,6 +743,18 @@ docker compose exec web /app/scripts/entrypoint.sh <command>
 | `migrate up`                               | Apply pending migrations                   |
 | `migrate down --to 2`                      | Roll back to version 2                     |
 
+### Checking a manuscript before it goes out
+
+**Final check**, on the outline page, lists what is still open in the pieces and
+parts that are switched on: the marks you left, references that lead nowhere,
+cited sources with missing details, citations of a book or article without a
+page, and parts or pieces that are switched on but empty.
+
+It also compares every quotation with the text of the source its footnote cites,
+where that source has one. It says when the words are on another page, or how far
+they match before they differ. It compares words only, not punctuation, capitals
+or accents, because Chicago changes some of those itself.
+
 ### Compiling a manuscript
 
 From the outline page (`/admin/manuscripts/:id/outline`), choose a format and

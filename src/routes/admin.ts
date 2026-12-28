@@ -61,6 +61,7 @@ import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
 import { registerAdminWordImportRoutes } from './admin-word-import.js';
 import { registerAdminClaimRoutes } from './admin-claims.js';
+import { registerAdminFinalCheckRoutes } from './admin-final-check.js';
 import { registerAdminSourceTextRoutes } from './admin-source-text.js';
 import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
@@ -196,6 +197,7 @@ export async function registerAdminRoutes(
       registerAdminSourceLinkRoutes(admin, context);
       registerAdminClaimRoutes(admin, context);
       registerAdminSourceTextRoutes(admin, context);
+      registerAdminFinalCheckRoutes(admin, context);
       registerAdminWordImportRoutes(admin, context);
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);

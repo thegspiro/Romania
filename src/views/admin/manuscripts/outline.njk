@@ -43,6 +43,9 @@
     {% if openMarks > 0 %}<a href="/admin/to-finish">{{ openMarks }} open mark{{ 's' if openMarks != 1 }}</a> ·{% endif %}
     {{ ui.badge(manuscript.visibility) }}
   </p>
+  {% if outline.length > 0 %}
+    <p><a href="/admin/manuscripts/{{ manuscript.id }}/check">Final check</a> <span class="muted small">marks, missing details and quotations, before you send it to anybody</span></p>
+  {% endif %}
 
   <div class="outline-layout">
   <section>
