@@ -59,6 +59,10 @@ function singleQuotes(text: string): string {
 
 /** "45", or "45-46" for a passage that runs over the page. */
 export function pageRange(first: string, last: string): string {
-  if (first === '' || last === '' || first === last) return first === last ? first : '';
-  return `${first}-${last}`;
+  if (first === '' || last === '') return '';
+  if (first === last) return first;
+  // A scan of two facing pages is one page here, labelled "198–199".
+  const from = first.split(/[-–]/)[0]!.trim();
+  const to = last.split(/[-–]/).at(-1)!.trim();
+  return `${from}-${to}`;
 }

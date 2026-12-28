@@ -54,6 +54,10 @@ describe('quoting a passage', () => {
   it('gives a page range only when both ends are printed', () => {
     expect(pageRange('45', '45')).toBe('45');
     expect(pageRange('45', '46')).toBe('45-46');
+    // Facing pages scanned together carry both numbers.
+    expect(pageRange('198–199', '198–199')).toBe('198–199');
+    expect(pageRange('198–199', '201')).toBe('198-201');
+    expect(pageRange('197', '198–199')).toBe('197-199');
     expect(pageRange('', '46')).toBe('');
     expect(pageRange('', '')).toBe('');
   });
