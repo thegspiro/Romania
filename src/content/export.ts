@@ -39,6 +39,7 @@ import {
   GOVERNMENT_TEXT_FIELDS,
   type GovernmentRecord,
 } from './government-records.js';
+import { listSourcesWithText, readPages } from './source-text.js';
 import { listClaims } from './claims.js';
 import { listFinishedMarkNotes, listOpenMarks } from './writing-marks.js';
 import { listArtifacts } from './artifacts.js';
@@ -252,6 +253,27 @@ function governmentExport(record: GovernmentRecord | null): Record<string, strin
   return out;
 }
 
+/**
+ * The text of each source, one file each, with the printed page above each
+ * page. Never in a public export: it is mostly other people's published work.
+ */
+async function exportSourceTexts(pool: Pool, viewer: Viewer, directory: string): Promise<void> {
+  const sources = await listSourcesWithText(pool, viewer);
+  if (sources.length === 0) return;
+  const target = join(directory, 'texts');
+  await mkdir(target, { recursive: true, mode: 0o700 });
+  for (const source of sources) {
+    const pages = await readPages(pool, viewer, source.id);
+    const text = pages
+      .map(
+        (page) =>
+          `[${page.label === '' ? 'unnumbered page' : `page ${page.label}`}]\n\n${page.body}`,
+      )
+      .join('\n\n');
+    await writeUtf8(join(target, `${safeSlug(source.slug)}.txt`), `${source.title}\n\n${text}\n`);
+  }
+}
+
 async function exportSources(pool: Pool, viewer: Viewer, directory: string): Promise<number> {
   const target = join(directory, 'sources');
   await mkdir(target, { recursive: true, mode: 0o700 });
@@ -321,6 +343,7 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
   // Working notes about where to look, like `notes` above: a public export
   // does not carry them even when both ends are published.
   if (isAdmin(viewer)) {
+    await exportSourceTexts(pool, viewer, target);
     const links = await listAllSourceLinks(pool, viewer);
     await writeUtf8(join(target, 'links.json'), JSON.stringify(links, null, 2));
   }
@@ -507,6 +530,7 @@ async function exportEntities(
 const PRIVATE_ROWS =
   '\n| `essays/marks.json`        | What is still unfinished: marks in the text and the private notes on them, and the notes of finished ones |' +
   '\n| `essays/claims.json`       | Your claims, where each is made, and which sources agree or disagree; the code is the one after `my-claim:` in the text |' +
+  '\n| `sources/texts/*.txt`      | The text of each source that has one, page by page. Mostly other authors’ published work: do not pass it on |' +
   '\n| `sources/links.json`       | Sources kept with a chapter, or linked to a person, organization, place or event; "hidden" means marked not relevant to that chapter |';
 
 function readme(summary: ExportSummary): string {

@@ -1,0 +1,16 @@
+{% from "admin/source-texts/results.njk" import snippet, pageName %}
+{% if query %}
+  {% if found.total == 0 %}
+    <p class="empty">No page has “{{ query }}”.</p>
+  {% else %}
+    <p class="muted small">{{ found.total }} page{{ 's' if found.total != 1 }}{% if found.total > found.hits.length %}, the first {{ found.hits.length }} shown{% endif %}</p>
+    <ul>
+      {% for hit in found.hits %}
+        <li>
+          <button type="button" class="link-button" data-read="{{ hit.sourceId }}" data-page="{{ hit.position }}">{{ hit.title }}, {{ pageName(hit.label) }}</button>
+          {{ snippet(hit) }}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endif %}

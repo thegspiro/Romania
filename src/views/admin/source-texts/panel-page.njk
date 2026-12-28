@@ -1,0 +1,9 @@
+<article data-page-label="{{ page.label }}" data-slug="{{ source.slug }}">
+  <p class="text-page-name">
+    {% if page.label %}Page {{ page.label }}{% else %}No printed page number{% endif %}
+    <a href="/admin/sources/{{ source.id }}/text?page={{ page.position }}" target="_blank" rel="noopener">Open</a>
+  </p>
+  <p class="muted small" data-reader-title>{{ source.title }}</p>
+  <div class="text-passage">{% for paragraph in paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</div>
+  {% if page.next %}<button type="button" class="link-button" data-read-on="{{ source.id }}" data-page="{{ page.next }}">Show the next page</button>{% endif %}
+</article>

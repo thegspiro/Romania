@@ -1,0 +1,84 @@
+{% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
+{% from "admin/source-texts/results.njk" import results %}
+
+{% block adminTitle %}Texts of sources{% endblock %}
+
+{% block adminContent %}
+  <h1>Texts of sources</h1>
+
+  {{ ui.errorList(errors) }}
+
+  <p class="muted">
+    The words of your sources, page by page, to search and quote from while you
+    write. Only you can read them, even where the source itself is public.
+  </p>
+
+  <form method="get" action="/admin/source-texts" class="filter-form" role="search">
+    <label for="q">Search every text</label>
+    <input type="search" id="q" name="q" value="{{ query }}" />
+    <button type="submit">Search</button>
+  </form>
+  {% if found %}{{ results(found, query, true) }}{% endif %}
+
+  <section>
+    <h2>Bring in HTML files</h2>
+    <form method="post" action="/admin/source-texts" enctype="multipart/form-data" class="stacked-form" id="text-upload">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <p class="field">
+        <label for="file">HTML file</label>
+        <input type="file" id="file" name="file" required accept=".html,.htm,text/html" />
+        <span class="hint">
+          Up to {{ maxMegabytes }} MB. Each printed page keeps its number.
+          Pictures are left out. You say which source it is before anything is
+          saved.
+        </span>
+      </p>
+      <button type="submit">Upload and read</button>
+      <p id="text-upload-status" role="status"></p>
+    </form>
+    <p class="hint">
+      For a cable or a memo, open the source and choose <strong>Its text</strong>
+      to paste it page by page.
+    </p>
+  </section>
+
+  {% if imports.length > 0 %}
+    <h2>Files</h2>
+    <table class="data-table import-uploads">
+      <thead>
+        <tr>
+          <th scope="col">File</th>
+          <th scope="col">Pages</th>
+          <th scope="col">State</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in imports %}
+          <tr>
+            <td><a href="/admin/source-texts/{{ item.id }}">{{ item.filename }}</a></td>
+            <td>{{ item.pageCount if item.pageCount }}</td>
+            <td>
+              {% if item.state == 'pending' %}Being read
+              {% elif item.state == 'ready' %}<strong>Ready to review</strong>
+              {% elif item.state == 'failed' %}Could not be read
+              {% elif item.sourceId %}<a href="/admin/sources/{{ item.sourceId }}/text">Added to its source</a>
+              {% else %}Added; the source has since been deleted{% endif %}
+            </td>
+            <td class="row-actions">
+              <form method="post" action="/admin/source-texts/{{ item.id }}/discard" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <button type="submit" class="link-button" aria-label="{{ 'Remove' if item.state == 'imported' else 'Throw away' }} {{ item.filename }}">{{ 'Remove from this list' if item.state == 'imported' else 'Throw away' }}</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="/assets/js/text-upload.js"></script>
+{% endblock %}

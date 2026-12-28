@@ -303,6 +303,25 @@
     cite(event.detail.slug, event.detail.pages);
   });
 
+  textarea.addEventListener('editor:quote', function (event) {
+    // After a selection, never over it, as with a citation.
+    var at = placed ? textarea.selectionEnd : textarea.value.length;
+    var before = textarea.value.slice(0, at);
+    var after = textarea.value.slice(at);
+    var text = event.detail.markdown;
+    if (event.detail.block) {
+      var above = before.trim() === '' ? 2 : /\n*$/.exec(before)[0].length;
+      text = '\n'.repeat(Math.max(2 - above, 0)) + text;
+      var below = /^\n*/.exec(after)[0].length;
+      text += '\n'.repeat(Math.max(2 - below, 0));
+    } else {
+      if (/[^\s([\u2014\u2013]$/.test(before)) text = ' ' + text;
+      if (/^[\p{L}\p{N}]/u.test(after)) text += ' ';
+    }
+    textarea.setSelectionRange(at, at);
+    insertAtCursor(text);
+  });
+
   textarea.addEventListener('editor:link', function (event) {
     var name = event.detail.text;
     // The same spans the server skipped when it found the name, blanked so

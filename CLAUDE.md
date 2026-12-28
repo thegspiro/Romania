@@ -382,6 +382,23 @@ one transaction. Rules:
 - A failure is recorded on the row and not raised: the operator is looking at
   the page, and a retry would read the same bytes the same way.
 
+**The text of a source is the operator's alone, whatever the source is.**
+`src/content/source-text.ts` holds it, page by page, and it is mostly other
+people's published work. Rules:
+
+- Every read there refuses anybody but an administrator by itself, and does not
+  look at the source's visibility. Publishing a source must never publish its
+  text, so do not add it to a page, a share link, site search or a build. A
+  private export carries it; a public one must not.
+- A page with no printed number has a NULL label and is quoted without a page.
+  Never fill it from the position: that number is ours, and a footnote would
+  print it.
+- `src/content/quotation.ts` is what a quoted passage looks like in the text. It
+  imports nothing, because the browser bundles it, and it escapes the passage so
+  that a source's own brackets cannot become our reference syntax.
+- The text of the files used to try this is not in the repository. Test files
+  are invented.
+
 **An upload's token is checked in the `preHandler`, not by its handler.** A
 multipart form's fields are in its stream, so the hook reads the first file and
 the fields before it, checks `_csrf`, and leaves the file on `request.upload`.
@@ -883,6 +900,9 @@ the properties being asserted actually live.
 | Claims, positions, where they are made      | `src/content/claims.ts`             |
 | Lists of marks, private notes               | `src/content/writing-marks.ts`      |
 | Word import: proposal, choices, creation    | `src/content/word-import.ts`        |
+| Text of sources, search, pages              | `src/content/source-text.ts`        |
+| What a quoted passage looks like            | `src/content/quotation.ts`          |
+| Reading an HTML file into pages             | `worker/jobs/source_text.py`        |
 | Reading a .docx into pieces                 | `worker/jobs/word_import.py`        |
 | Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |

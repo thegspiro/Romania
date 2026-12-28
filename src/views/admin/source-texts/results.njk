@@ -1,0 +1,23 @@
+{# Pages found by a search. `href` is where one opens; the panel has its own. #}
+{% macro snippet(hit) %}
+  <p class="text-snippet">{% for segment in hit.snippet %}{% if segment.match %}<mark>{{ segment.text }}</mark>{% else %}{{ segment.text }}{% endif %}{% endfor %}</p>
+{% endmacro %}
+
+{% macro pageName(label) %}{% if label %}page {{ label }}{% else %}page without a number{% endif %}{% endmacro %}
+
+{% macro results(found, query, naming) %}
+  {% if found.total == 0 %}
+    <p class="empty">No page has “{{ query }}”.</p>
+  {% else %}
+    <p class="muted small">{{ found.total }} page{{ 's' if found.total != 1 }}{% if found.total > found.hits.length %}. These are the first {{ found.hits.length }}; add a word to narrow it down{% endif %}.</p>
+    <ul class="mark-list">
+      {% for hit in found.hits %}
+        <li>
+          <a href="/admin/sources/{{ hit.sourceId }}/text?page={{ hit.position }}">{% if naming %}{{ hit.title }}, {% endif %}{{ pageName(hit.label) }}</a>
+          {% if naming and hit.byline %}<span class="muted small">{{ hit.byline }}</span>{% endif %}
+          {{ snippet(hit) }}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}

@@ -222,6 +222,22 @@
         <ul id="open-marks-list" class="mark-list"></ul>
         <p id="open-marks-status" class="muted small" role="status"></p>
       </section>
+      {# Shown by its script: without it the texts are searched on their own page. #}
+      <details id="text-finder" class="material-list text-finder" hidden>
+        <summary>Find a passage to quote</summary>
+        <label for="text-query" class="visually-hidden">Search the texts of your sources</label>
+        <input type="search" id="text-query" placeholder="Words from the text of a source" autocomplete="off" />
+        <div id="text-results"></div>
+        <div id="text-reader" hidden>
+          <div class="text-reader-tools">
+            <button type="button" id="text-quote" disabled>Quote</button>
+            <button type="button" id="text-back" class="link-button">Back to results</button>
+          </div>
+          <p class="muted small">Select the words you want, then press Quote.</p>
+          <div id="text-pages" class="text-pages" tabindex="0" aria-label="Text of the source"></div>
+        </div>
+        <p id="text-status" class="muted small" role="status"></p>
+      </details>
       <div id="section-material" data-url="/admin/essays/{{ essay.id }}/material" data-csrf="{{ csrfToken }}">
         {% include "admin/essays/material.njk" %}
       </div>
@@ -373,4 +389,5 @@
   <script nonce="{{ nonce }}" src="/assets/js/material.js"></script>
   <script nonce="{{ nonce }}" src="/assets/vendor/writing/writing-kit.js"></script>
   <script nonce="{{ nonce }}" src="/assets/js/writing.js"></script>
+  <script nonce="{{ nonce }}" src="/assets/js/source-text.js"></script>
 {% endblock %}

@@ -1,0 +1,92 @@
+{% extends "layouts/admin.njk" %}
+{% from "admin/source-texts/results.njk" import results, pageName %}
+
+{% block adminTitle %}Text of {{ source.title }}{% endblock %}
+
+{% set here = '/admin/sources/' + source.id + '/text' %}
+
+{% block adminContent %}
+  <p><a href="/admin/sources/{{ source.id }}/edit">{{ source.title }}</a></p>
+  <h1>Its text</h1>
+
+  <p class="muted">
+    {% if counts.pages > 0 -%}
+      {{ counts.pages }} page{{ 's' if counts.pages != 1 }}{% if counts.unnumbered > 0 %}, {{ counts.unnumbered }} without a printed number{% endif %}.
+    {%- endif %}
+    Only you can read this, even if the source is public.
+  </p>
+
+  {% if page %}
+    <div class="text-tools">
+      <form method="get" action="{{ here }}" class="inline-form" role="search">
+        <label for="q">Search this text</label>
+        <input type="search" id="q" name="q" value="{{ query }}" />
+        <button type="submit">Search</button>
+      </form>
+      <form method="get" action="{{ here }}" class="inline-form">
+        <label for="jump">Go to page</label>
+        <input type="text" id="jump" name="label" size="6" maxlength="{{ maxLabel }}" />
+        <button type="submit">Go</button>
+      </form>
+    </div>
+    {% if unknownLabel %}<p role="status">No page is numbered {{ unknownLabel }}.</p>{% endif %}
+    {% if found %}{{ results(found, query, false) }}{% endif %}
+
+    <section>
+      <h2>{{ pageName(page.label) | capitalize }}</h2>
+      <nav class="mark-filter" aria-label="Pages">
+        {% if page.previous %}<a href="{{ here }}?page={{ page.previous }}" rel="prev">Page before</a>{% endif %}
+        {% if page.next %}<a href="{{ here }}?page={{ page.next }}" rel="next">Next page</a>{% endif %}
+      </nav>
+      <form method="post" action="{{ here }}/{{ page.id }}" class="stacked-form">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <p class="field">
+          <label for="label">Printed page number</label>
+          <input type="text" id="label" name="label" value="{{ page.label }}" maxlength="{{ maxLabel }}" class="short-field" />
+          <span class="hint">Leave it empty if none is printed. Footnotes use this number.</span>
+        </p>
+        <p class="field">
+          <label for="body">Text</label>
+          <textarea id="body" name="body" rows="18" class="text-page" required>{{ page.body }}</textarea>
+        </p>
+        <div class="form-actions">
+          <button type="submit">Save corrections</button>
+          <button type="submit" name="then" value="delete" class="link-button" formnovalidate>Delete this page</button>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+
+  <section id="add-page">
+    <h2>{{ 'Add the page after this one' if page else 'Paste its first page' }}</h2>
+    <form method="post" action="{{ here }}" class="stacked-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      {% if page %}<input type="hidden" name="after" value="{{ page.id }}" />{% endif %}
+      <p class="field">
+        <label for="newLabel">Printed page number</label>
+        <input type="text" id="newLabel" name="label" value="{{ nextLabel }}" maxlength="{{ maxLabel }}" class="short-field" />
+        <span class="hint">As it is printed. Leave it empty if there is none.</span>
+      </p>
+      <p class="field">
+        <label for="newBody">Text of the page</label>
+        <textarea id="newBody" name="body" rows="8" class="text-page" required></textarea>
+      </p>
+      <button type="submit">Add this page</button>
+    </form>
+    {% if not page %}
+      <p class="hint">
+        A whole book or article as an HTML file comes in from
+        <a href="/admin/source-texts">Texts of sources</a>.
+      </p>
+    {% endif %}
+  </section>
+
+  {% if page %}
+    <form method="post" action="{{ here }}/delete" class="danger-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <h2>Delete the text</h2>
+      <p class="hint">All {{ counts.pages }} pages, with your corrections. The source and your footnotes stay.</p>
+      <button type="submit" class="danger">Delete this text</button>
+    </form>
+  {% endif %}
+{% endblock %}

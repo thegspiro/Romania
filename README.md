@@ -226,6 +226,26 @@ are private: they are in no page, share link, search result, public export or
 compiled document, including the editing copy. A full private export has them in
 `essays/claims.json`.
 
+### Quoting from the text of a source
+
+A source can carry its own text, page by page. **Texts of sources**, on the
+Sources page, takes HTML files whose printed pages are marked
+(`<section class="page">`): the worker reads each one, and you say which source
+it belongs to, or let it become a new private one after checking its details.
+Pictures are left out. For a cable or a memo, open the source and paste its
+text a page at a time.
+
+While you write, **Find a passage to quote** searches those texts beside your
+section. Select words on a page and press **Quote**: the exact words go in at
+the cursor with their footnote. Short passages run on in your sentence, with the
+marks inside them made single; a hundred words or more, or more than one
+paragraph, stand as a block. Where no page number is printed, the app says so
+and the footnote has none. Related sources also lists a source whose text names
+somebody in your section.
+
+The text is only ever shown to you, even where the source is public. It is in
+your private export, under `sources/texts/`, and never in a public one.
+
 ### Bringing in a Word document
 
 **Bring in a Word document**, on the Essays and Manuscripts pages, takes a

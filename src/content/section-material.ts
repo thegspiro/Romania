@@ -29,6 +29,7 @@ import {
   type ClaimSource,
 } from './claims.js';
 import { parseClaims } from './marks.js';
+import { countPagesNaming } from './source-text.js';
 import { resolveTargets } from './mentions.js';
 import { parseReferences, targetKind } from './references.js';
 import { visibilityFilter, type Viewer } from './visibility.js';
@@ -47,6 +48,8 @@ export interface MaterialSource {
   title: string;
   /** "Tismaneanu, 2003", or whichever half is known. */
   byline: string;
+  /** Its text is here, to read and quote from. */
+  hasText: boolean;
 }
 
 export interface CitedSource extends MaterialSource {
@@ -151,11 +154,25 @@ export async function loadSectionMaterial(
   const entityTitles = new Map(entities.map((entity) => [entity.id, entity.title]));
 
   const codes = [...new Set(parseClaims(markdown).map((claim) => claim.code))];
-  const [cited, claims, suggestions] = await Promise.all([
+  const names = await loadNames(db, viewer);
+  const [cited, claims, suggestions, naming] = await Promise.all([
     loadCited(db, viewer, essayId, pagesBySource, nearby),
     listClaims(db, viewer, codes),
     loadSuggestions(db, viewer, essayId, entityIds, entityTitles),
+    countPagesNaming(
+      db,
+      viewer,
+      new Map(
+        names
+          .filter((record) => countByEntity.has(record.id))
+          .map((record) => [
+            record.id,
+            [...new Set(record.names)].filter((name) => name.length >= MIN_NAME_LENGTH),
+          ]),
+      ),
+    ),
   ]);
+  addNaming(suggestions, naming, entityTitles);
 
   const uncited = [...suggestions.scores.keys()].filter((id) => !pagesBySource.has(id));
   const details = await loadSources(db, viewer, [...uncited, ...suggestions.hidden]);
@@ -193,7 +210,7 @@ export async function loadSectionMaterial(
       .map((id) => details.get(id)!)
       .sort((a, b) => a.title.localeCompare(b.title)),
     entities,
-    unlinked: findUnlinkedNames(markdown, await loadNames(db, viewer), new Set(entityIds)),
+    unlinked: findUnlinkedNames(markdown, names, new Set(entityIds)),
   };
 }
 
@@ -211,10 +228,12 @@ async function loadSources(
       title: string;
       csl_json: unknown;
       issued_year: number | null;
+      has_text: number;
     }
   >(
     db,
-    `SELECT ci.id, ci.slug, ci.title, sd.csl_json, sd.issued_year
+    `SELECT ci.id, ci.slug, ci.title, sd.csl_json, sd.issued_year,
+            EXISTS (SELECT 1 FROM source_text_page p WHERE p.source_item_id = ci.id) AS has_text
        FROM content_item ci
        JOIN source_detail sd ON sd.content_item_id = ci.id
       WHERE ci.id IN (${placeholders(ids)}) AND ${visible.sql}`,
@@ -228,6 +247,7 @@ async function loadSources(
         slug: row.slug,
         title: row.title,
         byline: sourceByline(parseStoredCslItem(row.csl_json), row.issued_year),
+        hasText: Number(row.has_text) === 1,
       },
     ]),
   );
@@ -431,6 +451,38 @@ async function loadSuggestions(
     );
   }
   return found;
+}
+
+/**
+ * The weakest reason: a source's own text names somebody in the section.
+ *
+ * A central figure is in nearly every book, so this never outranks something
+ * the operator did, and says how many pages so that a passing mention and a
+ * chapter can be told apart.
+ */
+function addNaming(
+  found: Suggestions,
+  naming: readonly { sourceId: number; itemId: number; pages: number }[],
+  entityTitles: ReadonlyMap<number, string>,
+): void {
+  const bySource = new Map<number, { title: string; pages: number }[]>();
+  for (const { sourceId, itemId, pages } of naming) {
+    const title = entityTitles.get(itemId);
+    if (title === undefined) continue;
+    bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), { title, pages }]);
+  }
+  for (const [source, named] of bySource) {
+    named.sort((a, b) => b.pages - a.pages || a.title.localeCompare(b.title));
+    const described = named.map(
+      ({ title, pages }) => `${title} (${pages} page${pages === 1 ? '' : 's'})`,
+    );
+    const share = named.reduce((sum, { pages }) => sum + pages / (pages + 10), 0) / named.length;
+    found.scores.set(source, (found.scores.get(source) ?? 0) + share);
+    found.reasons.set(source, [
+      ...(found.reasons.get(source) ?? []),
+      `Its text names ${nameList(described)}`,
+    ]);
+  }
 }
 
 // --- Names that are not linked yet -----------------------------------------

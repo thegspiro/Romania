@@ -381,62 +381,68 @@ function accessedDate(input: string): Date | null {
  * every read path would then have to defend against.
  */
 export async function createSource(pool: Pool, input: SourceInput): Promise<number> {
-  return withTransaction(pool, async (connection) => {
-    const slug = await uniqueSlug(
-      slugify(input.title),
-      (candidate) => slugExists(connection, candidate, null),
-      'source',
-    );
+  return withTransaction(pool, (connection) => createSourceIn(connection, input));
+}
 
-    const csl = buildCslItem({ ...input, id: slug });
-    const publishedAt = input.visibility === 'public' ? new Date() : null;
+/** The same, inside a transaction the caller already holds. */
+export async function createSourceIn(
+  connection: PoolConnection,
+  input: SourceInput,
+): Promise<number> {
+  const slug = await uniqueSlug(
+    slugify(input.title),
+    (candidate) => slugExists(connection, candidate, null),
+    'source',
+  );
 
-    const itemResult = await execute(
-      connection,
-      `INSERT INTO content_item
-         (kind, slug, title, title_original, language, summary, visibility, noindex, published_at)
-       VALUES ('source', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        slug,
-        input.title.trim(),
-        optionalText(input.titleOriginal),
-        optionalText(input.language),
-        optionalText(input.summary),
-        input.visibility,
-        input.noindex ? 1 : 0,
-        publishedAt,
-      ],
-    );
+  const csl = buildCslItem({ ...input, id: slug });
+  const publishedAt = input.visibility === 'public' ? new Date() : null;
 
-    const id = itemResult.insertId;
+  const itemResult = await execute(
+    connection,
+    `INSERT INTO content_item
+       (kind, slug, title, title_original, language, summary, visibility, noindex, published_at)
+     VALUES ('source', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      slug,
+      input.title.trim(),
+      optionalText(input.titleOriginal),
+      optionalText(input.language),
+      optionalText(input.summary),
+      input.visibility,
+      input.noindex ? 1 : 0,
+      publishedAt,
+    ],
+  );
 
-    await execute(
-      connection,
-      `INSERT INTO source_detail
-         (content_item_id, csl_type, csl_json, container_title, issued_year,
-          archive, archive_location, call_number, url, accessed_on, notes)
-       VALUES (?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        input.cslType,
-        JSON.stringify(csl),
-        optionalText(input.containerTitle),
-        issuedYear(csl),
-        optionalText(input.archive),
-        optionalText(input.archiveLocation),
-        optionalText(input.callNumber),
-        optionalText(input.url),
-        accessedDate(input.accessed),
-        optionalText(input.note),
-      ],
-    );
+  const id = itemResult.insertId;
 
-    if (input.government !== undefined) {
-      await saveGovernmentRecord(connection, id, input.government);
-    }
+  await execute(
+    connection,
+    `INSERT INTO source_detail
+       (content_item_id, csl_type, csl_json, container_title, issued_year,
+        archive, archive_location, call_number, url, accessed_on, notes)
+     VALUES (?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.cslType,
+      JSON.stringify(csl),
+      optionalText(input.containerTitle),
+      issuedYear(csl),
+      optionalText(input.archive),
+      optionalText(input.archiveLocation),
+      optionalText(input.callNumber),
+      optionalText(input.url),
+      accessedDate(input.accessed),
+      optionalText(input.note),
+    ],
+  );
 
-    return id;
-  });
+  if (input.government !== undefined) {
+    await saveGovernmentRecord(connection, id, input.government);
+  }
+
+  return id;
 }
 
 /**

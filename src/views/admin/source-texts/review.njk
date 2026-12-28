@@ -1,0 +1,117 @@
+{% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
+
+{% block adminTitle %}Review {{ textImport.filename }}{% endblock %}
+
+{% macro field(name, label, hint='') %}
+  <p class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    <input type="text" id="{{ name }}" name="{{ name }}" value="{{ described[name] }}" />
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+  </p>
+{% endmacro %}
+
+{% macro people(name, label) %}
+  <p class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    <textarea id="{{ name }}" name="{{ name }}" rows="2">{{ described[name] }}</textarea>
+    <span class="hint">One to a line, family name first: Popescu, Ion</span>
+  </p>
+{% endmacro %}
+
+{% block adminContent %}
+  <p><a href="/admin/source-texts">Texts of sources</a></p>
+  <h1>{{ textImport.filename }}</h1>
+
+  {{ ui.errorList(errors) }}
+
+  {% if textImport.state == 'pending' %}
+    <p role="status">
+      The file is being read. This page looks again every few seconds, and you
+      can leave it and come back.
+    </p>
+  {% elif textImport.state == 'failed' %}
+    <div class="flash flash-error" role="alert"><p>{{ textImport.error }}</p></div>
+  {% elif textImport.state == 'imported' %}
+    <p>
+      {{ textImport.pageCount }} page{{ 's' if textImport.pageCount != 1 }} added.
+      {% if textImport.sourceId %}<a href="/admin/sources/{{ textImport.sourceId }}/text">Open the text</a>{% endif %}
+    </p>
+  {% else %}
+    <p>
+      {{ textImport.pages.length }} page{{ 's' if textImport.pages.length != 1 }}
+      {%- if firstLabel %}, printed {{ firstLabel }} to {{ lastLabel }}{% endif %}.
+      {% if unnumbered > 0 %}{{ unnumbered }} {{ 'has' if unnumbered == 1 else 'have' }} no printed number.{% endif %}
+    </p>
+    {% if textImport.description %}
+      <p class="muted">What the file says about itself:</p>
+      <blockquote class="text-description">{{ textImport.description }}</blockquote>
+    {% endif %}
+    <details>
+      <summary>Read some of it</summary>
+      <p class="import-excerpt">{{ sample }}</p>
+    </details>
+
+    <form method="post" action="/admin/source-texts/{{ textImport.id }}" class="stacked-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+
+      <fieldset>
+        <legend>Which source is this?</legend>
+        <p class="field checkbox">
+          <label><input type="radio" name="choice" value="existing"{% if choice == 'existing' %} checked{% endif %} /> One I already have</label>
+        </p>
+        <p class="field">
+          <label for="sourceSlug">Source</label>
+          <input type="text" id="sourceSlug" name="sourceSlug" value="{{ slug }}" list="sourceSlug-options"
+                 autocomplete="off" placeholder="Start typing its title" data-slug-picker="source" />
+          <datalist id="sourceSlug-options"></datalist>
+          {% if suggested %}<span class="hint">“{{ suggested.title }}” has the same title. Check that it is the same work.</span>{% endif %}
+        </p>
+        <p class="field checkbox">
+          <label><input type="radio" name="choice" value="new"{% if choice == 'new' %} checked{% endif %} /> A new source, made private, from the details below</label>
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Details for a new source</legend>
+        <p class="hint">
+          Read from the file, so check them. Your footnotes print what is here.
+        </p>
+        {% if missing.length > 0 %}
+          <div class="flash flash-info"><p>The file does not say {{ missing | join(', or ') }}. You can add it now, or later on the source.</p></div>
+        {% endif %}
+        <p class="field">
+          <label for="type">Type</label>
+          <select id="type" name="type">
+            {% for type in sourceTypes %}<option value="{{ type.value }}"{% if described.type == type.value %} selected{% endif %}>{{ type.label }}</option>{% endfor %}
+          </select>
+        </p>
+        {{ field('title', 'Title') }}
+        {{ people('authors', 'Authors') }}
+        {{ people('editors', 'Editors') }}
+        {{ field('containerTitle', 'Book or journal it is in') }}
+        {{ field('issued', 'Year or date') }}
+        {{ field('publisherPlace', 'Place of publication') }}
+        {{ field('publisher', 'Publisher', 'For a thesis, the university.') }}
+        {{ field('volume', 'Volume') }}
+        {{ field('issue', 'Issue') }}
+        {{ field('page', 'Pages', 'Of the whole chapter or article.') }}
+        {{ field('genre', 'Kind of thesis', 'For example PhD dissertation.') }}
+        {{ field('isbn', 'ISBN') }}
+      </fieldset>
+
+      <div class="form-actions"><button type="submit">Add this text</button></div>
+    </form>
+  {% endif %}
+
+  {% if textImport.state != 'imported' %}
+    <form method="post" action="/admin/source-texts/{{ textImport.id }}/discard" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <button type="submit" class="link-button">Throw this file away</button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
+{% endblock %}

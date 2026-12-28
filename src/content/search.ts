@@ -168,7 +168,7 @@ export function parseSearchQuery(raw: string): string[] {
  * per-kind repositories; it is repeated here rather than hoisted so that this
  * change set does not edit five modules it has no other reason to touch.
  */
-function escapeLike(term: string): string {
+export function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
@@ -716,7 +716,7 @@ interface Span {
  * Returns segments rather than markup: the template decides what a match looks
  * like, and autoescaping applies to every piece of user text.
  */
-function buildSegments(text: string, words: readonly string[]): SearchSegment[] {
+export function buildSegments(text: string, words: readonly string[]): SearchSegment[] {
   if (text === '') return [];
 
   const { folded, map } = fold(text);

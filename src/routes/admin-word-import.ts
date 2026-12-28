@@ -22,7 +22,15 @@ import {
   type ImportChoices,
   type Proposal,
 } from '../content/word-import.js';
-import { actorId, flashFor, parseId, readCheckbox, readInteger, readString } from './form.js';
+import {
+  actorId,
+  flashFor,
+  parseId,
+  readCheckbox,
+  readInteger,
+  readString,
+  readUpload,
+} from './form.js';
 
 const PLACE_LABELS = {
   chapter: 'Chapter',
@@ -77,18 +85,8 @@ export function registerAdminWordImportRoutes(admin: FastifyInstance, context: A
     const upload = request.upload;
     if (upload === undefined) throw badRequest('Choose a file to upload.');
 
-    const parts: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of upload.file) {
-      size += (chunk as Buffer).length;
-      // Read on past the limit but keep nothing, so the browser finishes
-      // sending and gets to see the answer.
-      if (size <= MAX_WORD_BYTES) parts.push(chunk as Buffer);
-    }
-    if (size > MAX_WORD_BYTES || upload.file.truncated) {
-      return listing(request, reply, ['That file is too large.']);
-    }
-    const contents = Buffer.concat(parts);
+    const contents = await readUpload(upload, MAX_WORD_BYTES);
+    if (contents === null) return listing(request, reply, ['That file is too large.']);
     if (!isZip(contents)) {
       return listing(request, reply, [
         'Choose a .docx file. An older .doc can be opened in Word and saved as a Word Document.',
