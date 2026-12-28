@@ -1177,6 +1177,12 @@ describe.skipIf(!available)('relational browsing', () => {
       expect(closed.statusCode).toBe(404);
       const plain = await harness.app.inject({ method: 'GET', url: '/essays/plain-chapter' });
       expect(plain.body).not.toContain('relationship-graph');
+      const asAdmin = await harness.app.inject({
+        method: 'GET',
+        url: '/essays/plain-chapter',
+        headers: { cookie: cookieHeader(await signIn(harness)) },
+      });
+      expect(asAdmin.body).toContain('id="connections"');
     });
   });
 

@@ -34,6 +34,7 @@ import {
   statedRelationships,
 } from '../content/graph.js';
 import { describeGraph, findGraphSources } from '../content/graph-details.js';
+import { isAdmin } from '../content/visibility.js';
 import { renderProse, renderFragment } from '../content/markdown.js';
 import { resolveForRender, resolveTimelines } from '../content/render-context.js';
 import {
@@ -250,7 +251,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
         chronology,
         chronologyBand: layoutTimelineBand(chronology),
         chronologyGroups: groupEntries(chronology),
-        hasGraph: graph.nodes.length > 1 || cites,
+        // The editor always links to it, so the operator always gets an answer.
+        hasGraph: graph.nodes.length > 1 || cites || isAdmin(request.viewer),
         graphRelationships: statedRelationships(graph),
         canonicalUrl: `${config.PUBLIC_BASE_URL}${essay.href}`,
       },

@@ -384,10 +384,12 @@
       'Where one names the other',
       centreFirst(node.connectedEdges('[relation = "mentioned"]'))
         .filter(function (edge) {
-          if (kind === 'essay') return false;
           // One sentence can name several items, and is quoted once.
           var sentence = edge.data('source') + ':' + edge.data('context');
           var writing = edge.source();
+          if (kind === 'essay' && (writing.same(node) || writing.data('centre') !== 'yes')) {
+            return false;
+          }
           var wanted =
             (writing.data('kind') !== 'essay' || writing.data('centre') === 'yes') &&
             edge.data('context') &&
