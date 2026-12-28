@@ -44,6 +44,7 @@ describe('positions of formatted things in prose', () => {
     ['a missing source', 'A[[cite:a]] B[[cite:gone]] C[[cite:b]][[cite:gone]][[cite:a]]', ['gone']],
     ['code', '`[[cite:a]]` and\n\n```\n^[no] [[cite:a]]\n```\n\nyes[[cite:b]] ^[yes]', []],
     ['notes around citations', '^[one] [[cite:a]]^[three [[cite:b]] x][[cite:b]]', []],
+    ['an empty note between citations', 'a[[cite:a]]^[ ][[cite:b]] c[[cite:a]]', []],
     ['unclosed and escaped notes', 'a ^[open\n\nb \\^[no] c[[cite:a]]', []],
   ];
 
@@ -53,9 +54,11 @@ describe('positions of formatted things in prose', () => {
       targets: targetsFor(markdown, missing),
       viewer: adminViewer(1),
     });
-    expect(numbers(scanProse(markdown, missing))).toEqual(
-      rendered.footnotes.map((note) => note.number),
+    // Two citations kept apart by something the page leaves out share a number.
+    const shown = numbers(scanProse(markdown, missing)).filter(
+      (number, index, all) => number !== all[index - 1],
     );
+    expect(shown).toEqual(rendered.footnotes.map((note) => note.number));
   });
 
   it('finds headings, quotations and emphasis', () => {

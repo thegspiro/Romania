@@ -12,7 +12,7 @@
  * This decides nothing about what a reader may see. Its only caller is the
  * administrator's own editor, looking at text they are writing.
  */
-import { locateNotes, parseReferences, type ParsedReference } from './references.js';
+import { isBlankNote, locateNotes, parseReferences, type ParsedReference } from './references.js';
 
 export interface CitedItem {
   from: number;
@@ -79,7 +79,7 @@ export function scanProse(
     for (; noteIndex < notes.length; noteIndex += 1) {
       const note = notes[noteIndex]!;
       if (note.from >= position) return;
-      const empty = markdown.slice(note.from + 2, note.to - 1).trim() === '';
+      const empty = isBlankNote(markdown.slice(note.from + 2, note.to - 1));
       if (!empty) number += 1;
       tokens.push({ type: 'note', ...note, number: empty ? 0 : number });
     }
@@ -102,12 +102,22 @@ export function scanProse(
     } else if (note !== undefined && from < note.to) {
       tokens.push({ type: 'cite-in-note', from, to, slug, pages });
     } else {
-      const previous = tokens.at(-1);
+      // An empty note is not on the page, so it separates nothing.
+      let last = tokens.length - 1;
+      for (let token = tokens[last]; token?.type === 'note' && token.number === 0;) {
+        last -= 1;
+        token = tokens[last];
+      }
+      const previous = tokens[last];
       if (previous?.type === 'cite' && previous.to === from) {
         previous.items.push({ from, to, slug, pages });
         previous.to = to;
       } else {
-        number += 1;
+        // An empty note between two citations is not on the page, so there the two
+        // are side by side and share a number. Here each keeps its own place,
+        // because what is between them still has one.
+        const between = previous?.type === 'cite' ? prose.slice(previous.to, from) : ' ';
+        if (between.replace(/\^\[\s*\]/g, '') !== '') number += 1;
         tokens.push({ type: 'cite', from, to, number, items: [{ from, to, slug, pages }] });
       }
     }
