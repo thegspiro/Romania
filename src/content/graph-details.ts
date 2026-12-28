@@ -19,7 +19,7 @@ import type { Graph, GraphEdge, GraphNode } from './graph.js';
 import { backlinkHref } from './mentions.js';
 import { referenceHref } from './references.js';
 import { listEventsByIds } from './timeline.js';
-import { visibilityFilter, type Viewer } from './visibility.js';
+import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 
 /** Sources beyond this are left off, those cited furthest from the centre first. */
 const MAX_SOURCES = 60;
@@ -75,7 +75,11 @@ export interface DescribedNode extends GraphNode {
 
 export interface DescribedEdge extends Omit<GraphEdge, 'relation'> {
   relation: GraphEdge['relation'] | 'cited';
-  /** For a mention, the sentence, and where to read it. */
+  /**
+   * For a mention, the sentence, and where to read it. The sentence is for the
+   * operator alone: it was stored when the text was saved, and may name
+   * something that has been made private since.
+   */
   context: string | null;
   href: string | null;
   /** For a citation, the pages given. */
@@ -357,7 +361,7 @@ export async function describeGraph(
             : undefined;
         return {
           ...edge,
-          context: mention?.context ?? null,
+          context: isAdmin(viewer) ? (mention?.context ?? null) : null,
           href: mention?.href ?? null,
           pages: [],
         };

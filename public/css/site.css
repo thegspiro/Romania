@@ -1031,6 +1031,25 @@ button.danger {
   fill: var(--kind-other);
 }
 
+.graph-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0 0;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.graph-item[hidden] {
+  display: none;
+}
+
+.graph-item select {
+  width: auto;
+  min-width: 0;
+  max-width: 24rem;
+}
+
 .graph-panel {
   padding: 1rem 1.25rem;
   border: 1px solid var(--rule);

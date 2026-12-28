@@ -240,8 +240,12 @@
       var kept = cy.nodes('[centre = "yes"]');
       var frontier = kept;
       while (frontier.length > 0) {
+        // Not on through a shared source, which joins nobody: see graph-details.ts.
         frontier = frontier
           .connectedEdges()
+          .filter(function (edge) {
+            return edge.data('relation') !== 'cited' || kept.contains(edge.source());
+          })
           .not('.hidden')
           .connectedNodes()
           .not('.hidden')
@@ -289,6 +293,8 @@
   // the operator and are never markup.
 
   var panel = document.getElementById('graph-panel');
+  // The same choice as clicking on the drawing, for a reader without a pointer.
+  var picker = document.getElementById('graph-item');
 
   function element(name, text, className) {
     var made = document.createElement(name);
@@ -453,8 +459,29 @@
     );
   }
 
+  /** Offers what is drawn, by name. */
+  function fillPicker(cy) {
+    if (!picker) return;
+    var options = cy
+      .nodes()
+      .not('.hidden')
+      .toArray()
+      .sort(function (a, b) {
+        return a.data('name').localeCompare(b.data('name'));
+      })
+      .map(function (node) {
+        var option = element('option', node.data('name'));
+        option.value = node.id();
+        return option;
+      });
+    var none = element('option', 'Choose an item');
+    none.value = '';
+    picker.replaceChildren.apply(picker, [none].concat(options));
+  }
+
   function select(cy, node) {
     cy.elements().removeClass('faded pointed chosen');
+    if (picker) picker.value = node ? node.id() : '';
     if (!node) {
       if (panel) {
         panel.replaceChildren(element('p', 'Select an item to see how it is connected.', 'muted'));
@@ -621,6 +648,7 @@
       function draw() {
         var visible = chooseVisible(cy);
         var chosen = cy.nodes('.chosen').not('.hidden');
+        fillPicker(cy);
         select(cy, chosen.length > 0 ? chosen[0] : null);
         arrange(cy);
         var hidden = total - visible;
@@ -650,6 +678,12 @@
       container.parentElement.classList.add('has-panel');
       draw();
 
+      if (picker) {
+        picker.closest('p').hidden = false;
+        picker.addEventListener('change', function () {
+          select(cy, picker.value ? cy.getElementById(picker.value) : null);
+        });
+      }
       cy.on('tap', function (event) {
         select(cy, event.target === cy || event.target.isEdge() ? null : event.target);
       });
