@@ -27,7 +27,6 @@ import {
   listManuscripts,
   listSections,
   updateManuscript,
-  updateSection,
   type ManuscriptInput,
   type SectionRecord,
   type WordTarget,
@@ -62,6 +61,7 @@ import { StorageObjectNotFoundError } from '../files/backend.js';
 import {
   STEPS,
   addPiece,
+  changePiece,
   describeOutline,
   listUnplaced,
   moveBranch,
@@ -386,7 +386,7 @@ export function registerAdminManuscriptRoutes(
     const sectionId = parseId(request, 'sectionId');
     const role = readString(request.body, 'role');
 
-    const changed = await updateSection(pool, id, sectionId, {
+    const changed = await changePiece(pool, id, sectionId, {
       role: isSectionRole(role) ? role : undefined,
       titleOverride: readString(request.body, 'titleOverride'),
       wordTarget: readWordTarget(request.body),
