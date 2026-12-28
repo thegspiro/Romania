@@ -67,6 +67,17 @@ class TestPages:
         pages = read(page("Page 1", "<p>One<p>Two <i>open") + page("Page 2", "<p>Three"))["pages"]
         assert [entry["body"] for entry in pages] == ["One\n\nTwo open", "Three"]
 
+    def test_a_section_inside_a_page_does_not_end_it(self) -> None:
+        pages = read_html(
+            b'<section class="page"><div class="pn">page 45</div><p>Before.</p>'
+            b"<section><h2>Inner</h2><p>Within.</p></section>Loose.<p>After.</p></section>"
+            b'<section class="page"><div class="pn">page 46</div><p>Next.</p></section>'
+        )["pages"]
+        assert pages == [
+            {"label": "45", "body": "Before.\n\nInner\n\nWithin.\n\nLoose.\n\nAfter."},
+            {"label": "46", "body": "Next."},
+        ]
+
     def test_an_ordinary_web_page_is_one_page_without_a_number(self) -> None:
         found = read("<h1>A Report</h1><p>One.</p><p>Two.</p>", "<title>Site</title>")
         assert found["pages"] == [{"label": None, "body": "One.\n\nTwo."}]

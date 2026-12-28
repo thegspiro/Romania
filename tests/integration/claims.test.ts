@@ -211,6 +211,14 @@ describe.skipIf(!available)('claims', () => {
     expect((await post('', { wording: ' ', note: '' })).location).toContain('claim_unworded');
     const added = await post('/sources', { sourceSlug: 'book', position: 'agrees', pages: '9' });
     expect(added.location).toContain('claim_source_saved');
+    // Adding it again must not wipe what is recorded; editing it may.
+    const again = await post('/sources', { sourceSlug: 'book', position: 'disagrees' });
+    expect(again.location).toContain('claim_source_there');
+    const recorded = async () => (await findClaim(harness.pool, viewer, 'aa'))!.sources[0];
+    expect(await recorded()).toMatchObject({ position: 'agrees', pages: '9' });
+    await post('/sources', { sourceId: String(book), position: 'partly', pages: '10' });
+    expect(await recorded()).toMatchObject({ position: 'partly', pages: '10' });
+
     for (const bad of [
       { sourceSlug: 'no-such', position: 'agrees' },
       { sourceSlug: 'book', position: 'maybe' },

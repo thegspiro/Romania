@@ -298,16 +298,49 @@ def merge(nodes: list[Node]) -> list[Node]:
 def write_note(blocks: list[Node]) -> str:
     """A footnote, its wording unchanged, as a note in the author's own words."""
     inlines = Inlines()
-    parts = [
-        inlines.write(block["c"]).strip()
-        for block in flatten(blocks)
-        if block["t"] in ("Para", "Plain")
-    ]
-    text = " ".join(part for part in parts if part)
+    text = " ".join(passages(blocks, inlines))
     # An unmatched bracket would end the note early or never.
     if not balanced(text):
         text = re.sub(r"[\[\]]", lambda match: "\\" + match.group(), text)
     return f"^[{inlines.release(guard(text))}]"
+
+
+def passages(blocks: list[Node], inlines: Inlines) -> list[str]:
+    """The text of each block, for a place that holds running text and no blocks."""
+    parts: list[str] = []
+    for block in flatten(blocks):
+        kind = block["t"]
+        content = block.get("c")
+        if kind in ("Para", "Plain"):
+            parts.append(inlines.write(content).strip())
+        elif kind == "Header":
+            parts.append(inlines.write(content[2]).strip())
+        elif kind in ("BulletList", "OrderedList"):
+            items = content if kind == "BulletList" else content[1]
+            parts.append("; ".join(in_a_row(items, inlines)))
+        elif kind == "DefinitionList":
+            for term, meanings in content:
+                parts.append(inlines.write(term).strip())
+                parts += in_a_row(meanings, inlines)
+        elif kind == "Table":
+            for row in table_rows(content):
+                parts.append("; ".join(in_a_row([cell[4] for cell in row[1]], inlines)))
+        elif kind == "CodeBlock":
+            parts.append(inlines.write([{"t": "Str", "c": content[1]}]).strip())
+    return [part for part in parts if part]
+
+
+def in_a_row(items: list[list[Node]], inlines: Inlines) -> list[str]:
+    written = [" ".join(passages(item, inlines)) for item in items]
+    return [text for text in written if text]
+
+
+def table_rows(content: list[Any]) -> list[Any]:
+    _attributes, _caption, _columns, head, bodies, foot = content
+    rows = list(head[1])
+    for body in bodies:
+        rows += [*body[2], *body[3]]
+    return [*rows, *foot[1]]
 
 
 def balanced(text: str) -> bool:
@@ -342,10 +375,11 @@ def flatten(blocks: list[Node]) -> list[Node]:
 
 # --- Quotations and bracketed notes ----------------------------------------
 
-CURLY = re.compile(r"“[^“”]+”")
+# “English”, „Romanian” (closed the German way too, “), and «guillemets».
+CURLY = re.compile(r"„[^„“”]+[”“]|“[^“”]+”|«[^«»]+»")
 STRAIGHT = re.compile(r'"[^"]+"')
 BRACKETED = re.compile(r"\[[^\[\]]+\]")
-OPENS_QUOTE = re.compile(r"^[\s*]*[“\"]")
+OPENS_QUOTE = re.compile(r"^[\s*]*[“„«\"]")
 # A citation right behind a quotation: a footnote before the sentence is over,
 # or a parenthesis with a number in it.
 CITED_AFTER = re.compile(
@@ -540,13 +574,8 @@ class Writer:
         return ("\n\n" if loose else "\n").join(written)
 
     def _table(self, content: list[Any]) -> str:
-        _attributes, caption, columns, head, bodies, foot = content
-        rows = list(head[1])
-        for body in bodies:
-            rows += [*body[2], *body[3]]
-        rows += foot[1]
-
-        cells = [[self._cell(cell) for cell in row[1]] for row in rows]
+        caption, columns = content[1], content[2]
+        cells = [[self._cell(cell) for cell in row[1]] for row in table_rows(content)]
         width = max([len(columns), *(len(row) for row in cells)], default=0)
         if width == 0:
             return ""
@@ -559,19 +588,7 @@ class Writer:
 
     def _cell(self, cell: list[Any]) -> str:
         inlines = Inlines()
-        parts: list[str] = []
-
-        def collect(blocks: list[Node]) -> None:
-            for block in flatten(blocks):
-                if block["t"] in ("Para", "Plain"):
-                    parts.append(inlines.write(block["c"]).strip())
-                elif block["t"] in ("BulletList", "OrderedList"):
-                    items = block["c"] if block["t"] == "BulletList" else block["c"][1]
-                    for item in items:
-                        collect(item)
-
-        collect(cell[4])
-        text = inlines.release(guard("; ".join(part for part in parts if part)))
+        text = inlines.release(guard("; ".join(passages(cell[4], inlines))))
         return re.sub(r"\s+", " ", text.replace("|", "\\|"))
 
 
@@ -628,8 +645,8 @@ def propose(blocks: list[Node]) -> dict[str, Any]:
     return {
         "pieces": pieces,
         "documentWords": words,
-        "images": count_nodes(blocks, "Image"),
-        "footnotes": count_nodes(blocks, "Note"),
+        "images": len(find_nodes(blocks, "Image")),
+        "footnotes": len(find_nodes(blocks, "Note")),
     }
 
 
@@ -680,6 +697,8 @@ def make_piece(heading: Node | None, depth: int, content: list[Node]) -> dict[st
         level = min(level, depth + 1)
     writer = Writer(level)
     body = writer.write(content)
+    if heading is not None:
+        body = with_title_notes(body, content, find_nodes(heading["c"][2], "Note"))
 
     if SOURCE_GUIDE.search(title):
         place = "outside"
@@ -707,15 +726,26 @@ def make_piece(heading: Node | None, depth: int, content: list[Node]) -> dict[st
     }
 
 
+def with_title_notes(body: str, content: list[Node], notes: list[Node]) -> str:
+    """A title is plain text, so its footnotes go to the first paragraph's end."""
+    if not notes:
+        return body
+    written = "".join(write_note(note["c"]) for note in notes)
+    first, separator, rest = body.partition("\n\n")
+    if first and content[0]["t"] == "Para" and plain(content[0]).strip():
+        return first + written + separator + rest
+    return f"{written}\n\n{body}".strip()
+
+
 def number_from(match: re.Match[str] | None, group: int) -> int | None:
     if match is None or match.group(group) is None:
         return None
     return int(match.group(group).replace(",", ""))
 
 
-def count_nodes(node: Any, kind: str) -> int:
+def find_nodes(node: Any, kind: str) -> list[Node]:
     if isinstance(node, list):
-        return sum(count_nodes(child, kind) for child in node)
+        return [found for child in node for found in find_nodes(child, kind)]
     if not isinstance(node, dict):
-        return 0
-    return (node.get("t") == kind) + count_nodes(node.get("c"), kind)
+        return []
+    return ([node] if node.get("t") == kind else []) + find_nodes(node.get("c"), kind)

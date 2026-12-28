@@ -30,7 +30,13 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
+import {
+  isBlankNote,
+  locateNotes,
+  parseReferences,
+  referenceHref,
+  targetKind,
+} from './references.js';
 import { countSourceNeeded, withPrintedMarks, withoutPrivateMarks } from './marks.js';
 import {
   PART_LABELS,
@@ -736,11 +742,12 @@ const PANDOC_SEPARATOR = '<!-- -->';
  * reaches every reader of the document at once.
  */
 export function referencesToPandoc(
-  markdown: string,
+  text: string,
   sectionAnchors: ReadonlyMap<string, string>,
   titles: ReadonlyMap<string, string>,
   citableSlugs: ReadonlySet<string>,
 ): string {
+  const markdown = withoutBlankNotes(text);
   const references = parseReferences(markdown);
   if (references.length === 0) return markdown;
 
@@ -810,6 +817,18 @@ export function referencesToPandoc(
   }
 
   closeCluster();
+  return result + markdown.slice(cursor);
+}
+
+/** Pandoc would print a number with nothing at the foot of the page. */
+function withoutBlankNotes(markdown: string): string {
+  let result = '';
+  let cursor = 0;
+  for (const { start, end } of locateNotes(markdown)) {
+    if (!isBlankNote(markdown.slice(start, end))) continue;
+    result += markdown.slice(cursor, start - 2);
+    cursor = end + 1;
+  }
   return result + markdown.slice(cursor);
 }
 
@@ -883,8 +902,37 @@ export class UnknownChapterError extends Error {
   }
 }
 
+/** What decides which section is under which, and nothing about any of them. */
+type Placement = Pick<SectionRecord, 'id' | 'depth' | 'role' | 'isOn'>;
+
+/**
+ * The shape of the whole outline, whoever is asking.
+ *
+ * Where one chapter ends is decided by the next one, which the viewer may not
+ * be able to see: worked out from what they can see, its public sections would
+ * join the chapter before it. Only ids of sections the viewer can see may leave
+ * the functions that use this.
+ */
+async function outlineShape(db: Pool | PoolConnection, manuscriptId: number): Promise<Placement[]> {
+  const rows = await queryRows<RowDataPacket>(
+    db,
+    `SELECT id, depth, role, is_on FROM manuscript_section
+      WHERE manuscript_item_id = ? ORDER BY position ASC, id ASC`,
+    [manuscriptId],
+  );
+  return rows.map((row) => ({
+    id: Number(row.id),
+    depth: Number(row.depth),
+    role: row.role as SectionRole,
+    isOn: row.is_on === 1,
+  }));
+}
+
 /** The sections under `index`, itself first: deeper, and of the same role. */
-function branchAt(outline: readonly SectionRecord[], index: number): SectionRecord[] {
+function branchAt<Section extends Placement>(
+  outline: readonly Section[],
+  index: number,
+): Section[] {
   const head = outline[index]!;
   const branch = [head];
   for (const section of outline.slice(index + 1)) {
@@ -902,7 +950,9 @@ function branchAt(outline: readonly SectionRecord[], index: number): SectionReco
  * hand somebody, and one chapter alone is a choice of its own. A section under
  * another follows it.
  */
-export function switchableSections(outline: readonly SectionRecord[]): SectionRecord[] {
+export function switchableSections<Section extends Placement>(
+  outline: readonly Section[],
+): Section[] {
   const followers = new Set<number>();
   return outline.filter((section, index) => {
     if (section.role === 'body' || followers.has(section.id)) return false;
@@ -914,20 +964,27 @@ export function switchableSections(outline: readonly SectionRecord[]): SectionRe
 /** What a document has, by the usual switches unless told otherwise. */
 export function printedSections(
   outline: readonly SectionRecord[],
+  shape: readonly Placement[],
   sectionsOff?: ReadonlySet<number>,
 ): SectionRecord[] {
   const left = new Set<number>();
-  for (const section of switchableSections(outline)) {
+  for (const section of switchableSections(shape)) {
     const isOff = sectionsOff === undefined ? !section.isOn : sectionsOff.has(section.id);
     if (!isOff) continue;
-    for (const member of branchAt(outline, outline.indexOf(section))) left.add(member.id);
+    for (const member of branchAt(shape, shape.indexOf(section))) left.add(member.id);
   }
   return outline.filter((section) => !left.has(section.id));
 }
 
-function chapterOf(outline: readonly SectionRecord[], sectionId: number): SectionRecord[] | null {
-  const index = outline.findIndex((section) => section.id === sectionId);
-  return index === -1 || outline[index]!.depth !== 0 ? null : branchAt(outline, index);
+function chapterOf(
+  outline: readonly SectionRecord[],
+  shape: readonly Placement[],
+  sectionId: number,
+): SectionRecord[] | null {
+  if (outline.find((section) => section.id === sectionId)?.depth !== 0) return null;
+  const index = shape.findIndex((section) => section.id === sectionId);
+  const members = new Set(branchAt(shape, index).map((section) => section.id));
+  return outline.filter((section) => members.has(section.id));
 }
 
 /** Which chapter it is, or 0 for a piece that is not one. */
@@ -999,10 +1056,11 @@ export async function assembleDocument(
   choices: DocumentChoices = {},
 ): Promise<AssembledDocument> {
   const outline = await listSections(db, manuscript.id, viewer);
+  const shape = await outlineShape(db, manuscript.id);
   const isWhole = choices.chapterId === undefined;
   const sections = isWhole
-    ? printedSections(outline, choices.sectionsOff)
-    : chapterOf(outline, choices.chapterId!);
+    ? printedSections(outline, shape, choices.sectionsOff)
+    : chapterOf(outline, shape, choices.chapterId!);
   if (sections === null) throw new UnknownChapterError();
 
   const parts = await listParts(db, manuscript);
@@ -1176,7 +1234,12 @@ export async function assembleDocument(
   const dedication = partTexts.get('dedication');
   printPart('title_page', titlePage(manuscript));
   printPart('copyright', copyrightPage(manuscript, new Date().toISOString()));
-  printPart('committee', committee === undefined ? null : committeePage(manuscript, committee));
+  printPart(
+    'committee',
+    committee === undefined
+      ? null
+      : committeePage(manuscript, committee, (line) => toPandoc(line, 2)),
+  );
   printWritten('abstract');
   printPart('dedication', dedication === undefined ? null : toPandoc(dedication, 2));
   printWritten('acknowledgments');
