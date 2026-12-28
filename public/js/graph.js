@@ -131,8 +131,8 @@
   /**
    * Hides the relationship names that would land on a title or on each other.
    *
-   * Pointing at a node brings the names of its own connections back, and the
-   * list above the drawing always carries every one of them.
+   * Pointing at a node writes its connections out under the drawing, and the
+   * lists above always carry every one of them.
    */
   function declutterEdgeLabels(cy) {
     var taken = cy.nodes().map(function (node) {
@@ -153,6 +153,31 @@
       if (clash) edge.addClass('quiet');
       else taken.push(box);
     });
+  }
+
+  /**
+   * Writes out a node's connections under the drawing.
+   *
+   * In words rather than back on the lines: a name was left off because
+   * something was in its way, and that is still there. The list stays after
+   * the pointer leaves, so that the page does not jump.
+   */
+  function describe(node) {
+    var list = document.getElementById('graph-connections');
+    var edges = node.connectedEdges('[relation != "mentioned"]');
+    if (!list) return;
+
+    list.replaceChildren.apply(
+      list,
+      edges.map(function (edge) {
+        var item = document.createElement('li');
+        var name = document.createElement('em');
+        name.textContent = edge.data('label');
+        item.append(edge.source().data('title'), ' ', name, ' ', edge.target().data('title'));
+        return item;
+      }),
+    );
+    list.hidden = edges.length === 0;
   }
 
   var url = container.getAttribute('data-graph-url');
@@ -182,6 +207,7 @@
           data: {
             id: String(node.id),
             label: shorten(node.title),
+            title: node.title,
             href: node.href,
             kind: node.kind,
             centre: node.distance === 0 ? 'yes' : 'no',
@@ -261,7 +287,7 @@
           { selector: 'edge.quiet', style: { label: '' } },
           {
             selector: 'edge.pointed[relation != "mentioned"]',
-            style: { label: 'data(label)', 'line-color': '#7a2e2e', 'z-index': 10 },
+            style: { 'line-color': '#7a2e2e', 'target-arrow-color': '#7a2e2e' },
           },
         ],
         layout: {
@@ -285,6 +311,7 @@
 
       cy.on('mouseover', 'node', function (event) {
         event.target.connectedEdges().addClass('pointed');
+        describe(event.target);
       });
       cy.on('mouseout', 'node', function (event) {
         event.target.connectedEdges().removeClass('pointed');
