@@ -24,6 +24,7 @@ import type { Config } from '../config.js';
 import type { Pool } from '../db/pool.js';
 import { createStorageBackend, type StorageBackend } from '../files/backend.js';
 import { loadSession } from '../auth/session.js';
+import { MAX_SLUG_LENGTH } from '../content/slug.js';
 import { ANONYMOUS, adminViewer } from '../content/visibility.js';
 import { assertCsrf, cookieOptions, establishCsrfToken } from './csrf.js';
 import { HttpError, tooManyRequests } from './errors.js';
@@ -81,6 +82,13 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
     trustProxy: config.TRUST_PROXY,
     // Titles, notes and Markdown bodies are the largest thing posted here.
     bodyLimit: 2 * 1024 * 1024,
+    routerOptions: {
+      // Fastify refuses a route parameter past 100 characters before any
+      // handler runs, but a slug may be 190, so a source with a long title was
+      // listed and then unreachable. The margin covers a suffix such as
+      // `.json` sharing the segment; `parseSlug` still enforces the real limit.
+      maxParamLength: MAX_SLUG_LENGTH + 10,
+    },
   });
 
   await app.register(fastifyCookie);
