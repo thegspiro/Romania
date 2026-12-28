@@ -381,7 +381,11 @@ class TestEndToEnd:
         tex = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
         assert tex.count("\\footnote{") == 1
         assert "Archive copy only." in tex
-        # A web page cannot print it, and gets no number for it.
+        # A web page cannot print it, or a comment, and gets no number for them.
+        document = tmp_path / "builds" / "43" / "document.md"
+        document.write_text(
+            document.read_text(encoding="utf-8") + "\nThree.^[<!-- check -->]\n", encoding="utf-8"
+        )
         stored = manuscript_compile._compile(make_config(tmp_path), 43, "html")
         assert 'id="fn1"' not in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
 
