@@ -354,6 +354,14 @@ class TestOtherQuotationMarks:
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
         assert "[the three soldiers there]" in piece["body"]
 
+    @pytest.mark.parametrize("dots", ["...", ". . .", " . . .", "…"])
+    def test_an_inner_quotation_that_starts_mid_sentence(self, tmp_path: Path, dots: str) -> None:
+        [piece] = proposal_of(
+            f"# One\n\n„{LONG} quoting “{dots} so we left” [emphasis in the original] at noon“.\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+
     def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
         long = "a b c d e f g h"
         [piece] = proposal_of(
