@@ -376,7 +376,8 @@ def flatten(blocks: list[Node]) -> list[Node]:
 # --- Quotations and bracketed notes ----------------------------------------
 
 # “English”, „Romanian” (closed the German way too, “), and «guillemets».
-CURLY = re.compile(r"„[^„“”]+[”“]|“[^“”]+”|«[^«»]+»")
+# An „outer “inner” quotation” ends at the outer mark.
+CURLY = re.compile(r"„(?:[^„“”]|“[^„“”]*”)+[”“]|“[^“”]+”|«[^«»]+»")
 STRAIGHT = re.compile(r'"[^"]+"')
 BRACKETED = re.compile(r"\[[^\[\]]+\]")
 OPENS_QUOTE = re.compile(r"^[\s*]*[“„«\"]")

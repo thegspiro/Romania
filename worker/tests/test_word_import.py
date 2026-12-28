@@ -317,6 +317,13 @@ class TestOtherQuotationMarks:
         ]
         assert "[an insertion by me] more" + closing in piece["body"]
 
+    def test_a_quotation_inside_one_does_not_end_it(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(
+            f"# One\n\n„{LONG} “a phrase inside” and on”, then „short“ and “more”.\n", tmp_path
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+        assert "and on”\ue0000\ue001, then" in piece["body"]
+
     def test_an_indented_quotation_is_known_by_them(self, tmp_path: Path) -> None:
         [piece] = proposal_of(f"# One\n\n> „{LONG}”\n", tmp_path)["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
