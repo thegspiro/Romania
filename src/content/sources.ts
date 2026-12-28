@@ -39,9 +39,8 @@ import {
   type GovernmentRecordInput,
 } from './government-records.js';
 import { listReferencesBlockingDeletion } from './mentions.js';
-import { escapeLike, parseSearchQuery } from './search.js';
+import { matchEveryWord, parseCatalogueQuery } from './search.js';
 import { slugify, uniqueSlug } from './slug.js';
-import { sourceCitationColumns } from './source-search.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 
 export interface SourceSummary {
@@ -175,7 +174,6 @@ const SEARCH_COLUMNS: readonly string[] = [
   'sd.container_title',
   'sd.archive',
   'sd.call_number',
-  ...sourceCitationColumns('sd'),
   ...GOVERNMENT_SEARCH_COLUMNS.map((column) => `gr.${column}`),
 ];
 
@@ -213,12 +211,11 @@ export async function listSources(
 
   // Every word somewhere, in any order, so "Deletant 1999" finds the book by
   // its author and its year together.
-  for (const word of parseSearchQuery(options.search ?? '')) {
-    const pattern = `%${escapeLike(word)}%`;
-    conditions.push(
-      `(${SEARCH_COLUMNS.map((column) => `${column} LIKE ? ESCAPE '\\\\'`).join(' OR ')})`,
-    );
-    for (const _column of SEARCH_COLUMNS) params.push(pattern);
+  const words = parseCatalogueQuery(options.search ?? '');
+  if (words.length > 0) {
+    const matches = matchEveryWord(SEARCH_COLUMNS, words, 'sd');
+    conditions.push(matches.sql);
+    params.push(...matches.params);
   }
 
   // Only an administrator may filter by visibility; for anonymous viewers the
