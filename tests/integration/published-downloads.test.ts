@@ -22,6 +22,7 @@
  * output before believing a green run covered this.
  */
 import { rm } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RowDataPacket } from 'mysql2/promise';
 import {
@@ -41,6 +42,7 @@ import {
   findPublicDownload,
   publishBuild,
   requestBuild,
+  stagingKey,
   withdrawBuild,
   type BuildAudience,
   type BuildFormat,
@@ -286,6 +288,45 @@ describe.skipIf(!available)('published downloads', () => {
     );
     return build.buildId;
   }
+
+  describe('an image in a chapter', () => {
+    it('is embedded for an administrator and never in a public build', async () => {
+      const stored = await storeBuffer(harness.storage, Buffer.from('a photograph'));
+      const fileId = await insertFileObject(harness.pool, {
+        sha256: stored.sha256,
+        byteSize: stored.byteSize,
+        mimeType: 'image/jpeg',
+        originalFilename: 'photo.jpg',
+        storageKey: stored.storageKey,
+      });
+      const owner = await source('A Photograph', 'public');
+      await execute(
+        harness.pool,
+        'UPDATE source_detail SET file_object_id = ? WHERE content_item_id = ?',
+        [fileId, owner.id],
+      );
+      const src = `/files/${fileId}/original`;
+      const { id } = await manuscript();
+      const chapter = await makeEssay(
+        harness.pool,
+        'Illustrated Chapter',
+        'public',
+        `![The square](${src})`,
+      );
+      await addSection(harness.pool, id, chapter.id, { depth: 0, role: 'body' });
+
+      const staged = async (audience: BuildAudience): Promise<unknown> => {
+        const buildId = await compiled(id, { audience, finish: false });
+        const stream = await harness.storage.openRead(stagingKey(buildId, 'images.json'));
+        return JSON.parse(await text(stream)) as unknown;
+      };
+
+      expect(await staged('admin')).toEqual([
+        { src, storageKey: stored.storageKey, extension: 'jpg' },
+      ]);
+      expect(await staged('public')).toEqual([]);
+    });
+  });
 
   describe('what went into the document', () => {
     it('records every assembled section, and only those', async () => {

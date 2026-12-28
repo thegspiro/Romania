@@ -137,6 +137,48 @@ describe.skipIf(!available)('sources', () => {
     expect(source?.csl.id).toBe('original-title');
   });
 
+  it('keeps what an import recorded when the editor is saved unchanged', async () => {
+    const id = await create({ title: 'War Memoirs' });
+    const imported = {
+      id: 'war-memoirs',
+      type: 'book',
+      title: 'War Memoirs',
+      author: [{ family: 'Gaulle', 'non-dropping-particle': 'de', given: 'Charles' }],
+      issued: { 'date-parts': [[1940], [1944]], circa: true },
+      'original-date': { 'date-parts': [[1939]] },
+      'collection-number': '12',
+      note: 'Imported note.',
+    };
+    await harness.pool.query(
+      'UPDATE source_detail SET csl_json = CAST(? AS JSON) WHERE content_item_id = ?',
+      [JSON.stringify(imported), id],
+    );
+
+    const page = await getPage(harness, `/admin/sources/${id}/edit`, admin);
+    expect(page.body).toContain('Charles de Gaulle');
+    // Post back exactly what the form shows for this record.
+    const shown = (name: string): string =>
+      new RegExp(`name="${name}"[^>]*>([^<]*)</textarea>`).exec(page.body)?.[1] ??
+      new RegExp(`name="${name}" value="([^"]*)"`).exec(page.body)?.[1] ??
+      '';
+    const saved = await postForm(harness, `/admin/sources/${id}`, admin, {
+      ...sourceForm({
+        title: 'War Memoirs',
+        authors: shown('authors'),
+        issued: shown('issued'),
+        note: shown('note'),
+      }),
+      _csrf: page.csrf,
+    });
+    expect(saved.statusCode).toBe(302);
+
+    const [rows] = await harness.pool.query<(RowDataPacket & { csl_json: unknown })[]>(
+      'SELECT csl_json FROM source_detail WHERE content_item_id = ?',
+      [id],
+    );
+    expect(rows[0]?.csl_json).toEqual(imported);
+  });
+
   it('records published_at the first time an item becomes public', async () => {
     const id = await create({ title: 'To Publish', visibility: 'private' });
     const listing = await getPage(harness, '/admin/sources', admin);

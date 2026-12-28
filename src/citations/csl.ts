@@ -57,7 +57,14 @@ const CslNameSchema = z
     given: z.string().optional(),
     /** Used for organizations and mononyms, which have no family/given split. */
     literal: z.string().optional(),
+    /** "de" in "Charles de Gaulle", "van" in "Ludwig van Beethoven". */
+    'dropping-particle': z.string().optional(),
+    'non-dropping-particle': z.string().optional(),
+    suffix: z.string().optional(),
   })
+  // Keeps the parts of a name this application has no field for, for the same
+  // reason the item schema does: stripped here, they vanish from citations.
+  .loose()
   .refine(
     (name) => name.literal !== undefined || name.family !== undefined || name.given !== undefined,
     'a name must have at least one of literal, family or given',
@@ -306,6 +313,89 @@ export function buildCslItem(input: SourceFormInput): CslItem {
   if (accessed !== undefined) item.accessed = accessed;
 
   return item;
+}
+
+/** Every CSL variable the source form can set, and so can also clear. */
+const FORM_FIELDS: ReadonlySet<string> = new Set([
+  'id',
+  'type',
+  'title',
+  'author',
+  'editor',
+  'translator',
+  'container-title',
+  'collection-title',
+  'publisher',
+  'publisher-place',
+  'volume',
+  'issue',
+  'page',
+  'edition',
+  'genre',
+  'medium',
+  'archive',
+  'archive_location',
+  'call-number',
+  'URL',
+  'DOI',
+  'ISBN',
+  'language',
+  'note',
+  'issued',
+  'accessed',
+]);
+
+/** Keeps the full stored name behind every line the operator left as it was. */
+function carryNames(
+  edited: CslName[] | undefined,
+  stored: readonly CslName[] | undefined,
+): CslName[] | undefined {
+  if (edited === undefined || stored === undefined) return edited;
+  const remaining = [...stored];
+  // The stored line goes through the form's own parser before it is compared:
+  // "Archives,Bucharest" comes back as "Archives, Bucharest" untouched.
+  const asSubmitted = (name: CslName): string =>
+    formatCreators(parseCreators(formatCreators([name])));
+  return edited.map((name) => {
+    const line = formatCreators([name]);
+    const index = remaining.findIndex((candidate) => asSubmitted(candidate) === line);
+    return index === -1 ? name : remaining.splice(index, 1)[0]!;
+  });
+}
+
+/**
+ * Carries across a form save whatever the form could not show.
+ *
+ * An imported record holds more than the editor has inputs for: an original
+ * date, a series number, a report number, the particle in "de Gaulle", the end
+ * of a date range, "circa". Rebuilding the record from the form alone erased
+ * all of it on any save, including one that changed nothing.
+ *
+ * A variable with no input is kept as stored. A date or a name is kept when
+ * the form still says what the stored value displays as; edited, the
+ * operator's version wins. A field the form shows and the operator emptied
+ * stays empty.
+ */
+export function carryUneditedCsl(built: CslItem, stored: CslItem): CslItem {
+  const merged: CslItem = { ...built };
+
+  for (const [key, value] of Object.entries(stored)) {
+    if (!FORM_FIELDS.has(key)) merged[key] = value;
+  }
+
+  for (const key of ['issued', 'accessed'] as const) {
+    const edited = built[key];
+    if (edited !== undefined && formatCslDate(edited) === formatCslDate(stored[key])) {
+      merged[key] = stored[key];
+    }
+  }
+
+  for (const key of ['author', 'editor', 'translator'] as const) {
+    const names = carryNames(built[key], stored[key]);
+    if (names !== undefined) merged[key] = names;
+  }
+
+  return merged;
 }
 
 /** Reads a stored JSON column back into a validated CSL item. */

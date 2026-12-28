@@ -383,6 +383,24 @@ export function locateTimelineBlocks(markdown: string): TimelineBlockLocation[] 
   return blocks;
 }
 
+/**
+ * The address of every image in a body, in document order.
+ *
+ * From the same parse as rendering, so an image inside a code sample is not
+ * mistaken for one the document shows.
+ */
+export function imageSources(markdown: string): string[] {
+  return renderer
+    .parse(markdown, emptyEnvironment())
+    .flatMap((token) => token.children ?? [])
+    .flatMap(function collect(token: Token): string[] {
+      // An image can sit inside another's description.
+      const nested = (token.children ?? []).flatMap(collect);
+      const src = token.type === 'image' ? token.attrGet('src') : null;
+      return src === null ? nested : [src, ...nested];
+    });
+}
+
 /** Offsets of the first character of each line, for the offset->line lookup. */
 function lineStartOffsets(markdown: string): number[] {
   const starts = [0];
