@@ -135,6 +135,11 @@ describe.skipIf(!available)('compiled document assembly', () => {
     return assembleDocument(harness.pool, manuscript!, viewer);
   }
 
+  it('keeps a sample of code that opens a chapter as code', async () => {
+    const { markdown } = await assemble(await manuscriptWith('\n    Print ^[] here.\n\nText.\n'));
+    expect(markdown).toContain('\n\n    Print ^[] here.\n\nText.');
+  });
+
   describe('a withheld mention', () => {
     it('never prints the catalogue title into a public build', async () => {
       await person('Maria Doe (informant, dosar 2231)', 'private');
