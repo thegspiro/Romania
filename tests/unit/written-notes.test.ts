@@ -37,7 +37,11 @@ const citable = new Set(fixture.references.map((item) => item.id));
 
 const render = (markdown: string, map = targets) =>
   renderProse(markdown, { targets: map, viewer: ANONYMOUS });
-const plain = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"');
+const plain = (html: string): string =>
+  html
+    .split(/<[^>]*>/)
+    .join('')
+    .replace(/&quot;/g, '"');
 
 describe('footnotes agree between the page and the compiled document', () => {
   for (const example of fixture.cases) {
@@ -168,5 +172,24 @@ describe('the sentence quoted around a reference', () => {
     expect(context('Text here.^[Told by [[person:a|Maria]] later.] More.')).toBe(
       'Told by Maria later.',
     );
+  });
+});
+
+describe('labels inside a compiled note', () => {
+  const compile = (label: string): string =>
+    referencesToPandoc(
+      '^[See [[person:x]] here.]',
+      new Map(),
+      new Map([['person:x', label]]),
+      new Set(),
+    );
+
+  it.each([
+    ['a [b', 'a \\[b'],
+    ['a \\[b', 'a \\[b'],
+    ['a \\\\[b', 'a \\\\\\[b'],
+    ['ends in \\', 'ends in \\\\'],
+  ])('escapes a bracket once: %s', (label, expected) => {
+    expect(compile(label)).toBe(`^[See ${expected} here.]`);
   });
 });
