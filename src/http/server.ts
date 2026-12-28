@@ -25,7 +25,7 @@ import type { Pool } from '../db/pool.js';
 import { createStorageBackend, type StorageBackend } from '../files/backend.js';
 import { loadSession } from '../auth/session.js';
 import { MAX_SLUG_LENGTH } from '../content/slug.js';
-import { ANONYMOUS, adminViewer } from '../content/visibility.js';
+import { ANONYMOUS, adminViewer, isAdmin } from '../content/visibility.js';
 import { assertCsrf, cookieOptions, establishCsrfToken } from './csrf.js';
 import { HttpError, tooManyRequests } from './errors.js';
 import { renderPage } from './context.js';
@@ -161,7 +161,9 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
   // must put `_csrf` before the file, because only what came first is known
   // when the file starts.
   app.addHook('preHandler', async (request) => {
-    if (!request.isMultipart()) {
+    // Only an administrator uploads. Reading anybody else's would mean taking
+    // in a whole file before refusing it.
+    if (!request.isMultipart() || !isAdmin(request.viewer)) {
       assertCsrf(request);
       return;
     }
