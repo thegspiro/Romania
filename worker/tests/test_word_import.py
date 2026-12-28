@@ -362,6 +362,16 @@ class TestOtherQuotationMarks:
         )["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
 
+    @pytest.mark.parametrize("after", ["...", " ...", "…"])
+    def test_an_ellipsis_behind_a_quotation_that_breaks_off(
+        self, tmp_path: Path, after: str
+    ) -> None:
+        [piece] = proposal_of(
+            f"# One\n\nShe wrote „{LONG} [the three soldiers there] and—“{after} and left.\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+
     def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
         long = "a b c d e f g h"
         [piece] = proposal_of(
