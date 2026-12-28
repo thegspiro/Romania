@@ -53,6 +53,7 @@ CSL_STYLE_FALLBACK = Path(__file__).resolve().parents[2] / "src" / "citations" /
     "chicago-notes-bibliography-17th-edition.csl"
 
 
+NOTE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "notes.lua"
 IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"
 
 # Formats that carry the pictures themselves. A .tex or .md file is text and
@@ -198,6 +199,8 @@ def _compile(config: Config, build_id: int, fmt: str) -> dict[str, Any]:
             f"--to={writer}",
             f"--output={output}",
             "--standalone",
+            # Before the citations are numbered.
+            f"--lua-filter={NOTE_FILTER}",
             "--citeproc",
             f"--csl={_style_path()}",
             "--resource-path",
