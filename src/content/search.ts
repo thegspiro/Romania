@@ -158,7 +158,17 @@ export function parseSearchQuery(raw: string): string[] {
  * semicolon at its end, so "Deletant, Dennis" finds the author.
  */
 export function parseCatalogueQuery(raw: string): string[] {
-  return parseTerms(raw, (word) => word.replace(/[,;]+$/, ''));
+  return parseTerms(raw, withoutTrailingCommas);
+}
+
+/**
+ * A loop, because `/[,;]+$/` starts again at every comma: a visitor sending
+ * thousands of them before a letter would keep the server busy.
+ */
+function withoutTrailingCommas(word: string): string {
+  let end = word.length;
+  while (end > 0 && (word[end - 1] === ',' || word[end - 1] === ';')) end -= 1;
+  return word.slice(0, end);
 }
 
 function parseTerms(raw: string, tidy: (word: string) => string): string[] {

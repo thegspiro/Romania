@@ -26,7 +26,12 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
-import { parseSearchQuery, searchCorpus, type SearchHit } from '../../src/content/search.js';
+import {
+  parseCatalogueQuery,
+  parseSearchQuery,
+  searchCorpus,
+  type SearchHit,
+} from '../../src/content/search.js';
 import { createEssay } from '../../src/content/essays.js';
 import { createArtifact } from '../../src/content/artifacts.js';
 import { createEntity } from '../../src/content/entities.js';
@@ -354,6 +359,17 @@ describe.skipIf(!available)('corpus search', () => {
       const words = parseSearchQuery('a b c d e f g h i j k l');
       expect(words).toHaveLength(8);
       expect(parseSearchQuery(`${'x'.repeat(400)}`)[0]).toHaveLength(100);
+    });
+
+    it('drops commas after a word only, and is quick about a great many', () => {
+      expect(parseCatalogueQuery('Deletant,; Dennis ,, a,b')).toEqual([
+        'Deletant',
+        'Dennis',
+        'a,b',
+      ]);
+      const started = performance.now();
+      parseCatalogueQuery(`${','.repeat(200_000)}x`);
+      expect(performance.now() - started).toBeLessThan(1000);
     });
   });
 
