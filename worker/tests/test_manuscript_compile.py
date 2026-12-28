@@ -382,6 +382,16 @@ class TestEndToEnd:
         assert "Press ^[] here." in html
         assert "^[ ] indented" in html
 
+    def test_a_note_of_raw_markup_is_not_empty(self, tmp_path: Path) -> None:
+        stage(tmp_path, 43)
+        (tmp_path / "builds" / "43" / "document.md").write_text(
+            "One.^[] Two.^[\\textsc{Archive copy only.}]\n", encoding="utf-8"
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 43, "latex")
+        tex = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert tex.count("\\footnote{") == 1
+        assert "Archive copy only." in tex
+
 
 
 @requires_pandoc
