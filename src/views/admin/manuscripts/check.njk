@@ -1,0 +1,131 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}Final check: {{ manuscript.title }}{% endblock %}
+
+{% macro place(entry) %}<span class="muted small">in <a href="{{ entry.href }}">{{ entry.place.title }}</a></span>{% endmacro %}
+
+{% macro citations(entries) %}
+  <ul class="mark-list">
+    {% for entry in entries %}
+      <li>
+        {{ entry.target }} {{ place(entry) }}
+        <p class="mark-context">{{ entry.context if entry.context else 'At the start of a paragraph' }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% block adminContent %}
+  <p><a href="/admin/manuscripts/{{ manuscript.id }}/outline">{{ manuscript.title }}</a></p>
+  <h1>Final check</h1>
+
+  <p class="muted">
+    What a document made now would hold: the pieces and parts that are switched
+    on in the outline, as last saved.
+  </p>
+
+  {% if check.total == 0 %}
+    <p class="flash flash-success" role="status">Nothing is open.</p>
+  {% else %}
+    <p>{{ check.total }} thing{{ 's' if check.total != 1 }} to look at.</p>
+  {% endif %}
+
+  {% if marks.length > 0 %}
+    <section>
+      <h2>Marks you left</h2>
+      {% for group in marks %}
+        <h3>{{ group.label }} ({{ group.entries.length }})</h3>
+        <ul class="mark-list">
+          {% for mark in group.entries %}
+            <li>
+              <a href="{{ mark.href }}{% if mark.place.item %}#mark-{{ mark.code }}{% endif %}">{{ mark.place.title }}</a>
+              <p class="mark-context">{{ mark.context if mark.context else 'At the start of a paragraph' }}</p>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if quotations.length > 0 %}
+    <section>
+      <h2>Quotations that differ from the source ({{ quotations.length }})</h2>
+      <p class="hint">
+        Only the words are compared, not punctuation, capitals or accents.
+      </p>
+      <ul class="mark-list">
+        {% for entry in quotations %}
+          <li>
+            “{{ entry.passage }}” {{ place(entry) }}
+            <p class="mark-context">
+              {% if entry.verdict.result == 'elsewhere' %}
+                In <a href="/admin/sources/{{ entry.source.id }}/text?label={{ entry.verdict.pages | urlencode }}">{{ entry.source.title }}</a>
+                it is on page {{ entry.verdict.pages }}. Your footnote says {{ entry.cited }}.
+              {% elif entry.verdict.until %}
+                The words match <a href="/admin/sources/{{ entry.source.id }}/text{% if entry.verdict.page %}?label={{ entry.verdict.page | urlencode }}{% endif %}">{{ entry.source.title }}{% if entry.verdict.page %}, page {{ entry.verdict.page }}{% endif %}</a>
+                as far as “{{ entry.verdict.until }}”.
+              {% else %}
+                Not found in <a href="/admin/sources/{{ entry.source.id }}/text">{{ entry.source.title }}</a>.
+              {% endif %}
+            </p>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if broken.length > 0 %}
+    <section>
+      <h2>References that lead nowhere ({{ broken.length }})</h2>
+      <p class="hint">Nothing here has this address, so a footnote or a name is missing.</p>
+      {{ citations(broken) }}
+    </section>
+  {% endif %}
+
+  {% if check.sources.length > 0 %}
+    <section>
+      <h2>Sources with missing details ({{ check.sources.length }})</h2>
+      <ul class="mark-list">
+        {% for source in check.sources %}
+          <li>
+            <a href="/admin/sources/{{ source.id }}/edit">{{ source.title }}</a>
+            <p class="mark-context">No {{ source.missing | join(', no ') }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if withoutPage.length > 0 %}
+    <section>
+      <h2>Citations without a page ({{ withoutPage.length }})</h2>
+      <p class="hint">Right where you cite the whole work. Otherwise add the page.</p>
+      {{ citations(withoutPage) }}
+    </section>
+  {% endif %}
+
+  {% if check.emptyParts.length + emptyPieces.length > 0 %}
+    <section>
+      <h2>Switched on, but empty</h2>
+      <p class="hint">An empty part is not printed. An empty piece prints only its title.</p>
+      <ul class="mark-list">
+        {% for part in check.emptyParts %}
+          <li><a href="/admin/manuscripts/{{ manuscript.id }}/edit">{{ part }}</a></li>
+        {% endfor %}
+        {% for piece in emptyPieces %}
+          <li><a href="{{ piece.href }}">{{ piece.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <p class="muted">
+    {{ check.quotationsMatched }} quotation{{ 's' if check.quotationsMatched != 1 }}
+    match{{ 'es' if check.quotationsMatched == 1 }} the source text.
+    {% if check.quotationsUnchecked > 0 %}
+      {{ check.quotationsUnchecked }} could not be compared, because the source has no text here.
+    {% endif %}
+    Quotations of one or two words, and those with no footnote after them in the
+    same paragraph, are not compared.
+  </p>
+{% endblock %}

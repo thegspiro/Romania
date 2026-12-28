@@ -409,3 +409,66 @@ export function parseStoredCslItem(raw: unknown): CslItem {
   const value = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw;
   return CslItemSchema.parse(value);
 }
+
+// --- What a citation still lacks -------------------------------------------
+
+type Needed = readonly [name: string, has: (item: CslItem) => boolean];
+
+const filled = (value: string | undefined): boolean => value !== undefined && value.trim() !== '';
+const TITLE: Needed = ['title', (item) => filled(item.title)];
+const WRITER: Needed = [
+  'author or editor',
+  (item) => (item.author?.length ?? 0) + (item.editor?.length ?? 0) > 0,
+];
+const DATE: Needed = ['year', (item) => formatCslDate(item.issued) !== ''];
+const PUBLISHER: Needed = ['publisher', (item) => filled(item.publisher)];
+const PLACE: Needed = ['place of publication', (item) => filled(item['publisher-place'])];
+const inside = (name: string): Needed => [name, (item) => filled(item['container-title'])];
+
+/** What Chicago's 17th edition prints for each type. Others need only the first two. */
+const NEEDED: Readonly<Partial<Record<string, readonly Needed[]>>> = {
+  book: [TITLE, WRITER, DATE, PUBLISHER, PLACE],
+  chapter: [TITLE, WRITER, inside('title of the book'), DATE, PUBLISHER, PLACE],
+  'article-journal': [
+    TITLE,
+    WRITER,
+    inside('name of the journal'),
+    ['volume or issue', (item) => filled(item.volume) || filled(item.issue)],
+    DATE,
+  ],
+  'article-magazine': [TITLE, inside('name of the magazine'), DATE],
+  'article-newspaper': [TITLE, inside('name of the newspaper'), DATE],
+  manuscript: [TITLE, DATE, ['archive', (item) => filled(item.archive)]],
+  personal_communication: [['who wrote it', (item) => (item.author?.length ?? 0) > 0], DATE],
+  interview: [['who was interviewed', (item) => (item.author?.length ?? 0) > 0], DATE],
+  thesis: [TITLE, WRITER, ['university', (item) => filled(item.publisher)], DATE],
+  report: [TITLE, PUBLISHER, DATE],
+  'entry-encyclopedia': [TITLE, inside('title of the encyclopedia')],
+  webpage: [
+    TITLE,
+    ['address', (item) => filled(item.URL)],
+    [
+      'date, or the day you read it',
+      (item) => formatCslDate(item.issued) !== '' || formatCslDate(item.accessed) !== '',
+    ],
+  ],
+};
+
+/** The details a full footnote would print and this record does not have. */
+export function missingDetails(item: CslItem): string[] {
+  return (NEEDED[item.type] ?? [TITLE, DATE]).filter(([, has]) => !has(item)).map(([name]) => name);
+}
+
+/** Types cited by the page. The others are short, or have none. */
+const PAGED: ReadonlySet<string> = new Set([
+  'book',
+  'chapter',
+  'article-journal',
+  'thesis',
+  'report',
+  'paper-conference',
+]);
+
+export function isCitedByPage(type: string): boolean {
+  return PAGED.has(type);
+}

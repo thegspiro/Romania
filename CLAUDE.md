@@ -400,6 +400,14 @@ people's published work. Rules:
 - The text of the files used to try this is not in the repository. Test files
   are invented.
 
+**The final check reads what a document made now would hold.**
+`src/content/final-check.ts` goes through `printedSections` and the parts that
+are on, so a piece that is switched off is not reported. It reports and never
+changes anything. `src/content/quotation-check.ts` compares letters and digits
+only; before making it stricter, note that a false alarm on every tenth
+quotation is a check nobody reads. A record the footnote needs is listed in
+`missingDetails` in `csl.ts`, beside the model it reads.
+
 **An upload's token is checked in the `preHandler`, not by its handler.** A
 multipart form's fields are in its stream, so the hook reads the first file and
 the fields before it, checks `_csrf`, and leaves the file on `request.upload`.
@@ -911,6 +919,8 @@ the properties being asserted actually live.
 | Lists of marks, private notes               | `src/content/writing-marks.ts`      |
 | Word import: proposal, choices, creation    | `src/content/word-import.ts`        |
 | Text of sources, search, pages              | `src/content/source-text.ts`        |
+| What is unfinished before it goes out       | `src/content/final-check.ts`        |
+| Comparing quotations with source texts      | `src/content/quotation-check.ts`    |
 | What a quoted passage looks like            | `src/content/quotation.ts`          |
 | Reading an HTML file into pages             | `worker/jobs/source_text.py`        |
 | Reading a .docx into pieces                 | `worker/jobs/word_import.py`        |

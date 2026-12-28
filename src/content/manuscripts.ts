@@ -911,9 +911,10 @@ export function switchableSections(outline: readonly SectionRecord[]): SectionRe
   });
 }
 
-function printedSections(
+/** What a document has, by the usual switches unless told otherwise. */
+export function printedSections(
   outline: readonly SectionRecord[],
-  sectionsOff: ReadonlySet<number> | undefined,
+  sectionsOff?: ReadonlySet<number>,
 ): SectionRecord[] {
   const left = new Set<number>();
   for (const section of switchableSections(outline)) {
