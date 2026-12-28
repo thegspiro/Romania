@@ -11,13 +11,12 @@
   reloads the page with `?year=`, which the server re-parses and puts back into
   the data URL below; nothing here depends on the script running.
 #}
-<section class="graph-section">
+<section class="graph-section" id="connections">
   <h2>Connections</h2>
   <p class="hint">
-    Solid lines are relationships you recorded; dotted lines are mentions found
-    in your writing. Only what you may see is drawn. A connection's name is left
-    off where it would cover something else: point at an item to read its connections
-    under the drawing, or see the lists above.
+    A solid line is a relationship you recorded, a dashed line is one entry or
+    piece of writing naming another, and a dotted line is a source cited there.
+    Only what you may see is drawn.
   </p>
 
   <form method="get" action="{{ record.href }}" class="graph-controls">
@@ -42,15 +41,73 @@
     </span>
   </form>
 
-  <div
-    id="relationship-graph"
-    class="graph-canvas"
-    data-graph-url="/graph/{{ path }}/{{ record.slug }}.json{% if graphYear %}?year={{ graphYear }}{% endif %}"
-    role="img"
-    aria-label="Network of connections for {{ record.title }}"
-  ></div>
+  {#
+    The key and the switches are one thing: each kind is shown with the shape
+    and colour it is drawn in. Hidden until the script has something to switch.
+  #}
+  <fieldset id="graph-kinds" class="graph-kinds" hidden>
+    <legend>Show</legend>
+    {% for item in [
+      { group: 'person', label: 'People', on: true },
+      { group: 'event', label: 'Events', on: true },
+      { group: 'place', label: 'Places', on: true },
+      { group: 'organization', label: 'Organizations', on: true },
+      { group: 'source', label: 'Sources', on: true },
+      { group: 'other', label: 'Artifacts and other', on: true },
+      { group: 'essay', label: 'Writing', on: false }
+    ] %}
+      <label class="graph-kind">
+        <input type="checkbox" value="{{ item.group }}" autocomplete="off"{% if item.on %} checked{% endif %} />
+        <svg class="kind-{{ item.group }}" viewBox="0 0 20 20" aria-hidden="true">
+          {% if item.group == 'person' %}<circle cx="10" cy="10" r="7" />
+          {% elif item.group == 'event' %}<path d="M10 1l9 9-9 9-9-9z" />
+          {% elif item.group == 'place' %}<path d="M10 2l9 16H1z" />
+          {% elif item.group == 'organization' %}<path d="M3 3h14v14H3z" />
+          {% elif item.group == 'source' %}<path d="M5 1h10v18H5z" />
+          {% elif item.group == 'essay' %}<path d="M1 4h12l6 6-6 6H1z" />
+          {% else %}<path d="M5 2h10l4 8-4 8H5l-4-8z" />{% endif %}
+        </svg>
+        {{ item.label }}
+      </label>
+    {% endfor %}
+  </fieldset>
 
-  <ul id="graph-connections" class="graph-connections small" hidden></ul>
+  <div class="graph-layout">
+    <div
+      id="relationship-graph"
+      class="graph-canvas"
+      data-graph-url="/graph/{{ path }}/{{ record.slug }}.json{% if graphYear %}?year={{ graphYear }}{% endif %}"
+      role="img"
+      aria-label="Network of connections for {{ record.title }}"
+    ></div>
+    <div id="graph-panel" class="graph-panel" aria-live="polite" hidden></div>
+  </div>
 
   <p id="graph-status" class="muted small" role="status"></p>
+
+  {# The sources in the drawing, for a reader without it. #}
+  {% if graphSources.items.length > 0 %}
+    <details class="graph-sources">
+      <summary>Sources cited in these entries ({{ graphSources.items.length }})</summary>
+      <ul class="connection-list">
+        {% for source in graphSources.items %}
+          <li>
+            <a href="{{ source.href }}">{{ source.title }}</a>
+            {% if source.label != source.title %}<span class="muted small">{{ source.label }}</span>{% endif %}
+            <ul class="route-list">
+              {% for item in source.citedBy %}
+                <li>
+                  <a href="{{ item.href }}">{{ item.title }}</a>
+                  {%- if item.pages.length > 0 %}, cites {{ item.pages | join('; ') }}{% else %}, no page given{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if graphSources.truncated %}
+        <p class="muted small">There are more. These are the ones closest to this page.</p>
+      {% endif %}
+    </details>
+  {% endif %}
 </section>

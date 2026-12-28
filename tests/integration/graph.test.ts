@@ -27,6 +27,7 @@ import {
 } from './helpers.js';
 import { makeEntity, makeEssay, makeSource } from './fixtures.js';
 import { buildGraph, type Graph } from '../../src/content/graph.js';
+import type { DescribedGraph } from '../../src/content/graph-details.js';
 import {
   createRelationship,
   listPredicates,
@@ -906,6 +907,149 @@ describe.skipIf(!available)('relational browsing', () => {
         expect(unfiltered.year).toBeNull();
         expect(unfiltered.edges).toHaveLength(1);
       }
+    });
+  });
+
+  describe('sources on the drawing', () => {
+    const served = async (url: string, cookie?: string): Promise<DescribedGraph> => {
+      const response = await harness.app.inject({
+        method: 'GET',
+        url,
+        ...(cookie === undefined ? {} : { headers: { cookie } }),
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json<DescribedGraph>();
+    };
+
+    it('adds the sources cited in the items, with the pages', async () => {
+      const source = await makeSource(harness.pool, 'A Cited Book', 'public');
+      const person = await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public', {
+        biography: 'Born.[[cite:a-cited-book|12]] Died.[[cite:a-cited-book|45-47]]',
+      });
+
+      const graph = await served('/graph/people/ion-antonescu.json');
+      const node = graph.nodes.find((item) => item.id === source);
+      expect(node).toMatchObject({
+        kind: 'source',
+        label: 'Ionescu, 1998',
+        title: 'A Cited Book',
+        href: '/sources/a-cited-book',
+        distance: 1,
+        hasGraph: false,
+      });
+      const cited = graph.edges.filter((edge) => edge.relation === 'cited');
+      expect(cited).toHaveLength(1);
+      expect(cited[0]).toMatchObject({ source: person, target: source, pages: ['12', '45-47'] });
+    });
+
+    it('tells two works of one author and year apart by title', async () => {
+      await makeSource(harness.pool, 'First Book', 'public');
+      await makeSource(harness.pool, 'Second Book', 'public');
+      await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public', {
+        biography: 'One.[[cite:first-book]] Two.[[cite:second-book]]',
+      });
+
+      const graph = await served('/graph/people/ion-antonescu.json');
+      expect(
+        graph.nodes
+          .filter((node) => node.kind === 'source')
+          .map((node) => node.label)
+          .sort(),
+      ).toEqual(['Ionescu, 1998: First Book', 'Ionescu, 1998: Second Book']);
+    });
+
+    it('does not join two people through a book they are both cited from', async () => {
+      await makeSource(harness.pool, 'A Cited Book', 'public');
+      for (const name of ['Ion Antonescu', 'Iuliu Maniu']) {
+        await makeEntity(harness.pool, 'person', name, 'public', {
+          biography: 'Born.[[cite:a-cited-book]]',
+        });
+      }
+
+      const graph = await served('/graph/people/ion-antonescu.json?depth=3');
+      expect(graph.nodes.map((node) => node.title)).not.toContain('Iuliu Maniu');
+      const page = await harness.app.inject({ method: 'GET', url: '/people/ion-antonescu' });
+      expect(page.body).not.toContain('Connected through');
+    });
+
+    it('says nothing of a private source, on the page or in the data', async () => {
+      await makeSource(harness.pool, 'Hidden Dossier', 'private');
+      await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public', {
+        biography: 'Born.[[cite:hidden-dossier|12]]',
+      });
+
+      for (const url of ['/graph/people/ion-antonescu.json', '/people/ion-antonescu']) {
+        const visitor = await harness.app.inject({ method: 'GET', url });
+        expect(visitor.statusCode).toBe(200);
+        expect(visitor.body).not.toMatch(/hidden.dossier/i);
+        expect(visitor.body).not.toContain('Sources cited in these entries');
+      }
+
+      const cookie = cookieHeader(await signIn(harness));
+      const graph = await served('/graph/people/ion-antonescu.json', cookie);
+      expect(graph.nodes.map((node) => node.title)).toContain('Hidden Dossier');
+    });
+
+    it('lists the sources on the page for a reader without the drawing', async () => {
+      await makeSource(harness.pool, 'A Cited Book', 'public');
+      await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public', {
+        biography: 'Born.[[cite:a-cited-book|12]]',
+      });
+
+      const page = await harness.app.inject({ method: 'GET', url: '/people/ion-antonescu' });
+      expect(page.body).toContain('Sources cited in these entries (1)');
+      expect(page.body).toMatch(/cites 12/);
+    });
+  });
+
+  describe('what the panel says about an item', () => {
+    it('quotes the sentence, dates the event and lists the writing', async () => {
+      await makeEntity(harness.pool, 'place', 'Iasi', 'public');
+      const person = await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public');
+      const event = await makeEntity(harness.pool, 'event', 'A Rally', 'public', {
+        placeSlug: 'iasi',
+        startDate: '1941-06-01',
+        startPrecision: 'year',
+        bodyMarkdown: 'First.\n\nThere [[person:ion-antonescu|the Marshal]] spoke.',
+      });
+      await makeEssay(harness.pool, 'Open Essay', 'public', 'On [[event:a-rally]].');
+      await makeEssay(harness.pool, 'Closed Essay', 'private', 'On [[event:a-rally]].');
+
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/people/ion-antonescu.json',
+      });
+      const graph = response.json<DescribedGraph>();
+
+      expect(graph.nodes.find((node) => node.id === event)).toMatchObject({
+        dateLabel: '1941',
+        place: 'Iasi',
+        hasGraph: true,
+        writing: [{ title: 'Open Essay', href: '/essays/open-essay#p1' }],
+      });
+      const mention = graph.edges.find((edge) => edge.source === event && edge.target === person);
+      expect(mention?.context).toContain('the Marshal spoke');
+      expect(mention?.href).toBe('/events/a-rally#p2');
+      expect(response.body).not.toMatch(/closed.essay/i);
+    });
+
+    it('withholds a private place, and writing that cites a source in private', async () => {
+      await makeEntity(harness.pool, 'place', 'Secret Village', 'private');
+      await makeSource(harness.pool, 'A Cited Book', 'public');
+      const event = await makeEntity(harness.pool, 'event', 'A Rally', 'public', {
+        placeSlug: 'secret-village',
+        bodyMarkdown: 'Held.[[cite:a-cited-book]]',
+      });
+      await makeEssay(harness.pool, 'Closed Essay', 'private', 'So.[[cite:a-cited-book]]');
+
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/events/a-rally.json',
+      });
+      const graph = response.json<DescribedGraph>();
+      expect(graph.nodes.find((node) => node.id === event)?.place).toBeNull();
+      expect(graph.nodes.find((node) => node.kind === 'source')?.writing).toEqual([]);
+      expect(response.body).not.toMatch(/secret.village|closed.essay/i);
     });
   });
 

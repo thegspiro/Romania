@@ -151,6 +151,14 @@ absent one. The year is ANDed on top of `visibilityFilter`, never in place of
 it; a filter that could make a private node reachable would be a leak, and
 `tests/integration/graph.test.ts` pins that it cannot.
 
+**A source is a leaf on the graph.** `src/content/graph-details.ts` adds the
+sources cited in the items `buildGraph` reached, and what the panel says about
+each item. Nothing walks on through a source: everybody in one book would be
+joined by it, and "Connected through" would fill with them. It starts from nodes
+that are already filtered and applies the filter again to both ends of every
+read. `/graph/...json` serves the described graph, and the page lists the same
+sources as text for a reader without the script.
+
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
 joins; migration 0014 seeds them and `/admin/vocabulary` edits them. Three
@@ -967,6 +975,7 @@ the properties being asserted actually live.
 | Appendices started from the records         | `src/content/appendix-drafts.ts`    |
 | Page layouts, contents, numbering           | `worker/filters/layout.lua`         |
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
+| Sources and details on the graph            | `src/content/graph-details.ts`      |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |
 | Storage backends, local and S3              | `src/files/backend.ts`              |
