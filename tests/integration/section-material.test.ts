@@ -210,6 +210,20 @@ describe.skipIf(!available)('sources beside the text', () => {
     expect(page.body).toContain('Show all 5');
   });
 
+  it('tells the writing page what links are called and which sources are missing', async () => {
+    await makeSource(harness.pool, 'First Book', 'private');
+    const page = await getPage(harness, `/admin/essays/${essay}/edit`, admin);
+    const response = await postForm(harness, '/admin/essays/preview', admin, {
+      _csrf: page.csrf,
+      bodyMarkdown:
+        '[[person:maria-doe]][[cite:first-book|3]][[cite:no-such-book]][[cite:no-such-book|2]]',
+    });
+    expect(JSON.parse(response.body)).toMatchObject({
+      titles: { 'person:maria-doe': 'Maria Doe', 'source:first-book': 'First Book' },
+      missing: ['no-such-book'],
+    });
+  });
+
   it('is closed to visitors and never shows on a public page or in a public export', async () => {
     const source = await makeSource(harness.pool, 'Public Book', 'public');
     const open = await makeEntity(harness.pool, 'person', 'Open Person', 'public');

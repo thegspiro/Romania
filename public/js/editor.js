@@ -38,23 +38,75 @@
 
   var searchTimer = null;
 
+  /** Puts the search away again where it was only opened for one pick. */
+  function closeSearch() {
+    var bar = document.getElementById('reference-bar');
+    if (bar && bar.hasAttribute('data-on-demand')) bar.hidden = true;
+  }
+
   function clearResults() {
     if (!results) return;
     results.textContent = '';
     results.hidden = true;
   }
 
-  function insertAtCursor(text) {
+  /** `back` leaves the cursor that many characters before the end. */
+  function insertAtCursor(text, back) {
     var start = textarea.selectionStart;
     var end = textarea.selectionEnd;
     var value = textarea.value;
 
     textarea.value = value.slice(0, start) + text + value.slice(end);
-    var caret = start + text.length;
+    var caret = start + text.length - (back || 0);
     textarea.setSelectionRange(caret, caret);
     textarea.focus();
     // Setting `value` fires nothing, and autosave listens for typing.
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function cite(slug, pages) {
+    var at = placed ? textarea.selectionEnd : textarea.value.length;
+    var cleaned = pages.replace(/[[\]\n|]/g, '').trim();
+    // After a selection, never over it: a citation supports the words.
+    textarea.setSelectionRange(at, at);
+    insertAtCursor('[[cite:' + slug + (cleaned === '' ? '' : '|' + cleaned) + ']]');
+  }
+
+  /** The page number, asked for where the source was chosen. */
+  function askForPages(entry, slug) {
+    var open = results.querySelector('.cite-pages');
+    if (open) open.remove();
+    var row = document.createElement('div');
+    row.className = 'cite-pages';
+    var label = document.createElement('label');
+    label.textContent = 'Page';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = '45 or 45-47';
+    input.maxLength = 190;
+    label.appendChild(input);
+    var add = document.createElement('button');
+    add.type = 'button';
+    add.textContent = 'Add footnote';
+
+    function finish() {
+      cite(slug, input.value);
+      if (search) search.value = '';
+      clearResults();
+      closeSearch();
+    }
+    add.addEventListener('click', finish);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finish();
+      }
+      if (event.key === 'Escape') row.remove();
+    });
+    row.appendChild(label);
+    row.appendChild(add);
+    entry.appendChild(row);
+    input.focus();
   }
 
   function renderResults(items) {
@@ -89,6 +141,12 @@
       button.appendChild(meta);
 
       button.addEventListener('click', function () {
+        // A source is cited after the words it supports, with a page. It has
+        // no display text, so what a link would show must not go in the page.
+        if (item.kind === 'source') {
+          askForPages(entry, item.slug);
+          return;
+        }
         var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd).trim();
         // A selection becomes the display text, so linking a name already in
         // the prose reads naturally.
@@ -96,6 +154,7 @@
         insertAtCursor('[[' + item.reference + '|' + display.replace(/[\]\n]/g, '') + ']]');
         if (search) search.value = '';
         clearResults();
+        closeSearch();
       });
 
       entry.appendChild(button);
@@ -137,7 +196,12 @@
     });
 
     search.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') clearResults();
+      if (event.key === 'Escape') {
+        clearResults();
+        closeSearch();
+        // Not also a way out of Focus view.
+        event.preventDefault();
+      }
       // Enter in the search box must not submit the form.
       if (event.key === 'Enter') event.preventDefault();
     });
@@ -155,11 +219,7 @@
   });
 
   textarea.addEventListener('editor:cite', function (event) {
-    var at = placed ? textarea.selectionEnd : textarea.value.length;
-    var pages = event.detail.pages.replace(/[[\]\n|]/g, '').trim();
-    // After a selection, never over it: a citation supports the words.
-    textarea.setSelectionRange(at, at);
-    insertAtCursor('[[cite:' + event.detail.slug + (pages === '' ? '' : '|' + pages) + ']]');
+    cite(event.detail.slug, event.detail.pages);
   });
 
   textarea.addEventListener('editor:link', function (event) {
@@ -185,6 +245,23 @@
     insertAtCursor('[[' + event.detail.reference + '|' + name.replace(/[\]\n]/g, '') + ']]');
   });
 
+  // The writing page's Cite and Link a name buttons: the same search, already
+  // narrowed, and already looking for the words that are selected.
+  document.querySelectorAll('[data-pick]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (!search || !kindSelect) return;
+      var citing = button.getAttribute('data-pick') === 'cite';
+      kindSelect.value = citing ? 'cite' : 'all';
+      if (!citing) {
+        search.value = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd).trim();
+      }
+      var bar = document.getElementById('reference-bar');
+      if (bar) bar.hidden = false;
+      search.focus();
+      runSearch();
+    });
+  });
+
   // --- Notes in the author's own words --------------------------------------
 
   var noteButton = document.getElementById('editor-note');
@@ -193,10 +270,8 @@
       // A selection becomes the note's text, for a sentence that turned out to
       // belong at the foot of the page.
       var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
-      insertAtCursor('^[' + selected + ']');
       // Inside the bracket, ready to type.
-      var caret = textarea.selectionStart - 1;
-      textarea.setSelectionRange(caret, caret);
+      insertAtCursor('^[' + selected + ']', 1);
     });
   }
 

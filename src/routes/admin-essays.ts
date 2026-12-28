@@ -730,6 +730,19 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       html: rendered.html,
       footnotes: rendered.footnotes,
       bibliography: rendered.bibliography,
+      // What the writing page cannot know from the text alone: what a link
+      // without wording is called, and which cited sources do not exist.
+      titles: Object.fromEntries([...targets].map(([key, target]) => [key, target.title])),
+      missing: [
+        ...new Set(
+          parseReferences(markdown)
+            .filter(
+              ({ kind, slug }) =>
+                kind === 'cite' && targets.get(referenceKey(kind, slug)) === undefined,
+            )
+            .map(({ slug }) => slug),
+        ),
+      ],
     });
   });
 }

@@ -307,6 +307,18 @@ rules:
   with CRLF and hands a script the same text with LF. Comparing bytes would
   report a conflict between a window and itself.
 
+**The writing page is a view of the textarea, not a second editor.**
+`public/js/writing.js` mirrors `#bodyMarkdown` both ways and announces its
+changes as `input` events on it, so autosave, the picker and the panel know
+nothing about CodeMirror, and the form still works if the bundle never loads.
+Keep it that way: a feature that asks the CodeMirror view for the text breaks
+the plain view. Positions come from `scanProse` in
+`src/content/prose-tokens.ts`, bundled for the browser by `vendor-assets.mjs`
+from the same reference parser the renderer uses; its test holds the numbers it
+shows to the numbers `renderProse` prints. The view mounts in a shadow root
+because CodeMirror writes style rules the CSP refuses anywhere else. That is
+the answer to it, not `unsafe-inline`.
+
 **The panel beside the text reads the text, not the projections.**
 `src/content/section-material.ts` works from the editor's unsaved prose, so what
 this section cites and names comes from `parseReferences`; `mention` and
@@ -790,6 +802,7 @@ the properties being asserted actually live.
 | Corpus export, portable formats             | `src/content/export.ts`             |
 | Corpus-wide search, snippets                | `src/content/search.ts`             |
 | Mappable places, geocode queueing           | `src/content/places.ts`             |
+| Positions of formatted things in prose      | `src/content/prose-tokens.ts`       |
 | Panel beside the text, related sources      | `src/content/section-material.ts`   |
 | Private source links                        | `src/content/source-links.ts`       |
 | Autosaved working copies                    | `src/content/drafts.ts`             |

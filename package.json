@@ -27,6 +27,9 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1131.0",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
     "@fastify/cookie": "11.1.2",
     "@fastify/formbody": "9.0.0",
     "@fastify/multipart": "^9.2.1",
@@ -50,6 +53,7 @@
     "@types/markdown-it": "^14.1.2",
     "@types/node": "22.19.1",
     "@types/nunjucks": "3.2.6",
+    "esbuild": "0.28.2",
     "eslint": "9.39.5",
     "eslint-config-prettier": "10.1.8",
     "globals": "^16.5.0",

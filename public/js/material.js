@@ -145,7 +145,7 @@
     timer = window.setTimeout(refresh, PAUSE);
   }
 
-  ['input', 'keyup', 'click'].forEach(function (name) {
+  ['input', 'keyup', 'click', 'editor:moved'].forEach(function (name) {
     textarea.addEventListener(name, schedule);
   });
 
