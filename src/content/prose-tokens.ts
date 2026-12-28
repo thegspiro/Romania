@@ -106,7 +106,13 @@ export function scanProse(
     } else if (note !== undefined && from < note.to) {
       tokens.push({ type: 'cite-in-note', from, to, slug, pages });
     } else {
-      const previous = tokens.findLast((token) => token.type !== 'note' || token.number > 0);
+      // An empty note is not on the page, so it separates nothing.
+      let last = tokens.length - 1;
+      for (let token = tokens[last]; token?.type === 'note' && token.number === 0;) {
+        last -= 1;
+        token = tokens[last];
+      }
+      const previous = tokens[last];
       if (previous?.type === 'cite' && previous.to === from) {
         previous.items.push({ from, to, slug, pages });
         previous.to = to;
