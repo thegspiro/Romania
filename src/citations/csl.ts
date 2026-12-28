@@ -367,8 +367,7 @@ function carryNames(
       name.given === undefined &&
       isSurname !== /,\s*$/.test(candidate.literal);
     const index = remaining.findIndex(
-      (candidate) =>
-        asSubmitted(candidate) === line && !commaChanged(candidate),
+      (candidate) => asSubmitted(candidate) === line && !commaChanged(candidate),
     );
     return index === -1 ? name : remaining.splice(index, 1)[0]!;
   });
