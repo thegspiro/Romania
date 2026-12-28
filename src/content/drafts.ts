@@ -114,14 +114,16 @@ export async function saveDraft(
     await execute(
       connection,
       `INSERT INTO essay_draft (content_item_id, title, body_markdown, base_revision, version)
-       VALUES (?, ?, ?, ?, 1) AS incoming
+       VALUES (?, ?, ?, ?, ?) AS incoming
        ON DUPLICATE KEY UPDATE
          title = incoming.title,
          body_markdown = incoming.body_markdown,
          base_revision = incoming.base_revision,
          version = essay_draft.version + 1,
          updated_at = NOW(3)`,
-      [essayId, input.title, input.bodyMarkdown, input.baseRevision],
+      // The clock, so that a window still holding the number of a discarded copy
+      // cannot pass for one that has seen this one.
+      [essayId, input.title, input.bodyMarkdown, input.baseRevision, Date.now()],
     );
 
     const stored = await findDraft(connection, essayId);

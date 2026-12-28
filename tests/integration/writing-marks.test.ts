@@ -181,6 +181,18 @@ describe.skipIf(!available)('writing marks', () => {
     expect(mark).toMatchObject({ itemId: to, note: 'Ask the archivist about this.' });
   });
 
+  it('keeps a shared note while any chapter still holds the mark', async () => {
+    const from = await publicEssay();
+    const copy = (await makeEssay(harness.pool, 'Copy', 'private', 'Empty.')).id;
+    await save(copy, 'Copied [[come-back:back1234]].');
+    expect(await deleteEssay(harness.pool, copy)).toBe('deleted');
+    expect(await findMarkNotes(harness.pool, ['back1234'])).toEqual({
+      back1234: 'Ask the archivist about this.',
+    });
+    expect(await deleteEssay(harness.pool, from)).toBe('deleted');
+    expect(await findMarkNotes(harness.pool, ['back1234'])).toEqual({});
+  });
+
   it('saves a note only for the author, and refuses what it cannot keep', async () => {
     const id = await publicEssay();
     const url = `/admin/essays/${id}/marks/need1234`;
@@ -241,6 +253,13 @@ describe.skipIf(!available)('writing marks', () => {
       expect(kept).toContain('[[come-back:back1234]]');
       expect(kept).toContain('Ask the archivist about this.');
       expect(kept).toContain('What I argue, privately');
+
+      // Finished, so in no text any more. The note is still the author's.
+      await execute(harness.pool, 'DELETE FROM writing_mark', []);
+      await exportCorpus(harness.pool, viewer, join(directory, 'finished'));
+      expect(await everything(join(directory, 'finished'))).toContain(
+        'Ask the archivist about this.',
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

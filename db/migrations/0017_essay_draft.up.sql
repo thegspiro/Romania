@@ -19,9 +19,11 @@ CREATE TABLE IF NOT EXISTS essay_draft (
   -- one, the essay was saved somewhere else in the meantime, and the save that
   -- follows has to ask rather than overwrite.
   base_revision    INT UNSIGNED    NOT NULL,
-  -- Goes up by one on every write. A window sends back the number it last saw,
-  -- so two windows on one essay cannot take turns erasing each other.
-  version          INT UNSIGNED    NOT NULL DEFAULT 1,
+  -- Goes up on every write. A window sends back the number it last saw, so two
+  -- windows on one essay cannot take turns erasing each other. A new copy
+  -- starts from the clock in milliseconds and not from 1: the number of a copy
+  -- that was discarded must never fit the one that came after it.
+  version          BIGINT UNSIGNED NOT NULL,
   created_at       DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at       DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
                                    ON UPDATE CURRENT_TIMESTAMP(3),

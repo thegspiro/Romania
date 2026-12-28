@@ -29,6 +29,7 @@ import {
   removeClaimSource,
   saveClaim,
   setClaimSource,
+  addClaimSource,
   startClaim,
   wordingFrom,
 } from '../content/claims.js';
@@ -60,9 +61,10 @@ export function registerAdminClaimRoutes(admin: FastifyInstance, context: AppCon
     reply: FastifyReply,
     done: boolean,
     message: string,
+    refusal = 400,
   ): FastifyReply {
     if (request.headers.accept?.includes('application/json')) {
-      return reply.status(done ? 200 : 400).send({ done });
+      return reply.status(done ? 200 : refusal).send({ done });
     }
     return reply.redirect(`${safeReturn(readString(request.body, 'returnTo'))}?msg=${message}`);
   }
@@ -187,14 +189,24 @@ export function registerAdminClaimRoutes(admin: FastifyInstance, context: AppCon
     if (pages.length > MAX_CLAIM_PAGES) throw badRequest('Those page numbers are too long.');
     if (note.length > MAX_CLAIM_NOTE) throw badRequest('That note is too long.');
 
-    const sourceId =
-      readInteger(request.body, 'sourceId', 0) ||
-      (await sourceIdOf(readString(request.body, 'sourceSlug').trim()));
-    const done =
-      isClaimPosition(position) &&
-      (await setClaimSource(pool, code, sourceId, { position, pages, note }));
-    if (done) await audit(request, 'claim.source', { code, sourceId, position });
-    return answer(request, reply, done, done ? 'claim_source_saved' : 'claim_source_invalid');
+    if (!isClaimPosition(position)) return answer(request, reply, false, 'claim_source_invalid');
+
+    // The form beside a source already there names it by id; the one that adds
+    // another by its slug.
+    const existing = readInteger(request.body, 'sourceId', 0);
+    const sourceId = existing || (await sourceIdOf(readString(request.body, 'sourceSlug').trim()));
+    const input = { position, pages, note };
+    if (existing === 0) {
+      const outcome = await addClaimSource(pool, code, sourceId, input);
+      if (outcome === 'already_there') {
+        return answer(request, reply, false, 'claim_source_there', 409);
+      }
+      if (outcome === 'invalid') return answer(request, reply, false, 'claim_source_invalid');
+    } else if (!(await setClaimSource(pool, code, sourceId, input))) {
+      return answer(request, reply, false, 'claim_source_invalid');
+    }
+    await audit(request, 'claim.source', { code, sourceId, position });
+    return answer(request, reply, true, 'claim_source_saved');
   });
 
   admin.post('/admin/claims/:code/sources/:id/remove', async (request, reply) => {

@@ -114,21 +114,64 @@ export function parseReferences(markdown: string): ParsedReference[] {
 export function noteEnd(source: string, start: number): number {
   if (source.charCodeAt(start) !== 0x5e || source.charCodeAt(start + 1) !== 0x5b) return -1;
 
+  const rest = source.slice(start);
+  const paragraph = /\n[ \t\r]*\n/.exec(rest);
+  const limit = paragraph === null ? source.length : start + paragraph.index;
+
   let depth = 1;
-  for (let index = start + 2; index < source.length; index += 1) {
+  let index = start + 2;
+  while (index < limit) {
+    const literal = literalEnd(source, index);
+    if (literal !== -1 && literal <= limit) {
+      index = literal;
+      continue;
+    }
     const character = source[index];
-    if (character === '\\') {
-      index += 1;
-    } else if (character === '[') {
+    if (character === '[') {
       depth += 1;
     } else if (character === ']') {
       depth -= 1;
       if (depth === 0) return index;
-    } else if (character === '\n' && /^\n[ \t\r]*\n/.test(source.slice(index, index + 200))) {
-      return -1;
     }
+    index += 1;
   }
   return -1;
+}
+
+/**
+ * The end of whatever at `index` is to be read whole, or -1 if nothing is.
+ *
+ * An escaped character, a span or block of code, and one of our own references.
+ * A bracket in any of them is not a bracket of the text around it: a page
+ * written "45 [recto" would otherwise hold its note open, and a note cut in the
+ * middle of a reference leaves a slug that nothing recognises any more.
+ */
+function literalEnd(source: string, index: number): number {
+  const character = source[index];
+  if (character === '\\') return Math.min(index + 2, source.length);
+
+  if (character === '[') {
+    const pattern = new RegExp(REFERENCE_PATTERN.source, 'y');
+    pattern.lastIndex = index;
+    const match = pattern.exec(source);
+    return match !== null && isReferenceKind(match[1] ?? '') ? pattern.lastIndex : -1;
+  }
+
+  if (character !== '`') return -1;
+  let open = index;
+  while (source[open] === '`') open += 1;
+  const length = open - index;
+  for (let from = open; ;) {
+    const close = source.indexOf('`', from);
+    if (close === -1) return open;
+    let end = close;
+    while (source[end] === '`') end += 1;
+    if (end - close === length) {
+      // Only a block of code, fenced by three or more, runs past a blank line.
+      return length < 3 && /\n[ \t\r]*\n/.test(source.slice(open, close)) ? open : end;
+    }
+    from = end;
+  }
 }
 
 /** A written note's text, as a half-open range between its brackets. */
@@ -140,20 +183,23 @@ export interface NoteRange {
 /** Every written note in a body, in order. A note inside a note is its text. */
 export function locateNotes(markdown: string): NoteRange[] {
   const notes: NoteRange[] = [];
-  let from = 0;
-  for (;;) {
-    const open = markdown.indexOf('^[', from);
-    if (open === -1) return notes;
-    // An odd run of backslashes before it makes the caret literal.
-    const escaped = /\\*$/.exec(markdown.slice(Math.max(open - 10, 0), open))?.[0].length ?? 0;
-    const end = escaped % 2 === 1 ? -1 : noteEnd(markdown, open);
-    if (end === -1) {
-      from = open + 2;
+  let index = 0;
+  while (index < markdown.length) {
+    const end = noteEnd(markdown, index);
+    if (end !== -1) {
+      notes.push({ start: index + 2, end });
+      index = end + 1;
       continue;
     }
-    notes.push({ start: open + 2, end });
-    from = end + 1;
+    const literal = literalEnd(markdown, index);
+    index = literal === -1 ? index + 1 : literal;
   }
+  return notes;
+}
+
+/** Whether a note says nothing. The Note button leaves one to be filled in. */
+export function isBlankNote(text: string): boolean {
+  return text.trim() === '';
 }
 
 /** Builds the canonical text form, which is what the picker inserts. */
@@ -255,7 +301,14 @@ function isolateNotes(
   body: string,
   reference: ParsedReference,
 ): { markdown: string; reference: ParsedReference } {
-  const notes = locateNotes(body);
+  // A note whose edge falls inside a reference is left where it is. Cutting
+  // there would leave half of a private slug behind for a public page to show.
+  const references = parseReferences(body);
+  const cuts = (position: number): boolean =>
+    references.some(({ index, raw }) => position > index && position < index + raw.length);
+  const notes = locateNotes(body).filter(
+    (note) => !cuts(note.start - 2) && !cuts(note.start) && !cuts(note.end) && !cuts(note.end + 1),
+  );
   const within = notes.find((note) => reference.index >= note.start && reference.index < note.end);
   if (within !== undefined) {
     return {

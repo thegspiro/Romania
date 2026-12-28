@@ -52,6 +52,7 @@
 
   /** `back` leaves the cursor that many characters before the end. */
   function insertAtCursor(text, back) {
+    clearOfReferences();
     var start = textarea.selectionStart;
     var end = textarea.selectionEnd;
     var value = textarea.value;
@@ -64,8 +65,35 @@
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
+  /** The reference a position is inside of, if it is inside one. */
+  function referenceAround(at) {
+    var pattern = /\[\[[^\]\n]*\]\]/g;
+    var found;
+    while ((found = pattern.exec(textarea.value)) !== null && found.index < at) {
+      var end = found.index + found[0].length;
+      if (at < end) return { from: found.index, to: end };
+    }
+    return null;
+  }
+
+  /**
+   * Moves the selection off the inside of a link, whose code cannot hold
+   * another: a cursor goes after the link, a selection takes in all of it.
+   */
+  function clearOfReferences() {
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var last = referenceAround(end);
+    var first = start === end ? last : referenceAround(start);
+    if (last) end = last.to;
+    if (first) start = textarea.selectionStart === textarea.selectionEnd ? end : first.from;
+    if (first || last) textarea.setSelectionRange(start, end);
+  }
+
   function cite(slug, pages) {
-    var at = placed ? textarea.selectionEnd : textarea.value.length;
+    // A selection was made by somebody, or by a mark waiting for its source.
+    var chosen = placed || textarea.selectionStart !== textarea.selectionEnd;
+    var at = chosen ? textarea.selectionEnd : textarea.value.length;
     var cleaned = pages.replace(/[[\]\n|]/g, '').trim();
     var code = '[[cite:' + slug + (cleaned === '' ? '' : '|' + cleaned) + ']]';
     var start = textarea.selectionStart;
@@ -158,9 +186,13 @@
           askForPages(entry, item.slug);
           return;
         }
-        var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd).trim();
+        clearOfReferences();
         // A selection becomes the display text, so linking a name already in
-        // the prose reads naturally.
+        // the prose reads naturally. One already linked is linked anew.
+        var selected = textarea.value
+          .slice(textarea.selectionStart, textarea.selectionEnd)
+          .replace(/\[\[[^\]\n|]*\|?([^\]\n]*)\]\]/g, '$1')
+          .trim();
         var display = selected !== '' ? selected : item.title;
         insertAtCursor('[[' + item.reference + '|' + display.replace(/[\]\n]/g, '') + ']]');
         if (search) search.value = '';
@@ -281,12 +313,18 @@
       },
     );
     var letter = /[\p{L}\p{N}]/u;
-    var at = prose.indexOf(name);
-    while (
-      at !== -1 &&
-      (letter.test(prose.charAt(at - 1)) || letter.test(prose.charAt(at + name.length)))
-    ) {
-      at = prose.indexOf(name, at + 1);
+    // The server says which one it meant: "York" may also stand in "New York".
+    // The text can have moved since, so it is the nearest one to that place.
+    var at = -1;
+    for (var next = prose.indexOf(name); next !== -1; next = prose.indexOf(name, next + 1)) {
+      var isWhole =
+        !letter.test(prose.charAt(next - 1)) && !letter.test(prose.charAt(next + name.length));
+      if (
+        isWhole &&
+        (at === -1 || Math.abs(next - event.detail.at) < Math.abs(at - event.detail.at))
+      ) {
+        at = next;
+      }
     }
     if (at === -1) return;
     textarea.setSelectionRange(at, at + name.length);
@@ -317,6 +355,7 @@
     noteButton.addEventListener('click', function () {
       // A selection becomes the note's text, for a sentence that turned out to
       // belong at the foot of the page.
+      clearOfReferences();
       var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
       // Inside the bracket, ready to type.
       insertAtCursor('^[' + selected + ']', 1);
@@ -579,7 +618,7 @@
     function fill() {
       var term = input.value.trim();
       var kind = kindSource ? kindSource.value : fixedKind;
-      var query = kind + ' ' + term;
+      var query = kind + '\u0000' + term;
 
       // Typing a slug that was just picked would otherwise re-query on every
       // keystroke that changes nothing.

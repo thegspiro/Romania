@@ -48,8 +48,9 @@
         {{ linkForm('/admin/source-links/remove', source.id, 'Stop keeping', '', source.title) }}
       {% else %}
         {{ linkForm('/admin/source-links', source.id, 'Keep', 'linked', source.title) }}
+        {# Not beside "Stop keeping": hiding a kept source would forget that it was kept. #}
+        {{ linkForm('/admin/source-links', source.id, 'Not relevant', 'hidden', source.title) }}
       {% endif %}
-      {{ linkForm('/admin/source-links', source.id, 'Not relevant', 'hidden', source.title) }}
     </div>
   </li>
 {% endmacro %}
@@ -209,6 +210,7 @@
                 class="link-button"
                 data-needs-script
                 data-link-text="{{ name.text }}"
+                data-link-at="{{ name.at }}"
                 data-link-reference="{{ name.kind }}:{{ name.slug }}"
                 aria-label="Link {{ name.text }} to {{ name.title }}"
                 hidden
