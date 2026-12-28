@@ -1,0 +1,18 @@
+{#
+  The notes of one text. `rendered` is what renderProse returned: a note is
+  citeproc output already through sanitizeCitationHtml, or the author's own
+  words through markdown-it with HTML disabled.
+#}
+{% if rendered.footnotes.length > 0 %}
+  <section class="footnotes-section">
+    <h2>Notes</h2>
+    <ol class="footnotes">
+      {% for note in rendered.footnotes %}
+        <li id="fn-{{ note.number }}">
+          {{ note.html | safe }}
+          <a href="#fnref-{{ note.number }}" class="footnote-back" aria-label="Back to text">↩</a>
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+{% endif %}

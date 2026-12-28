@@ -54,6 +54,24 @@ export async function rebuildMarks(
   );
 }
 
+/**
+ * Hands the notes of an item about to be deleted to whatever else holds a copy
+ * of their marks. The rest go with the item, by the foreign key.
+ */
+export async function keepCopiedMarkNotes(
+  connection: PoolConnection,
+  itemId: number,
+): Promise<void> {
+  await execute(
+    connection,
+    `UPDATE writing_mark_note n
+       JOIN writing_mark wm ON wm.code = n.code AND wm.content_item_id <> n.content_item_id
+        SET n.content_item_id = wm.content_item_id
+      WHERE n.content_item_id = ?`,
+    [itemId],
+  );
+}
+
 /** The notes on marks with these codes, by code. */
 export async function findMarkNotes(
   db: Pool | PoolConnection,
@@ -128,6 +146,30 @@ export async function listOpenMarks(
     context: String(row.context),
     note: (row.note as string | null) ?? null,
   }));
+}
+
+/**
+ * Notes whose mark is no longer in any text: finished, or cut and not yet
+ * pasted. An earlier version of the text still names them.
+ */
+export async function listFinishedMarkNotes(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+): Promise<{ itemKind: string; slug: string; code: string; note: string }[]> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<
+    RowDataPacket & { item_kind: string; slug: string; code: string; note: string }
+  >(
+    db,
+    `SELECT ci.kind AS item_kind, ci.slug, n.code, n.note
+       FROM writing_mark_note n
+       JOIN content_item ci ON ci.id = n.content_item_id
+      WHERE ${visible.sql}
+        AND NOT EXISTS (SELECT 1 FROM writing_mark wm WHERE wm.code = n.code)
+      ORDER BY ci.title ASC, ci.id ASC, n.code ASC`,
+    visible.params,
+  );
+  return rows.map(({ item_kind, slug, code, note }) => ({ itemKind: item_kind, slug, code, note }));
 }
 
 /**

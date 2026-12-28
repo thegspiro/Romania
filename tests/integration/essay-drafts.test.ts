@@ -68,15 +68,19 @@ describe.skipIf(!available)('essay working copies', () => {
     };
   }
 
+  /** The number a window would hold after the last autosave. */
+  const seenVersion = async (): Promise<number> =>
+    (await findDraft(harness.pool, id))?.version ?? 0;
+
   function save(
     bodyMarkdown: string,
-    seen: { base?: number; version?: number } | null,
+    seen: { base?: number; version?: number; status?: string } | null,
   ): ReturnType<typeof postForm> {
     return postForm(harness, `/admin/essays/${id}`, admin, {
       _csrf: csrf,
       title: 'Chapter One',
       visibility: 'public',
-      status: 'draft',
+      status: seen?.status ?? 'draft',
       bodyMarkdown,
       ...(seen === null
         ? {}
@@ -88,7 +92,7 @@ describe.skipIf(!available)('essay working copies', () => {
     await makeEntity(harness.pool, 'person', 'Ion Iliescu', 'public');
     const result = await autosave('Half a sentence about [[person:ion-iliescu]]');
 
-    expect(result.json).toMatchObject({ saved: true, version: 1, outdated: false });
+    expect(result.json).toMatchObject({ saved: true, outdated: false });
     expect((await stored()).bodyMarkdown).toBe('The saved text.');
     expect(await countEssayRevisions(harness.pool, id)).toBe(1);
     expect(
@@ -142,12 +146,12 @@ describe.skipIf(!available)('essay working copies', () => {
     expect(page.body).toContain('Typed but not saved.');
     expect(page.body).toContain('value="A working title"');
     expect(page.body).toContain('This is your working copy');
-    expect(page.body).toContain('name="draftVersion" value="1"');
+    expect(page.body).toContain(`name="draftVersion" value="${await seenVersion()}"`);
   });
 
   it('turns the working copy into the essay when a version is saved', async () => {
     await autosave('Finished sentence.');
-    const result = await save('Finished sentence.', { version: 1 });
+    const result = await save('Finished sentence.', { version: await seenVersion() });
 
     expect(result.location).toBe(`/admin/essays/${id}/edit?msg=essay_updated`);
     expect((await stored()).bodyMarkdown).toBe('Finished sentence.');
@@ -238,20 +242,56 @@ describe.skipIf(!available)('essay working copies', () => {
 
   it('discards a working copy on request, but not one that has moved on', async () => {
     await autosave('One.');
-    await autosave('Two.', { version: 1 });
+    const first = await seenVersion();
+    await autosave('Two.', { version: first });
 
     const stale = await postForm(harness, `/admin/essays/${id}/draft/discard`, admin, {
       _csrf: csrf,
-      draftVersion: '1',
+      draftVersion: String(first),
     });
     expect(stale.location).toContain('msg=draft_changed');
     expect((await findDraft(harness.pool, id))?.bodyMarkdown).toBe('Two.');
 
     await postForm(harness, `/admin/essays/${id}/draft/discard`, admin, {
       _csrf: csrf,
-      draftVersion: '2',
+      draftVersion: String(await seenVersion()),
     });
     expect(await findDraft(harness.pool, id)).toBeNull();
+  });
+
+  it('does not take a new working copy for one that was discarded', async () => {
+    await autosave('One.');
+    const discarded = await seenVersion();
+    await postForm(harness, `/admin/essays/${id}/draft/discard`, admin, {
+      _csrf: csrf,
+      draftVersion: String(discarded),
+    });
+    await autosave('Typed afterwards.');
+
+    // The other window still shows the first copy, and tries all three.
+    expect((await autosave('Old window.', { version: discarded })).statusCode).toBe(409);
+    expect((await save('Old window.', { version: discarded })).statusCode).toBe(409);
+    await postForm(harness, `/admin/essays/${id}/draft/discard`, admin, {
+      _csrf: csrf,
+      draftVersion: String(discarded),
+    });
+    expect((await findDraft(harness.pool, id))?.bodyMarkdown).toBe('Typed afterwards.');
+  });
+
+  it('asks about a title that is only in another window’s working copy', async () => {
+    await autosave('The saved text.', { title: 'A Better Title' });
+    const conflict = await save('The saved text.', {});
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.body).toContain('A Better Title');
+    expect((await findDraft(harness.pool, id))?.title).toBe('A Better Title');
+  });
+
+  it('asks before an older window takes a status back', async () => {
+    await save('The saved text.', { status: 'final' });
+    const conflict = await save('The saved text.', {});
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.body).toContain('marked “final”');
+    expect((await stored()).status).toBe('final');
   });
 
   it('keeps unsaved typing when an old revision is restored', async () => {

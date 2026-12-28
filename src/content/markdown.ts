@@ -28,6 +28,7 @@ import {
 } from '../citations/render.js';
 import {
   isReferenceKind,
+  isBlankNote,
   noteEnd,
   referenceHref,
   referenceKey,
@@ -336,9 +337,11 @@ function writtenNotePlugin(md: MarkdownIt): void {
     const end = noteEnd(state.src, state.pos);
     if (end === -1 || end >= state.posMax) return false;
 
-    if (!silent) {
+    const content = state.src.slice(state.pos + 2, end);
+    // A note with nothing in it takes no number, here or in the document.
+    if (!silent && !isBlankNote(content)) {
       const token = state.push('written_note', '', 0);
-      token.content = state.src.slice(state.pos + 2, end);
+      token.content = content;
       nested = true;
       try {
         // The full chain rather than the inline rules alone, so quotation

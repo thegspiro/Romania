@@ -103,6 +103,24 @@
       "notes": [
         "He wrote “[sic]” in Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998) [the 1998 printing]."
       ]
+    },
+    {
+      "name": "an unmatched bracket in a page",
+      "markdown": "A.^[See [[cite:hooligan-year|45 [recto]].] B.",
+      "pandoc": "A.^[See @{hooligan-year} [45 \\[recto].] B.",
+      "notes": ["See Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45 [recto."]
+    },
+    {
+      "name": "a bracket written as code",
+      "markdown": "A.^[The sign `[` opens it.] B.^[Then `]` ends it.]",
+      "pandoc": "A.^[The sign `[` opens it.] B.^[Then `]` ends it.]",
+      "notes": ["The sign [ opens it.", "Then ] ends it."]
+    },
+    {
+      "name": "an empty note takes no number",
+      "markdown": "A.^[] B.[[cite:hooligan-year|45]] C `^[]`.",
+      "pandoc": "A. B.[@hooligan-year, 45] C `^[]`.",
+      "notes": ["Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 45."]
     }
   ]
 }

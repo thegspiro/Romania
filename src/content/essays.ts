@@ -24,6 +24,7 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { countWords } from './markdown.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
+import { keepCopiedMarkNotes } from './writing-marks.js';
 import { referenceHref } from './references.js';
 import { findDraft, sameProse } from './drafts.js';
 import { searchableProse } from './writing-marks.js';
@@ -305,7 +306,9 @@ export async function updateEssay(
       // windows loses nothing, and asking about it would teach the operator to
       // click through the question.
       const sameText =
-        existing.title === input.title.trim() && existing.body_markdown === input.bodyMarkdown;
+        existing.title === input.title.trim() &&
+        existing.body_markdown === input.bodyMarkdown &&
+        existing.status === input.status;
       if (highest !== expected.revision && !sameText) {
         throw new EssayConflictError('saved_elsewhere');
       }
@@ -313,7 +316,8 @@ export async function updateEssay(
       if (
         draft !== null &&
         draft.version !== expected.draftVersion &&
-        !sameProse(draft.bodyMarkdown, input.bodyMarkdown)
+        (draft.title.trim() !== input.title.trim() ||
+          !sameProse(draft.bodyMarkdown, input.bodyMarkdown))
       ) {
         throw new EssayConflictError('draft_elsewhere');
       }
@@ -410,6 +414,7 @@ export async function deleteEssay(
     );
     if (Number(referenced?.total ?? 0) > 0) return 'referenced';
 
+    await keepCopiedMarkNotes(connection, id);
     const result = await execute(
       connection,
       `DELETE FROM content_item WHERE id = ? AND kind = 'essay'`,

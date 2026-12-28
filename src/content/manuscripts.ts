@@ -30,7 +30,13 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
+import {
+  isBlankNote,
+  locateNotes,
+  parseReferences,
+  referenceHref,
+  targetKind,
+} from './references.js';
 import { countSourceNeeded, withoutPrivateMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import {
@@ -686,11 +692,12 @@ const PANDOC_SEPARATOR = '<!-- -->';
  * reaches every reader of the document at once.
  */
 export function referencesToPandoc(
-  markdown: string,
+  text: string,
   sectionAnchors: ReadonlyMap<string, string>,
   titles: ReadonlyMap<string, string>,
   citableSlugs: ReadonlySet<string>,
 ): string {
+  const markdown = withoutBlankNotes(text);
   const references = parseReferences(markdown);
   if (references.length === 0) return markdown;
 
@@ -760,6 +767,18 @@ export function referencesToPandoc(
   }
 
   closeCluster();
+  return result + markdown.slice(cursor);
+}
+
+/** Pandoc would print a number with nothing at the foot of the page. */
+function withoutBlankNotes(markdown: string): string {
+  let result = '';
+  let cursor = 0;
+  for (const { start, end } of locateNotes(markdown)) {
+    if (!isBlankNote(markdown.slice(start, end))) continue;
+    result += markdown.slice(cursor, start - 2);
+    cursor = end + 1;
+  }
   return result + markdown.slice(cursor);
 }
 

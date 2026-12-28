@@ -68,6 +68,8 @@ export interface UnlinkedName {
   kind: string;
   slug: string;
   title: string;
+  /** Where in the text it stands, since the same words may stand elsewhere too. */
+  at: number;
 }
 
 export interface SectionMaterial {
@@ -508,7 +510,10 @@ export function findUnlinkedNames(
           const earlier = found.get(record.id);
           if (alreadyLinked.has(record.id) || (earlier !== undefined && earlier.at <= at)) continue;
           const { kind, slug, title } = record;
-          found.set(record.id, { at, name: { text: markdown.slice(at, end), kind, slug, title } });
+          found.set(record.id, {
+            at,
+            name: { text: markdown.slice(at, end), kind, slug, title, at },
+          });
         }
         // Blanked so that a shorter name inside this one is not offered too.
         prose = prose.slice(0, at) + ' '.repeat(needle.length) + prose.slice(end);
