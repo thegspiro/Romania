@@ -1945,3 +1945,119 @@ main.wrap:has(.essay-workspace) {
   font-weight: 700;
   text-decoration: none;
 }
+
+/* --- Reviewing a Word import --------------------------------------------- */
+
+.import-summary {
+  margin: 1.5rem 0;
+}
+
+.import-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 30rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.import-summary dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-form {
+  max-width: none;
+}
+
+.import-pieces {
+  margin: 2rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-piece {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.import-piece > p {
+  margin: 0.35rem 0;
+}
+
+.import-section {
+  padding-left: 1.5rem;
+}
+
+.import-subsection {
+  padding-left: 3rem;
+}
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.import-row .field {
+  margin: 0;
+}
+
+.import-order input {
+  width: 5rem;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface, #fff);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+.import-place select {
+  width: 13rem;
+}
+
+#file[type='file'] {
+  max-width: 100%;
+}
+
+.import-uploads td {
+  overflow-wrap: anywhere;
+}
+
+.import-title {
+  flex: 1 1 18rem;
+}
+
+.import-title input {
+  max-width: none;
+  width: 100%;
+}
+
+.import-piece summary {
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  padding: 0.25rem 0;
+}
+
+.import-slots {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.import-slots label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+  max-width: 45rem;
+  font-family: var(--serif);
+  font-weight: 400;
+}
+
+.import-excerpt {
+  max-width: 45rem;
+  white-space: pre-line;
+}

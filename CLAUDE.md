@@ -354,6 +354,27 @@ browser bundles it. Rules:
   assembled. `publishBuild` asks about the file, not about the text as it is
   now.
 
+**A Word import is a proposal until it is confirmed.** The worker reads the
+file and cuts it into pieces; `createFromImport` creates them, all private, in
+one transaction. Rules:
+
+- The draft lives only on its `word_import` row, and leaves it as soon as it
+  can: the file once it has been read, the proposal once the pieces exist.
+- The worker decides nothing the author should. A quotation without a citation
+  and a note in brackets come back as slots in private-use characters
+  (`worker/jobs/word_import.py` writes them, `fillSlots` settles them).
+  Unticked, a slot leaves the text exactly as the document had it.
+- Every word of the document is in some piece, and a test counts them. A block
+  or inline type nobody handled must still give up its words.
+- A failure is recorded on the row and not raised: the operator is looking at
+  the page, and a retry would read the same bytes the same way.
+
+**An upload's token is checked in the `preHandler`, not by its handler.** A
+multipart form's fields are in its stream, so the hook reads the first file and
+the fields before it, checks `_csrf`, and leaves the file on `request.upload`.
+A handler that calls `request.file()` itself gets nothing, and a form that puts
+`_csrf` after the file is refused.
+
 **Search is a query, not an index.** `src/content/search.ts` spans the kinds
 that the per-kind `?q=` listings leave separate. `db/migrations/0002` records
 why there is no FULLTEXT index -- `innodb_ft_min_token_size` silently drops
@@ -828,6 +849,8 @@ the properties being asserted actually live.
 | Private source links                        | `src/content/source-links.ts`       |
 | Marks: syntax and what others see           | `src/content/marks.ts`              |
 | Lists of marks, private notes               | `src/content/writing-marks.ts`      |
+| Word import: proposal, choices, creation    | `src/content/word-import.ts`        |
+| Reading a .docx into pieces                 | `worker/jobs/word_import.py`        |
 | Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |
 | Line diff for the comparison view           | `src/content/diff.ts`               |

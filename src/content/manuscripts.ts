@@ -72,6 +72,11 @@ export interface ManuscriptRecord {
   href: string;
 }
 
+export interface WordTarget {
+  low: number;
+  high: number;
+}
+
 export interface SectionRecord {
   id: number;
   itemId: number;
@@ -85,6 +90,8 @@ export interface SectionRecord {
   role: SectionRole;
   visibility: Visibility;
   wordCount: number;
+  /** What it is meant to be, or null when nobody has said. */
+  wordTarget: WordTarget | null;
   href: string;
 }
 
@@ -190,6 +197,7 @@ export async function listSections(
   const rows = await queryRows<RowDataPacket>(
     db,
     `SELECT ms.id, ms.content_item_id, ms.position, ms.depth, ms.role, ms.title_override,
+            ms.word_target_low, ms.word_target_high,
             ci.kind, ci.slug, ci.title, ci.visibility,
             COALESCE(ed.word_count, 0) AS word_count
        FROM manuscript_section ms
@@ -212,6 +220,13 @@ export async function listSections(
     role: row.role as SectionRole,
     visibility: row.visibility as Visibility,
     wordCount: Number(row.word_count ?? 0),
+    wordTarget:
+      row.word_target_high === null
+        ? null
+        : {
+            low: Number(row.word_target_low ?? row.word_target_high),
+            high: Number(row.word_target_high),
+          },
     href: referenceHref(String(row.kind), String(row.slug)),
   }));
 }
@@ -310,45 +325,51 @@ function detailParams(input: ManuscriptInput): (string | number | null)[] {
 }
 
 export async function createManuscript(pool: Pool, input: ManuscriptInput): Promise<number> {
-  return withTransaction(pool, async (connection) => {
-    const slug = await uniqueSlug(
-      slugify(input.title),
-      async (candidate) => {
-        const row = await queryOne<RowDataPacket & { id: number }>(
-          connection,
-          `SELECT id FROM content_item WHERE kind = 'manuscript' AND slug = ?`,
-          [candidate],
-        );
-        return row !== null;
-      },
-      'manuscript',
-    );
+  return withTransaction(pool, (connection) => createManuscriptIn(connection, input));
+}
 
-    const result = await execute(
-      connection,
-      `INSERT INTO content_item (kind, slug, title, summary, visibility, noindex, published_at)
-       VALUES ('manuscript', ?, ?, ?, ?, ?, ?)`,
-      [
-        slug,
-        input.title.trim(),
-        text(input.summary),
-        input.visibility,
-        input.noindex ? 1 : 0,
-        input.visibility === 'public' ? new Date() : null,
-      ],
-    );
+/** For a caller filling it in the same transaction. */
+export async function createManuscriptIn(
+  connection: PoolConnection,
+  input: ManuscriptInput,
+): Promise<number> {
+  const slug = await uniqueSlug(
+    slugify(input.title),
+    async (candidate) => {
+      const row = await queryOne<RowDataPacket & { id: number }>(
+        connection,
+        `SELECT id FROM content_item WHERE kind = 'manuscript' AND slug = ?`,
+        [candidate],
+      );
+      return row !== null;
+    },
+    'manuscript',
+  );
 
-    const id = result.insertId;
-    await execute(
-      connection,
-      `INSERT INTO manuscript_detail
-         (content_item_id, subtitle, author_name, degree, institution, submitted_on,
-          abstract_markdown, acknowledgements_markdown, number_sections)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, ...detailParams(input)],
-    );
-    return id;
-  });
+  const result = await execute(
+    connection,
+    `INSERT INTO content_item (kind, slug, title, summary, visibility, noindex, published_at)
+     VALUES ('manuscript', ?, ?, ?, ?, ?, ?)`,
+    [
+      slug,
+      input.title.trim(),
+      text(input.summary),
+      input.visibility,
+      input.noindex ? 1 : 0,
+      input.visibility === 'public' ? new Date() : null,
+    ],
+  );
+
+  const id = result.insertId;
+  await execute(
+    connection,
+    `INSERT INTO manuscript_detail
+       (content_item_id, subtitle, author_name, degree, institution, submitted_on,
+        abstract_markdown, acknowledgements_markdown, number_sections)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, ...detailParams(input)],
+  );
+  return id;
 }
 
 export async function updateManuscript(
@@ -412,50 +433,69 @@ export type AddSectionOutcome =
   | { ok: true; sectionId: number }
   | { ok: false; reason: 'already_present' | 'unknown_item' | 'self' };
 
+export interface SectionOptions {
+  depth?: number;
+  role?: SectionRole;
+  /** The length it is meant to have, in words. */
+  wordTarget?: WordTarget | null;
+}
+
 export async function addSection(
   pool: Pool,
   manuscriptId: number,
   itemId: number,
-  options: { depth?: number; role?: SectionRole } = {},
+  options: SectionOptions = {},
+): Promise<AddSectionOutcome> {
+  return withTransaction(pool, (connection) =>
+    addSectionIn(connection, manuscriptId, itemId, options),
+  );
+}
+
+/** For a caller placing several in one transaction. */
+export async function addSectionIn(
+  connection: PoolConnection,
+  manuscriptId: number,
+  itemId: number,
+  options: SectionOptions = {},
 ): Promise<AddSectionOutcome> {
   if (manuscriptId === itemId) return { ok: false, reason: 'self' };
+  const item = await queryOne<RowDataPacket & { id: number }>(
+    connection,
+    `SELECT id FROM content_item WHERE id = ? AND kind <> 'manuscript'`,
+    [itemId],
+  );
+  if (item === null) return { ok: false, reason: 'unknown_item' };
 
-  return withTransaction(pool, async (connection) => {
-    const item = await queryOne<RowDataPacket & { id: number }>(
-      connection,
-      `SELECT id FROM content_item WHERE id = ? AND kind <> 'manuscript'`,
-      [itemId],
-    );
-    if (item === null) return { ok: false, reason: 'unknown_item' };
+  const existing = await queryOne<RowDataPacket & { id: number }>(
+    connection,
+    'SELECT id FROM manuscript_section WHERE manuscript_item_id = ? AND content_item_id = ?',
+    [manuscriptId, itemId],
+  );
+  if (existing !== null) return { ok: false, reason: 'already_present' };
 
-    const existing = await queryOne<RowDataPacket & { id: number }>(
-      connection,
-      'SELECT id FROM manuscript_section WHERE manuscript_item_id = ? AND content_item_id = ?',
-      [manuscriptId, itemId],
-    );
-    if (existing !== null) return { ok: false, reason: 'already_present' };
+  const last = await queryOne<RowDataPacket & { position: number | null }>(
+    connection,
+    'SELECT MAX(position) AS position FROM manuscript_section WHERE manuscript_item_id = ?',
+    [manuscriptId],
+  );
 
-    const last = await queryOne<RowDataPacket & { position: number | null }>(
-      connection,
-      'SELECT MAX(position) AS position FROM manuscript_section WHERE manuscript_item_id = ?',
-      [manuscriptId],
-    );
-
-    const result = await execute(
-      connection,
-      `INSERT INTO manuscript_section
-         (manuscript_item_id, content_item_id, position, depth, role)
-       VALUES (?, ?, ?, ?, ?)`,
-      [
-        manuscriptId,
-        itemId,
-        Number(last?.position ?? -1) + 1,
-        Math.min(Math.max(options.depth ?? 0, 0), MAX_SECTION_DEPTH),
-        options.role ?? 'body',
-      ],
-    );
-    return { ok: true, sectionId: result.insertId };
-  });
+  const result = await execute(
+    connection,
+    `INSERT INTO manuscript_section
+       (manuscript_item_id, content_item_id, position, depth, role,
+        word_target_low, word_target_high)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      manuscriptId,
+      itemId,
+      Number(last?.position ?? -1) + 1,
+      Math.min(Math.max(options.depth ?? 0, 0), MAX_SECTION_DEPTH),
+      options.role ?? 'body',
+      options.wordTarget?.low ?? null,
+      options.wordTarget?.high ?? null,
+    ],
+  );
+  return { ok: true, sectionId: result.insertId };
 }
 
 export async function removeSection(

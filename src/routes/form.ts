@@ -178,6 +178,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   artifact_deleted: { kind: 'success', text: 'Artifact deleted.' },
   file_uploaded: { kind: 'success', text: 'File uploaded. Derivatives are being generated.' },
 
+  import_saved: { kind: 'success', text: 'Your choices are saved. Nothing is created yet.' },
+  import_created: { kind: 'success', text: 'The pieces are created, all of them private.' },
+  import_discarded: { kind: 'success', text: 'The import is gone.' },
+
   manuscript_created: { kind: 'success', text: 'Manuscript created.' },
   manuscript_updated: { kind: 'success', text: 'Manuscript saved.' },
   manuscript_deleted: { kind: 'success', text: 'Manuscript deleted.' },

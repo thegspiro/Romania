@@ -8,10 +8,17 @@
  * Administrator only. A mark says what the author has not finished, and its
  * note may say why; no public read touches either table.
  */
+import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { execute, queryRows, type Pool, type PoolConnection } from '../db/pool.js';
 import { MARK_KINDS, markContext, parseMarks, type MarkKind } from './marks.js';
 import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
+
+/** A code for a new mark. The editor makes its own the same way. */
+export function newMarkCode(): string {
+  const letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(randomBytes(8), (byte) => letters.charAt(byte % letters.length)).join('');
+}
 
 /** Longest note the column accepts. */
 export const MAX_MARK_NOTE = 2000;

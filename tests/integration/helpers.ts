@@ -171,6 +171,7 @@ export async function truncateContent(pool: Pool): Promise<void> {
     'essay_share',
     'essay_draft',
     'source_link',
+    'word_import',
     'writing_mark_note',
     'writing_mark',
     'essay_revision',

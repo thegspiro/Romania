@@ -40,6 +40,7 @@ from worker.jobs import (
     derivatives,
     geocode,
     manuscript_compile,
+    word_import,
     zotero_sync,
 )
 
@@ -54,6 +55,7 @@ HANDLERS: dict[str, JobHandler] = {
     "place.geocode": geocode.run,
     "backup.run": backup.run,
     "manuscript.compile": manuscript_compile.run,
+    "word.import": word_import.run,
     "zotero.sync": zotero_sync.run,
 }
 

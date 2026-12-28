@@ -57,6 +57,7 @@ import { policyFromConfig } from '../auth/password.js';
 import { actorId, flashFor, parseId, readCheckbox, readString } from './form.js';
 import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
+import { registerAdminWordImportRoutes } from './admin-word-import.js';
 import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
@@ -189,6 +190,7 @@ export async function registerAdminRoutes(
       registerAdminEntityRoutes(admin, context);
       registerAdminEssayRoutes(admin, context);
       registerAdminSourceLinkRoutes(admin, context);
+      registerAdminWordImportRoutes(admin, context);
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
       registerAdminSearchRoutes(admin, context);
@@ -456,7 +458,7 @@ export async function registerAdminRoutes(
         const source = await findSourceById(pool, id, request.viewer);
         if (source === null) throw notFound(`source ${id}`);
 
-        const upload = await request.file();
+        const upload = request.upload;
         if (upload === undefined) throw badRequest('Choose a file to upload.');
 
         let stored;
