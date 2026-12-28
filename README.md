@@ -206,6 +206,26 @@ tie it to its note, so moving the code moves the note.
 What is stored is Markdown either way, so nothing written here depends on this
 editor. Delete next to a linked name and the link goes while the wording stays.
 
+### Tracking your argument
+
+Select a sentence, or put the cursor after one, and press **Claim**. The panel
+beside the text then shows “1 claim in this section”. Open it to:
+
+- add the sources that agree, partly agree or disagree, with pages and a note
+  on what each says. You say where a source stands; it is never guessed;
+- press **Cite** beside one to put its footnote at the claim;
+- **Reword** the claim, which leaves the sentence in the text alone.
+
+To make the same claim in another chapter, press **Claim** there and search for
+it, so its sources are recorded once. **Arguments** in the menu lists every
+claim in reading order, with how many sources are on each side and what is left
+to do. Each source's page lists the claims it is recorded on.
+
+Deleting the sentence keeps the claim, listed as no longer in the text. Claims
+are private: they are in no page, share link, search result, public export or
+compiled document, including the editing copy. A full private export has them in
+`essays/claims.json`.
+
 ### Bringing in a Word document
 
 **Bring in a Word document**, on the Essays and Manuscripts pages, takes a

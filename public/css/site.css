@@ -1721,7 +1721,7 @@ main.wrap:has(.essay-workspace) {
 .writing-tools-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 0.125rem;
   margin-bottom: 0.5rem;
 }
 
@@ -1734,7 +1734,7 @@ main.wrap:has(.essay-workspace) {
   border: 1px solid transparent;
   color: var(--ink);
   font-weight: 600;
-  padding: 0.4rem 0.5rem;
+  padding: 0.4rem;
   font-size: 0.875rem;
   line-height: 1.5;
 }
@@ -1867,7 +1867,8 @@ main.wrap:has(.essay-workspace) {
   display: none;
 }
 
-.tool-menu > ul {
+.tool-menu > ul,
+.tool-menu-panel {
   position: absolute;
   z-index: 3;
   top: 100%;
@@ -1881,7 +1882,8 @@ main.wrap:has(.essay-workspace) {
 }
 
 @media (max-width: 40rem) {
-  .tool-menu > ul {
+  .tool-menu > ul,
+  .tool-menu-panel {
     right: 0;
     left: auto;
   }
@@ -1984,6 +1986,81 @@ main.wrap:has(.essay-workspace) {
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
+}
+
+/* --- Claims --------------------------------------------------------------- */
+
+.tool-menu-panel {
+  width: 20rem;
+  max-width: 90vw;
+}
+
+.tool-menu-panel label,
+.tool-menu-panel input,
+.tool-menu-panel li.muted {
+  display: block;
+  margin: 0.5rem 0.75rem;
+}
+
+.tool-menu-panel label {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+}
+
+.tool-menu-panel input {
+  width: calc(100% - 1.5rem);
+}
+
+.tool-menu-panel ul {
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.claim-wording {
+  margin: 0;
+  font-family: var(--serif);
+}
+
+.claim-side {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.stand-disagrees {
+  color: var(--warn);
+}
+
+.claim-form {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 32rem;
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+
+.claim-form input,
+.claim-form select,
+.claim-form textarea {
+  display: block;
+  width: 100%;
+}
+
+.claim-form button {
+  justify-self: start;
+}
+
+.claims-table .count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.claims-table td:first-child {
+  min-width: 16rem;
 }
 
 /* --- Reviewing a Word import --------------------------------------------- */

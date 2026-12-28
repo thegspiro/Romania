@@ -25,6 +25,7 @@ import {
 } from '../db/pool.js';
 import { ANONYMOUS, canView, visibilityFilter, type Viewer } from './visibility.js';
 import { blockAnchorsFor, WITHHELD_LABEL } from './markdown.js';
+import { rebuildClaimPlaces } from './claims.js';
 import { rebuildMarks } from './writing-marks.js';
 import {
   extractContext,
@@ -98,6 +99,7 @@ export async function rebuildReferences(
   markdown: string,
 ): Promise<RebuildResult> {
   await rebuildMarks(connection, itemId, markdown);
+  await rebuildClaimPlaces(connection, itemId, markdown);
 
   const references = parseReferences(markdown);
   const targets = await resolveTargets(connection, references);

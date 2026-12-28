@@ -83,6 +83,73 @@
   {% endif %}
 </details>
 
+{% if material.claims.length > 0 %}
+<details class="material-list" data-list="claims" data-starts-folded>
+  <summary>{{ material.claims.length }} claim{{ 's' if material.claims.length != 1 }} in this section</summary>
+  <ul>
+    {% for claim in material.claims %}
+      <li data-claim="{{ claim.code }}" tabindex="-1">
+        <p class="claim-wording">{{ claim.wording }}</p>
+        {% for side in claim.sides %}
+          <p class="claim-side stand-{{ side.position }}">{{ positionLabels[side.position] }}</p>
+          <ul>
+            {% for source in side.sources %}
+              <li>
+                {{ sourceHead(source) }}
+                <p class="material-detail">
+                  {% if source.pages %}Pages {{ source.pages }}{% else %}No page given{% endif %}
+                  {%- if side.position == 'disagrees' and not source.cited %} · not cited where you claim this{% endif %}
+                </p>
+                {% if source.note %}<p class="mark-note">{{ source.note }}</p>{% endif %}
+                <div class="material-actions">
+                  <button type="button" class="link-button" data-needs-script data-cite="{{ source.slug }}" data-pages="{{ source.pages }}" data-cite-at="{{ claim.code }}" aria-label="Cite {{ source.title }} at this claim" hidden>Cite</button>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endfor %}
+        {% if claim.sources.length == 0 %}<p class="material-detail">No sources yet.</p>{% endif %}
+        <details class="material-more" data-more="claim-source-{{ claim.code }}">
+          <summary>Add a source</summary>
+          <form method="post" action="/admin/claims/{{ claim.code }}/sources" class="claim-form" data-material-action data-keep="source-{{ claim.code }}">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="returnTo" value="/admin/essays/{{ essay.id }}/edit" />
+            <label>Source
+              <input type="text" name="sourceSlug" list="claim-sources-{{ claim.code }}" autocomplete="off"
+                     placeholder="Start typing its title" required data-slug-picker="source" />
+            </label>
+            <datalist id="claim-sources-{{ claim.code }}"></datalist>
+            <label>Position
+              <select name="position">
+                {% for position in ['agrees', 'partly', 'disagrees'] %}<option value="{{ position }}">{{ positionLabels[position] }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Pages <input type="text" name="pages" maxlength="190" placeholder="45-47" /></label>
+            <label>What it says <textarea name="note" rows="2" maxlength="5000"></textarea></label>
+            <button type="submit">Add</button>
+          </form>
+        </details>
+        <details class="material-more" data-more="claim-wording-{{ claim.code }}">
+          <summary>Reword</summary>
+          <form method="post" action="/admin/claims/{{ claim.code }}" class="claim-form" data-material-action data-keep="wording-{{ claim.code }}">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="returnTo" value="/admin/essays/{{ essay.id }}/edit" />
+            <label>The claim in your words <textarea name="wording" rows="3" maxlength="1000" required>{{ claim.wording }}</textarea></label>
+            <label>Private note <textarea name="note" rows="2" maxlength="5000">{{ claim.note }}</textarea></label>
+            <button type="submit">Save claim</button>
+          </form>
+        </details>
+        <div class="material-actions">
+          <button type="button" class="link-button" data-needs-script data-go-to-claim="{{ claim.code }}" hidden>Go to</button>
+          <button type="button" class="link-button" data-needs-script data-drop-claim="{{ claim.code }}" hidden>Take out of the text</button>
+          <a href="/admin/arguments/{{ claim.code }}" target="_blank" rel="noopener">Open claim</a>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+
 <details class="material-list" data-list="related" open>
   <summary>Related sources <span class="muted">{{ material.related.length }}</span></summary>
   {% if material.related.length == 0 %}

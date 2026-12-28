@@ -39,10 +39,16 @@
     }
   }
 
+  /** Open unless folded, except a list that asks to start as one line. */
+  function isOpen(list, folded) {
+    var choice = folded[list.getAttribute('data-list')];
+    return choice === undefined ? !list.hasAttribute('data-starts-folded') : choice === false;
+  }
+
   function restore() {
     var folded = readFolded();
     panel.querySelectorAll('[data-list]').forEach(function (list) {
-      list.open = folded[list.getAttribute('data-list')] !== true;
+      list.open = isOpen(list, folded);
     });
     panel.querySelectorAll('[data-more]').forEach(function (more) {
       more.open = expanded[more.getAttribute('data-more')] === true;
@@ -97,16 +103,30 @@
       },
       body: fields.toString(),
     }).then(function (response) {
-      if (!response.ok) throw new Error('refused');
+      if (!response.ok) throw Object.assign(new Error('refused'), { status: response.status });
       return response;
     });
+  }
+
+  /** A form in the panel with something typed in it that has not been sent. */
+  function isTyped(form) {
+    return Array.from(form.elements).some(function (field) {
+      if (field.matches('input[type="text"], textarea')) return field.value !== field.defaultValue;
+      return false;
+    });
+  }
+
+  /** Whether somebody is in the middle of one of the panel's own forms. */
+  function isBusy() {
+    var form = document.activeElement && document.activeElement.closest('form[data-keep]');
+    return Boolean(form && panel.contains(form));
   }
 
   function refresh(force) {
     window.clearTimeout(timer);
     // Somebody is typing a page number in the panel. Replacing it would take
     // the field away; closing the field asks for a refresh.
-    if (panel.querySelector('.cite-pages')) return Promise.resolve();
+    if (panel.querySelector('.cite-pages') || (!force && isBusy())) return Promise.resolve();
 
     var paragraph = currentParagraph();
     var key = paragraph + '\u0000' + textarea.value;
@@ -125,13 +145,20 @@
       })
       .then(function (html) {
         // A slower, older answer must not replace a newer one.
-        if (mine !== request || panel.querySelector('.cite-pages')) {
+        if (mine !== request || panel.querySelector('.cite-pages') || (!force && isBusy())) {
           lastSent = '';
           return;
         }
+        var typed = Array.from(panel.querySelectorAll('form[data-keep]')).filter(isTyped);
         // Rendered by this site's own template with escaping on.
         panel.innerHTML = html;
+        // A half-written note outlives the list around it.
+        typed.forEach(function (form) {
+          var fresh = panel.querySelector('[data-keep="' + form.getAttribute('data-keep') + '"]');
+          if (fresh) fresh.replaceWith(form);
+        });
         restore();
+        if (wantedClaim) openClaim(wantedClaim);
         say('');
       })
       .catch(function () {
@@ -139,6 +166,29 @@
         say('This list could not be updated. It will try again as you write.');
       });
   }
+
+  // The claim to show once the list that holds it has arrived.
+  var wantedClaim = '';
+
+  /** Moves the keyboard there only for a claim that was clicked. */
+  function openClaim(code, focus) {
+    var entry = panel.querySelector('[data-claim="' + code + '"]');
+    if (!entry) return false;
+    wantedClaim = '';
+    entry.closest('[data-list]').open = true;
+    entry.scrollIntoView({ block: 'nearest' });
+    if (focus) entry.focus({ preventScroll: true });
+    return true;
+  }
+
+  textarea.addEventListener('claim:open', function (event) {
+    if (openClaim(event.detail.code, event.detail.focus)) return;
+    wantedClaim = event.detail.code;
+    refresh(true);
+  });
+
+  // Leaving a form lets the lists catch up with what was written meanwhile.
+  panel.addEventListener('focusout', schedule);
 
   function schedule() {
     window.clearTimeout(timer);
@@ -167,6 +217,7 @@
     input.type = 'text';
     input.placeholder = '45 or 45-47';
     input.maxLength = 190;
+    input.value = button.getAttribute('data-pages') || '';
     label.appendChild(input);
     var add = document.createElement('button');
     add.type = 'button';
@@ -185,7 +236,11 @@
     }
     function cite() {
       row.remove();
-      tell('editor:cite', { slug: button.getAttribute('data-cite'), pages: input.value });
+      tell('editor:cite', {
+        slug: button.getAttribute('data-cite'),
+        pages: input.value,
+        claim: button.getAttribute('data-cite-at'),
+      });
     }
     add.addEventListener('click', cite);
     cancel.addEventListener('click', function () {
@@ -211,6 +266,12 @@
     var button = event.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-cite')) askForPages(button);
+    if (button.hasAttribute('data-go-to-claim')) {
+      tell('editor:claim', { code: button.getAttribute('data-go-to-claim') });
+    }
+    if (button.hasAttribute('data-drop-claim')) {
+      tell('editor:claim', { code: button.getAttribute('data-drop-claim'), remove: true });
+    }
     if (button.hasAttribute('data-link-reference')) {
       tell('editor:link', {
         text: button.getAttribute('data-link-text'),
@@ -229,7 +290,14 @@
     var name = list ? list.getAttribute('data-list') : null;
     post(form.getAttribute('action'), new URLSearchParams(new FormData(form)), 'application/json')
       .then(function () {
-        if (!panel.contains(form)) form.reset();
+        // Sent, so there is nothing left in it to keep.
+        if (panel.contains(form)) {
+          form.removeAttribute('data-keep');
+          var more = form.closest('[data-more^="claim-"]');
+          if (more) expanded[more.getAttribute('data-more')] = false;
+        } else {
+          form.reset();
+        }
         return refresh(true);
       })
       .then(function () {
@@ -238,7 +306,11 @@
         var summary = name && panel.querySelector('[data-list="' + name + '"] > summary');
         if (summary) summary.focus();
       })
-      .catch(function () {
+      .catch(function (error) {
+        if (error.status === 409) {
+          say('That source is already on this claim. Open the claim to change what it says.');
+          return;
+        }
         say('That could not be saved. Choose an item from the list and try again.');
       });
   });

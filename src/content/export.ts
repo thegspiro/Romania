@@ -39,6 +39,7 @@ import {
   GOVERNMENT_TEXT_FIELDS,
   type GovernmentRecord,
 } from './government-records.js';
+import { listClaims } from './claims.js';
 import { listFinishedMarkNotes, listOpenMarks } from './writing-marks.js';
 import { listArtifacts } from './artifacts.js';
 import { ENTITY_KINDS, findEntityBySlug, listEntities, type EntityKind } from './entities.js';
@@ -218,6 +219,20 @@ async function exportEssays(pool: Pool, viewer: Viewer, directory: string): Prom
       after: null,
     }));
     await writeUtf8(join(target, 'marks.json'), JSON.stringify([...marks, ...finished], null, 2));
+    const claims = (await listClaims(pool, viewer)).map((claim) => ({
+      claim: claim.wording,
+      code: claim.code,
+      note: claim.note,
+      madeIn: claim.places.map(({ title, context }) => ({ title, after: context })),
+      sources: claim.sources.map(({ slug, title, position, pages, note }) => ({
+        source: slug,
+        title,
+        position,
+        pages,
+        note,
+      })),
+    }));
+    await writeUtf8(join(target, 'claims.json'), JSON.stringify(claims, null, 2));
   }
   return written;
 }
@@ -491,6 +506,7 @@ async function exportEntities(
 /** Only a private export has these files, so only its README names them. */
 const PRIVATE_ROWS =
   '\n| `essays/marks.json`        | What is still unfinished: marks in the text and the private notes on them, and the notes of finished ones |' +
+  '\n| `essays/claims.json`       | Your claims, where each is made, and which sources agree or disagree; the code is the one after `my-claim:` in the text |' +
   '\n| `sources/links.json`       | Sources kept with a chapter, or linked to a person, organization, place or event; "hidden" means marked not relevant to that chapter |';
 
 function readme(summary: ExportSummary): string {

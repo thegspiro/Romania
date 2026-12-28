@@ -262,7 +262,44 @@
     placed = true;
   });
 
+  /** Where a claim's code is, with the space before it, or null. */
+  function claimAt(code) {
+    var at = textarea.value.indexOf('[[my-claim:' + code + ']]');
+    if (at === -1) return null;
+    var from = at;
+    while (/[ \t]/.test(textarea.value.charAt(from - 1))) from -= 1;
+    return { from: from, at: at, to: at + code.length + 13 };
+  }
+
+  function select(from, to) {
+    placed = true;
+    textarea.focus();
+    textarea.setSelectionRange(from, to);
+  }
+
+  textarea.addEventListener('editor:claim', function (event) {
+    var claim = claimAt(event.detail.code);
+    if (!claim) return;
+    if (event.detail.remove) {
+      // Everywhere this section makes it, since the panel shows it once.
+      for (; claim; claim = claimAt(event.detail.code)) {
+        // The space goes too, unless words follow straight after.
+        var next = textarea.value.charAt(claim.to);
+        select(next === '' || /[\s.,;:!?)\]]/.test(next) ? claim.from : claim.at, claim.to);
+        insertAtCursor('');
+      }
+      return;
+    }
+    select(claim.from, claim.from);
+    // Lets the writing page follow; the text has not changed.
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   textarea.addEventListener('editor:cite', function (event) {
+    // Beside a claim, the footnote belongs with the sentence that makes it and
+    // not wherever the cursor was left.
+    var claim = event.detail.claim ? claimAt(event.detail.claim) : null;
+    if (claim) select(claim.from, claim.from);
     cite(event.detail.slug, event.detail.pages);
   });
 
@@ -328,17 +365,31 @@
 
   // --- Marks on unfinished places -------------------------------------------
 
-  var markMenu = document.getElementById('mark-menu');
-  if (markMenu && window.crypto && window.crypto.getRandomValues) {
-    markMenu.hidden = false;
+  // Long enough that two marks in a dissertation never share a note.
+  function newCode() {
+    var letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+    return Array.from(window.crypto.getRandomValues(new Uint8Array(8)), function (value) {
+      return letters.charAt(value % letters.length);
+    }).join('');
+  }
 
-    // Long enough that two marks in a dissertation never share a note.
-    var newCode = function () {
-      var letters = 'abcdefghijkmnpqrstuvwxyz23456789';
-      return Array.from(window.crypto.getRandomValues(new Uint8Array(8)), function (value) {
-        return letters.charAt(value % letters.length);
-      }).join('');
-    };
+  /** Escape and a click elsewhere close a menu, as they would anywhere. */
+  function closable(menu) {
+    menu.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary').focus();
+      event.preventDefault();
+    });
+    document.addEventListener('click', function (event) {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  }
+
+  var canCode = Boolean(window.crypto && window.crypto.getRandomValues);
+  var markMenu = document.getElementById('mark-menu');
+  if (markMenu && canCode) {
+    markMenu.hidden = false;
 
     markMenu.addEventListener('click', function (event) {
       var button = event.target.closest('[data-mark]');
@@ -357,14 +408,122 @@
           ']]',
       );
     });
-    markMenu.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape' || !markMenu.open) return;
-      markMenu.open = false;
-      markMenu.querySelector('summary').focus();
-      event.preventDefault();
+    closable(markMenu);
+  }
+
+  // --- Claims ----------------------------------------------------------------
+
+  var claimMenu = document.getElementById('claim-menu');
+  var claimSearch = document.getElementById('claim-search');
+  var claimResults = document.getElementById('claim-results');
+  if (claimMenu && claimSearch && claimResults && canCode) {
+    claimMenu.hidden = false;
+    closable(claimMenu);
+
+    /** Puts a claim after the selected words, or after the sentence so far. */
+    var placeClaim = function (code) {
+      claimMenu.open = false;
+      var at = placed ? textarea.selectionEnd : textarea.value.length;
+      // Past the full stop and the footnotes the sentence already has.
+      var rest = /^(?:[.,;:!?'"\u2019\u201d)]|\[\[cite:[^\]\n]*\]\])*/.exec(
+        textarea.value.slice(at),
+      );
+      at += rest[0].length;
+      var before = textarea.value.charAt(at - 1);
+      textarea.setSelectionRange(at, at);
+      insertAtCursor((before === '' || /\s/.test(before) ? '' : ' ') + '[[my-claim:' + code + ']]');
+      textarea.dispatchEvent(new CustomEvent('claim:open', { detail: { code: code } }));
+    };
+
+    claimMenu.querySelector('[data-claim-new]').addEventListener('click', function () {
+      var code = newCode();
+      var end = placed ? textarea.selectionEnd : textarea.value.length;
+      var start = placed ? textarea.selectionStart : end;
+      var selected = textarea.value.slice(start, end);
+      var stop = /^[.!?]?/.exec(textarea.value.slice(end))[0];
+      var body = new URLSearchParams();
+      body.set('_csrf', csrf);
+      body.set('selected', selected.trim() === '' ? '' : selected + stop);
+      body.set('before', textarea.value.slice(0, end) + stop);
+      claimMenu.open = false;
+      var finish = function () {
+        placeClaim(code);
+      };
+      // Placed either way: a claim the server has not heard of is recorded
+      // from the text when the chapter is saved.
+      fetch('/admin/claims/' + code + '/start', {
+        method: 'POST',
+        credentials: 'same-origin',
+        redirect: 'error',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CSRF-Token': csrf,
+          Accept: 'application/json',
+        },
+        body: body.toString(),
+      }).then(finish, finish);
     });
-    document.addEventListener('click', function (event) {
-      if (!markMenu.contains(event.target)) markMenu.open = false;
+
+    var claimTimer = null;
+    var claimRequest = 0;
+    var searchClaims = function () {
+      claimRequest += 1;
+      var mine = claimRequest;
+      fetch('/admin/claim-search?q=' + encodeURIComponent(claimSearch.value), {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error('refused');
+          return response.json();
+        })
+        .then(function (found) {
+          if (mine !== claimRequest) return;
+          claimResults.textContent = '';
+          // Until there is a claim there is nothing to search.
+          claimMenu.querySelector('[data-claim-again]').hidden =
+            found.total === 0 && claimSearch.value === '';
+          found.claims.forEach(function (claim) {
+            var entry = document.createElement('li');
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = claim.wording;
+            var where = document.createElement('span');
+            where.className = 'muted';
+            where.textContent = claim.where;
+            button.appendChild(where);
+            button.addEventListener('click', function () {
+              placeClaim(claim.code);
+            });
+            entry.appendChild(button);
+            claimResults.appendChild(entry);
+          });
+          if (found.claims.length < found.total || found.total === 0) {
+            var more = document.createElement('li');
+            more.className = 'muted small';
+            more.textContent =
+              found.total === 0
+                ? 'No claim says that.'
+                : found.total - found.claims.length + ' more. Type to narrow it down.';
+            claimResults.appendChild(more);
+          }
+        })
+        .catch(function () {
+          claimMenu.querySelector('[data-claim-again]').hidden = false;
+          claimResults.textContent = 'Your claims could not be searched. Try again.';
+        });
+    };
+    claimMenu.addEventListener('toggle', function () {
+      if (!claimMenu.open) return;
+      claimSearch.value = '';
+      searchClaims();
+    });
+    claimSearch.addEventListener('input', function () {
+      window.clearTimeout(claimTimer);
+      claimTimer = window.setTimeout(searchClaims, 200);
+    });
+    claimSearch.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') event.preventDefault();
     });
   }
 
@@ -439,10 +598,14 @@
 (function () {
   'use strict';
 
-  var inputs = document.querySelectorAll('input[data-slug-picker]');
-  if (inputs.length === 0) return;
+  var ready = new WeakSet();
 
-  Array.prototype.forEach.call(inputs, function (input) {
+  // Fields come and go with the panel beside the text, so each is set up when
+  // it is first used.
+  document.addEventListener('focusin', function (event) {
+    var input = event.target;
+    if (!input.matches('input[data-slug-picker]') || ready.has(input)) return;
+    ready.add(input);
     var datalist = document.getElementById(input.getAttribute('list') || '');
     if (!datalist) return;
 

@@ -174,6 +174,12 @@ export function creatorSummary(names: readonly CslName[] | undefined): string {
   return `${surnames[0] ?? ''} et al.`;
 }
 
+/** "Tismaneanu, 2003", or whichever half is known. */
+export function sourceByline(csl: CslItem, year: number | null): string {
+  const who = creatorSummary(csl.author ?? csl.editor);
+  return [who, year === null ? '' : String(year)].filter((part) => part !== '').join(', ');
+}
+
 // --- Dates -----------------------------------------------------------------
 
 const NUMERIC_DATE = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/;

@@ -1,0 +1,59 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}Arguments{% endblock %}
+
+{% block adminContent %}
+  <h1>Arguments</h1>
+
+  <p class="muted">
+    What you claim, where, and which sources stand on each side, as last saved.
+    Only you see this. None of it is ever printed.
+  </p>
+
+  <nav class="mark-filter" aria-label="Which claims">
+    <a href="/admin/arguments"{% if chosen == '' %} aria-current="page"{% endif %}>Everything ({{ total }})</a>
+    {% for option in filters %}
+      <a href="/admin/arguments?show={{ option.filter }}"{% if chosen == option.filter %} aria-current="page"{% endif %}>{{ option.label }} ({{ option.count }})</a>
+    {% endfor %}
+  </nav>
+
+  {% if rows.length == 0 %}
+    <p class="empty">
+      {% if chosen %}No claims like that.{% else %}No claims yet. While writing,
+      select a sentence and press <strong>Claim</strong> above the text.{% endif %}
+    </p>
+  {% else %}
+      <table class="data-table claims-table">
+        <thead>
+          <tr>
+            <th scope="col">Claim</th>
+            <th scope="col">Where</th>
+            <th scope="col" class="count">Agrees</th>
+            <th scope="col" class="count">Partly</th>
+            <th scope="col" class="count">Disagrees</th>
+            <th scope="col">To do</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><a href="/admin/arguments/{{ row.code }}">{{ row.wording }}</a></td>
+              <td>
+                {% for place in row.where %}
+                  <a href="{{ place.href }}">{{ place.title }}</a>{{ ', ' if not loop.last }}
+                {% else %}
+                  <span class="muted">No longer in the text</span>
+                {% endfor %}
+              </td>
+              {% for count in row.counts %}<td class="count">{{ count }}</td>{% endfor %}
+              <td>
+                {% if row.toDo == 'answer' %}<strong>Answer the disagreement</strong>
+                {% elif row.toDo == 'sources' %}<strong>Find sources</strong>
+                {% else %}<span class="muted">Nothing</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+  {% endif %}
+{% endblock %}

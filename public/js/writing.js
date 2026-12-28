@@ -178,6 +178,16 @@
           );
           break;
 
+        case 'claim':
+          stand(
+            token.from,
+            token.to,
+            known.editing
+              ? mark('flag w-claim', 'Claim', 'Your claim', 'mark')
+              : mark('dot w-claim', '\u25c7', 'Your claim', 'mark'),
+          );
+          break;
+
         case 'cite-in-note':
           stand(
             token.from,
@@ -762,7 +772,11 @@
             if (!token) return false;
             event.preventDefault();
             if (token.type === 'mark') openMark(token.code);
-            else if (token.type === 'note') openNote(token);
+            else if (token.type === 'claim') {
+              textarea.dispatchEvent(
+                new CustomEvent('claim:open', { detail: { code: token.code, focus: true } }),
+              );
+            } else if (token.type === 'note') openNote(token);
             else openCitation(token.number);
             return true;
           },
@@ -1266,6 +1280,21 @@
       selection: { anchor: wantedMark.to },
     });
     view.focus();
+  }
+  // And from the Arguments page, to where a claim is made.
+  wanted = /^#claim-([a-z0-9]{1,16})$/.exec(window.location.hash);
+  if (wanted) {
+    var claimed = view.state.field(page).tokens.find(function (token) {
+      return token.type === 'claim' && token.code === wanted[1];
+    });
+    if (claimed) {
+      view.dispatch({
+        effects: kit.EditorView.scrollIntoView(claimed.from, { y: 'center' }),
+        selection: { anchor: claimed.to },
+      });
+      view.focus();
+      textarea.dispatchEvent(new CustomEvent('claim:open', { detail: { code: claimed.code } }));
+    }
   }
   loadNotes();
 })();

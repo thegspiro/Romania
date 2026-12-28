@@ -112,6 +112,17 @@
               <li><button type="button" data-mark="re-edit">Re-edit <span class="muted">Only you see it</span></button></li>
             </ul>
           </details>
+          <details class="tool-menu" id="claim-menu" hidden>
+            <summary class="tool">Claim</summary>
+            <div class="tool-menu-panel">
+              <button type="button" data-claim-new>This sentence is a claim <span class="muted">Or select the words first. Only you see it</span></button>
+              <div data-claim-again hidden>
+              <label for="claim-search">Or make one of your claims again</label>
+              <input type="search" id="claim-search" placeholder="Words from the claim" autocomplete="off" />
+              <ul id="claim-results"></ul>
+              </div>
+            </div>
+          </details>
           <span class="tool-space"></span>
           <button type="button" class="tool" data-format="heading" data-page-only hidden>Heading</button>
           <button type="button" class="tool" data-format="italic" data-page-only hidden>Italic</button>
