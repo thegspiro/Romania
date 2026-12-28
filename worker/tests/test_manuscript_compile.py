@@ -138,9 +138,7 @@ class TestCompile:
             recorded["command"] = command
             recorded["kwargs"] = kwargs
             # Pandoc's job is to write the output file; stand in for it.
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"<h1>Opening Chapter</h1>")
             return Completed()
 
@@ -182,9 +180,7 @@ class TestCompile:
 
         def fake_run(command: list[str], **kwargs: Any) -> Completed:
             recorded["command"] = command
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"%PDF-1.7\n")
             return Completed()
 
@@ -207,9 +203,7 @@ class TestCompile:
 
         def fake_run(command: list[str], **kwargs: Any) -> Completed:
             recorded["command"] = command
-            output = next(
-                arg.split("=", 1)[1] for arg in command if arg.startswith("--output=")
-            )
+            output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--output="))
             Path(output).write_bytes(b"x")
             return Completed()
 
@@ -227,9 +221,7 @@ class TestCompile:
             returncode = 43
             stderr = b"YAML parse exception on line 3"
 
-        monkeypatch.setattr(
-            manuscript_compile.subprocess, "run", lambda *a, **k: Completed()
-        )
+        monkeypatch.setattr(manuscript_compile.subprocess, "run", lambda *a, **k: Completed())
         with pytest.raises(CompileError, match="YAML parse exception"):
             manuscript_compile._compile(config, 10, "html")
 
@@ -243,9 +235,7 @@ class TestCompile:
             returncode = 0
             stderr = b""
 
-        monkeypatch.setattr(
-            manuscript_compile.subprocess, "run", lambda *a, **k: Completed()
-        )
+        monkeypatch.setattr(manuscript_compile.subprocess, "run", lambda *a, **k: Completed())
         with pytest.raises(CompileError, match="produced no file"):
             manuscript_compile._compile(config, 11, "html")
 
@@ -395,6 +385,16 @@ class TestEndToEnd:
         stored = manuscript_compile._compile(make_config(tmp_path), 43, "html")
         assert 'id="fn1"' not in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
 
+    @pytest.mark.parametrize(
+        ("fmt", "raw"),
+        [("html", "`<b>Kept</b>`{=html}"), ("markdown", "\\textsc{Kept}")],
+    )
+    def test_raw_markup_the_format_prints_is_kept(self, tmp_path: Path, fmt: str, raw: str) -> None:
+        stage(tmp_path, 45)
+        (tmp_path / "builds" / "45" / "document.md").write_text(f"One.^[{raw}]\n", encoding="utf-8")
+        stored = manuscript_compile._compile(make_config(tmp_path), 45, fmt)
+        assert "Kept" in (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+
     def test_an_empty_note_inside_another_goes_too(self, tmp_path: Path) -> None:
         stage(tmp_path, 44)
         (tmp_path / "builds" / "44" / "document.md").write_text(
@@ -428,9 +428,7 @@ class TestImages:
 
     LISTED = [{"src": "/files/1/web", "storageKey": "files/ab/cd/photo", "extension": "png"}]
 
-    def test_word_output_embeds_listed_images_and_describes_the_rest(
-        self, tmp_path: Path
-    ) -> None:
+    def test_word_output_embeds_listed_images_and_describes_the_rest(self, tmp_path: Path) -> None:
         picture = self._stage(tmp_path, 50, self.LISTED)
         stored = manuscript_compile._compile(make_config(tmp_path), 50, "docx")
 
@@ -456,9 +454,7 @@ class TestImages:
         with pytest.raises(CompileError, match="/files/1/web is missing"):
             manuscript_compile._compile(make_config(tmp_path), 52, "docx")
 
-    def test_a_build_staged_before_images_were_listed_still_compiles(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_build_staged_before_images_were_listed_still_compiles(self, tmp_path: Path) -> None:
         self._stage(tmp_path, 53, [])
         (tmp_path / "builds" / "53" / "images.json").unlink()
         assert manuscript_compile._compile(make_config(tmp_path), 53, "docx")["byte_size"] > 0
