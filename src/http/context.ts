@@ -7,6 +7,7 @@
  * token, or a script tag without a nonce that then gets "fixed" by loosening
  * the policy -- so they are supplied centrally rather than per route.
  */
+import type { MultipartFile } from '@fastify/multipart';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config.js';
 import type { SessionRecord } from '../auth/session.js';
@@ -23,6 +24,8 @@ declare module 'fastify' {
     cspNonce: string;
     /** Token every state-changing request must echo back. See `csrf.ts`. */
     csrfToken: string;
+    /** The file in a multipart form, its token already checked. */
+    upload: MultipartFile | undefined;
   }
 }
 
