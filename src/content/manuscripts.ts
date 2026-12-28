@@ -40,6 +40,7 @@ import {
 import { countSourceNeeded, withoutPrivateMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import {
+  codeBlockRanges,
   countWords,
   imageSources,
   locateTimelineBlocks,
@@ -772,10 +773,17 @@ export function referencesToPandoc(
 
 /** Pandoc would print a number with nothing at the foot of the page. */
 function withoutBlankNotes(markdown: string): string {
+  const blank = locateNotes(markdown).filter(({ start, end }) =>
+    isBlankNote(markdown.slice(start, end)),
+  );
+  if (blank.length === 0) return markdown;
+  // In a sample of code it is what the sample shows, not a note.
+  const code = codeBlockRanges(markdown);
+
   let result = '';
   let cursor = 0;
-  for (const { start, end } of locateNotes(markdown)) {
-    if (!isBlankNote(markdown.slice(start, end))) continue;
+  for (const { start, end } of blank) {
+    if (code.some((block) => block.start <= start && end <= block.end)) continue;
     result += markdown.slice(cursor, start - 2);
     cursor = end + 1;
   }

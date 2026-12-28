@@ -149,6 +149,13 @@ describe('written notes', () => {
     expect(countWords('Two words.^[Three more words.]')).toBe(5);
   });
 
+  it('keeps an empty note that a sample of code shows', () => {
+    const kept = '~~~text\nPress ^[] here.\n~~~\n\n    ^[]\n\n````\n^[ ]\n`````';
+    expect(referencesToPandoc(`A^[].\n\n${kept}\n\nB^[].`, new Map(), new Map(), new Set())).toBe(
+      `A.\n\n${kept}\n\nB.`,
+    );
+  });
+
   it('finds notes with references and escapes inside them', () => {
     const text = 'a^[b [[cite:x|1]] \\] c] d^[e]';
     expect(locateNotes(text).map(({ start, end }) => text.slice(start, end))).toEqual([
