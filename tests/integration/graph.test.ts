@@ -1143,6 +1143,10 @@ describe.skipIf(!available)('relational browsing', () => {
       const page = await harness.app.inject({ method: 'GET', url: '/essays/chapter-one' });
       expect(page.body).toContain('data-graph-url="/graph/essays/chapter-one.json"');
       expect(page.body).toContain('Relationships between them (1)');
+      // The bibliography names the book without linking to it, so the list does.
+      expect(page.body).toContain('Sources cited here (1)');
+      expect(page.body).toContain('href="/sources/my-book"');
+      expect(page.body).not.toContain('href="/sources/their-book"');
       expect(page.body).not.toContain('Network in year');
       expect(page.body).not.toContain('Person Three');
     });

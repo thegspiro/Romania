@@ -112,7 +112,7 @@
   {# The sources in the drawing, for a reader without it. #}
   {% if graphSources and graphSources.items.length > 0 %}
     <details class="graph-sources">
-      <summary>Sources cited in these entries ({{ graphSources.items.length }})</summary>
+      <summary>{{ 'Sources cited here' if kind == 'essay' else 'Sources cited in these entries' }} ({{ graphSources.items.length }})</summary>
       <ul class="connection-list">
         {% for source in graphSources.items %}
           <li>
