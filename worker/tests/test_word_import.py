@@ -345,6 +345,15 @@ class TestOtherQuotationMarks:
         # Whatever is made of the slots, no word is there twice.
         assert piece["body"].count("the clerk wrote") == 3
 
+    @pytest.mark.parametrize("ending", ["—", " —", "–", "", "."])
+    def test_a_german_quotation_that_breaks_off(self, tmp_path: Path, ending: str) -> None:
+        [piece] = proposal_of(
+            f"# One\n\nShe said „{LONG} [the three soldiers there] and then{ending}“ and left.\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+        assert "[the three soldiers there]" in piece["body"]
+
     def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
         long = "a b c d e f g h"
         [piece] = proposal_of(
