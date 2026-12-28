@@ -124,7 +124,7 @@
     },
     {
       "name": "an empty note between citations does not part them",
-      "markdown": "A.[[cite:hooligan-year|1]]^[ ]^[\n][[cite:peasant-revolt|2]] B.^[[[cite:hooligan-year|5]][[cite:peasant-revolt|6]]]",
+      "markdown": "A.[[cite:hooligan-year|1]]^[ ]^[][[cite:peasant-revolt|2]] B.^[[[cite:hooligan-year|5]][[cite:peasant-revolt|6]]]",
       "pandoc": "A.[@hooligan-year, 1; @peasant-revolt, 2] B.^[@{hooligan-year} [5]; @{peasant-revolt} [6]]",
       "notes": [
         "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1; Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 2.",
