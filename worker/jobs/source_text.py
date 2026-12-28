@@ -125,6 +125,7 @@ class _Reader(HTMLParser):
         self._open: list[tuple[dict[str, Any], int]] = []
         self._text: list[str] = []
         self._sup: list[str] | None = None
+        self._sup_linked = False
         self._note = False
         self._stack: list[str] = []
         # The depth at which something being passed over began.
@@ -172,6 +173,9 @@ class _Reader(HTMLParser):
                 self._keep = "h1"
         elif tag == "sup" and not self._note:
             self._sup = []
+            self._sup_linked = "a" in self._stack
+        elif tag == "a" and self._sup is not None:
+            self._sup_linked = True
         elif tag in CELLS and "".join(self._text).strip() != "":
             self._add(" | ")
 
@@ -235,7 +239,11 @@ class _Reader(HTMLParser):
         self._sup = None
         if not NOTE_NUMBER.match(raised):
             self._text.append(raised)
-        elif raised.strip() in POWERS and MEASURE.search("".join(self._text)[-12:]):
+        elif (
+            not self._sup_linked
+            and raised.strip() in POWERS
+            and MEASURE.search("".join(self._text)[-12:])
+        ):
             self._text.append(POWERS[raised.strip()])
 
     def _end_block(self) -> None:

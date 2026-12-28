@@ -50,10 +50,13 @@ class TestPages:
             page(
                 "1",
                 "<p>It covered 200 m<sup>2</sup> and 5km<sup>3</sup>.<sup>2</sup> "
-                "For him<sup>2</sup> too.</p>",
+                "For him<sup>2</sup> too. The well was 5 m<sup><a href='#n2'>2</a></sup> deep, "
+                "the other 6 m<a href='#n3'><sup>3</sup></a>.</p>",
             )
         )
-        assert found["pages"][0]["body"] == "It covered 200 m² and 5km³. For him too."
+        assert found["pages"][0]["body"] == (
+            "It covered 200 m² and 5km³. For him too. The well was 5 m deep, the other 6 m."
+        )
 
     def test_pictures_contents_and_scripts_are_left_behind(self) -> None:
         found = read(
