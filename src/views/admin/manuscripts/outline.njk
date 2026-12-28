@@ -38,139 +38,129 @@
   </div>
 
   <p class="muted">
-    {{ sections.length }} section{{ 's' if sections.length != 1 }} ·
-    {{ wordCount }} words · {{ ui.badge(manuscript.visibility) }}
+    {{ outline.length }} piece{{ 's' if outline.length != 1 }} ·
+    {{ wordCount }} words ·
+    {% if openMarks > 0 %}<a href="/admin/to-finish">{{ openMarks }} open mark{{ 's' if openMarks != 1 }}</a> ·{% endif %}
+    {{ ui.badge(manuscript.visibility) }}
   </p>
 
+  <div class="outline-layout">
   <section>
     <h2>Outline</h2>
 
-    {% if sections.length == 0 %}
-      <p class="empty">Nothing in this manuscript yet. Add an essay below.</p>
+    {% if outline.length == 0 %}
+      <p class="empty">Nothing in this manuscript yet. Add a piece from the list.</p>
     {% else %}
-      <table class="data-table outline-table">
-        <thead>
-          <tr>
-            <th scope="col">Section</th>
-            <th scope="col">Depth</th>
-            <th scope="col">Role</th>
-            <th scope="col">Words</th>
-            <th scope="col"><span class="visually-hidden">Order</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for section in sections %}
-            <tr>
-              <td>
-                <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ section.id }}" class="outline-form">
-                  <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <p class="hint">
+        A piece takes its sections with it.
+        <span data-needs-script hidden>Drag it by the handle, further right to put it under the piece above.</span>
+        The arrows move it up, down, out and in.
+      </p>
+    {% endif %}
+      <ol class="outline" id="outline" data-csrf="{{ csrfToken }}" data-manuscript="{{ manuscript.id }}">
+        {% for piece in outline %}
+          <li id="piece-{{ piece.id }}" class="outline-piece outline-depth-{{ piece.depth }}" data-id="{{ piece.id }}" data-depth="{{ piece.depth }}">
+            <div class="outline-row">
+              <span class="outline-handle" data-needs-script draggable="true" aria-hidden="true" hidden>⠿</span>
+              <div class="outline-title">
+                <a href="{{ piece.editHref }}">{{ piece.title }}</a>
+                {% if piece.role != 'body' %}<span class="muted small">{{ roleLabels[piece.role] }}</span>{% endif %}
+                {% if piece.visibility != 'public' %}<span class="badge badge-private">Private</span>{% endif %}
+              </div>
+              <div class="outline-progress">
+                {% if piece.status %}<span class="outline-status">{{ statusLabels[piece.status] }}</span>{% endif %}
+                <span>
+                  {{ piece.totalWords }}
+                  {%- if piece.wordTarget %} of {{ piece.wordTarget.low }}{% if piece.wordTarget.high != piece.wordTarget.low %}–{{ piece.wordTarget.high }}{% endif %}{% endif %}
+                  words
+                  {%- if piece.wordTarget and piece.totalWords > piece.wordTarget.high %}, {{ piece.totalWords - piece.wordTarget.high }} over{% endif %}
+                </span>
+                {% if piece.wordTarget %}<progress max="{{ piece.wordTarget.low }}" value="{{ piece.totalWords if piece.totalWords < piece.wordTarget.low else piece.wordTarget.low }}" aria-label="Written of its target"></progress>{% endif %}
+                {% if piece.marks > 0 %}<span>{{ piece.marks }} open mark{{ 's' if piece.marks != 1 }}</span>{% endif %}
+              </div>
+              <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ piece.id }}/move" class="outline-steps">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <button type="submit" name="direction" value="up" aria-label="Move {{ piece.title }} up">↑</button>
+                <button type="submit" name="direction" value="down" aria-label="Move {{ piece.title }} down">↓</button>
+                <button type="submit" name="direction" value="out" aria-label="Move {{ piece.title }} out one level">←</button>
+                <button type="submit" name="direction" value="in" aria-label="Move {{ piece.title }} under the piece above">→</button>
+              </form>
+            </div>
+            <details class="outline-change">
+              <summary>Change<span class="visually-hidden"> {{ piece.title }}</span></summary>
+              <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ piece.id }}" class="stacked-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <p class="field">
+                  <label for="title-{{ piece.id }}">Title in this manuscript</label>
+                  <input type="text" id="title-{{ piece.id }}" name="titleOverride" maxlength="500"
+                         value="{{ piece.title if piece.title != piece.ownTitle else '' }}" placeholder="{{ piece.ownTitle }}" />
+                </p>
+                <p class="field">
+                  <label for="role-{{ piece.id }}">Part of the document</label>
+                  <select id="role-{{ piece.id }}" name="role">
+                    {% for role in roles %}<option value="{{ role }}"{% if piece.role == role %} selected{% endif %}>{{ roleLabels[role] }}</option>{% endfor %}
+                  </select>
+                </p>
+                <p class="field outline-target">
+                  <label for="low-{{ piece.id }}">Words it should have, from</label>
+                  <input type="number" id="low-{{ piece.id }}" name="targetLow" min="1" max="1000000" value="{{ piece.wordTarget.low if piece.wordTarget }}" />
+                  <label for="high-{{ piece.id }}">to</label>
+                  <input type="number" id="high-{{ piece.id }}" name="targetHigh" min="1" max="1000000" value="{{ piece.wordTarget.high if piece.wordTarget }}" />
+                  {% if piece.hasSections %}<span class="hint">Its sections count towards it.</span>{% endif %}
+                </p>
+                <button type="submit">Save</button>
+              </form>
+              <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ piece.id }}/delete" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <button type="submit" class="link-button">Take out of the outline</button>
+                <span class="muted small">The text stays{% if piece.hasSections %}, and its sections move up a level{% endif %}.</span>
+              </form>
+            </details>
+          </li>
+        {% endfor %}
+      </ol>
 
-                  <span class="outline-indent outline-depth-{{ section.depth }}">
-                    <a href="{{ section.href }}?manuscript={{ manuscript.slug }}">{{ section.title }}</a>
-                    {% if section.visibility != 'public' %}
-                      <span class="badge badge-private">Private</span>
-                    {% endif %}
-                  </span>
-
-                  <label class="visually-hidden" for="title-{{ section.id }}">Title in this manuscript</label>
-                  <input
-                    type="text"
-                    id="title-{{ section.id }}"
-                    name="titleOverride"
-                    value="{{ section.title if section.title != section.ownTitle else '' }}"
-                    placeholder="{{ section.ownTitle }}"
-                  />
-              </td>
-              <td>
-                <label class="visually-hidden" for="depth-{{ section.id }}">Depth</label>
-                <select id="depth-{{ section.id }}" name="depth">
-                  {% for level in range(0, maxDepth + 1) %}
-                    <option value="{{ level }}"{% if section.depth == level %} selected{% endif %}>{{ level }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td>
-                <label class="visually-hidden" for="role-{{ section.id }}">Role</label>
-                <select id="role-{{ section.id }}" name="role">
-                  {% for role in roles %}
-                    <option value="{{ role }}"{% if section.role == role %} selected{% endif %}>
-                      {{ role | replace('_', ' ') }}
-                    </option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="link-button">Save</button>
-                </form>
-              </td>
-              <td>
-                {{ section.wordCount }}
-                {% if section.wordTarget %}
-                  <span class="muted small">
-                    of {{ section.wordTarget.low }}{% if section.wordTarget.high != section.wordTarget.low %}–{{ section.wordTarget.high }}{% endif %}
-                  </span>
-                {% endif %}
-              </td>
-              <td class="row-actions">
-                <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ section.id }}/move" class="inline-form">
-                  <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-                  <input type="hidden" name="direction" value="up" />
-                  <button type="submit" class="link-button" aria-label="Move {{ section.title }} earlier">↑</button>
-                </form>
-                <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ section.id }}/move" class="inline-form">
-                  <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-                  <input type="hidden" name="direction" value="down" />
-                  <button type="submit" class="link-button" aria-label="Move {{ section.title }} later">↓</button>
-                </form>
-                <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections/{{ section.id }}/delete" class="inline-form">
-                  <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-                  <button type="submit" class="link-button danger">Remove</button>
-                </form>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    {% if outline.length > 0 %}
+      <details class="version-names">
+        <summary>Name this version of the whole manuscript</summary>
+        <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/version-name" class="filter-form">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          <label for="version-name">Name</label>
+          <input type="text" id="version-name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
+          <button type="submit">Name it</button>
+        </form>
+        <p class="hint">
+          Every piece above gets the name on its last saved version. You find it
+          again in each piece’s history.
+        </p>
+      </details>
     {% endif %}
   </section>
 
-  <section>
-    <h2>Add a section</h2>
-    {% if available.length == 0 %}
-      <p class="empty">Every essay is already in this manuscript.</p>
+  <section class="outline-unplaced">
+    <h2>Not in this outline</h2>
+    {% if unplaced.length == 0 %}
+      <p class="empty">Every piece is placed.</p>
     {% else %}
-      <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections" class="filter-form">
-        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-
-        <label>
-          Essay
-          <select id="itemId" name="itemId" required>
-            {% for essay in available %}
-              <option value="{{ essay.id }}">{{ essay.title }}</option>
-            {% endfor %}
-          </select>
-        </label>
-
-        <label>
-          Depth
-          <select id="depth" name="depth">
-            {% for level in range(0, maxDepth + 1) %}
-              <option value="{{ level }}">{{ level }}</option>
-            {% endfor %}
-          </select>
-        </label>
-
-        <label>
-          Role
-          <select id="role" name="role">
-            {% for role in roles %}
-              <option value="{{ role }}"{% if role == 'body' %} selected{% endif %}>{{ role | replace('_', ' ') }}</option>
-            {% endfor %}
-          </select>
-        </label>
-
-        <button type="submit">Add</button>
-      </form>
+      <ul id="unplaced">
+        {% for piece in unplaced %}
+          <li data-item="{{ piece.id }}">
+            <span class="outline-handle" data-needs-script draggable="true" aria-hidden="true" hidden>⠿</span>
+            <div>
+              <a href="/admin/essays/{{ piece.id }}/edit">{{ piece.title }}</a>
+              <span class="muted small">{{ piece.wordCount }} words{% if piece.isElsewhere %}, in another manuscript{% endif %}</span>
+            </div>
+            <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+              <input type="hidden" name="itemId" value="{{ piece.id }}" />
+              <button type="submit" class="link-button" aria-label="Add {{ piece.title }} at the end">Add</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
     {% endif %}
   </section>
+  </div>
 
   <section id="parts">
     <h2>Front and back matter</h2>
@@ -337,4 +327,8 @@
       </table>
     {% endif %}
   </section>
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="/assets/js/outline.js"></script>
 {% endblock %}

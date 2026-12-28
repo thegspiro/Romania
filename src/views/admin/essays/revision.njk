@@ -15,6 +15,23 @@
     {%- if revision.source == 'restore' %}, restored from revision {{ revision.restoredFrom }}{% endif %}
   </p>
 
+  <section class="version-names">
+    {% for name in names %}
+      <form method="post" action="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}/name" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <input type="hidden" name="remove" value="{{ name }}" />
+        <strong>{{ name }}</strong>
+        <button type="submit" class="link-button" aria-label="Remove the name {{ name }}">Remove</button>
+      </form>
+    {% endfor %}
+    <form method="post" action="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}/name" class="filter-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <label for="name">{{ 'Another name' if names.length else 'Name this version' }}</label>
+      <input type="text" id="name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
+      <button type="submit">Name it</button>
+    </form>
+  </section>
+
   {% if titleChanged %}
     <div class="flash flash-info">
       <p>Title changed from “{{ previous.title }}” to “{{ revision.title }}”.</p>

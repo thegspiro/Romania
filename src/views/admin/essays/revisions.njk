@@ -18,6 +18,16 @@
       Restoring one writes a new revision rather than rewinding, so nothing here is ever lost.
     </p>
 
+    {% if named.length > 0 %}
+      <h2>Named versions</h2>
+      <ul class="mark-list">
+        {% for version in named %}
+          <li><a href="/admin/essays/{{ essay.id }}/revisions/{{ version.number }}">{{ version.names | join(', ') }}</a> <span class="muted small">revision {{ version.number }}</span></li>
+        {% endfor %}
+      </ul>
+      <h2>Every version</h2>
+    {% endif %}
+
     <table class="data-table">
       <thead>
         <tr>
@@ -39,6 +49,9 @@
               {% if revision.revisionNumber == currentRevision %}
                 <span class="badge badge-public">Current</span>
               {% endif %}
+              {% if names[revision.revisionNumber] %}
+                <div class="small">{{ names[revision.revisionNumber] | join(', ') }}</div>
+              {% endif %}
               {% if revision.source == 'restore' %}
                 <div class="muted small">Restored from revision {{ revision.restoredFrom }}</div>
               {% endif %}
@@ -50,7 +63,7 @@
             <td>{{ revision.status | replace('_', ' ') }}</td>
             <td class="numeric">{{ revision.wordCount }}</td>
             <td class="row-actions">
-              <a href="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}">Compare</a>
+              <a href="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}">Compare or name</a>
               {% if revision.revisionNumber != currentRevision %}
                 <form
                   method="post"

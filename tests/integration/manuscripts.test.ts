@@ -34,7 +34,6 @@ import {
   findManuscriptById,
   listPlacementsOf,
   listSections,
-  moveSection,
   navigationFor,
   updateSection,
 } from '../../src/content/manuscripts.js';
@@ -42,6 +41,7 @@ import { requestBuild, stagingKey } from '../../src/content/builds.js';
 import { insertFileObject } from '../../src/files/repository.js';
 import { createArtifact, attachFile } from '../../src/content/artifacts.js';
 import { resolveStoragePath, storeBuffer } from '../../src/files/storage.js';
+import { stepBranch } from '../../src/content/outline.js';
 import { ANONYMOUS, adminViewer } from '../../src/content/visibility.js';
 
 const STORAGE_ROOT = '/tmp/dissertation-manuscript-test-files';
@@ -216,14 +216,15 @@ describe.skipIf(!available)('manuscripts', () => {
       const { manuscriptId } = await mixedManuscript();
       const before = await listSections(harness.pool, manuscriptId, admin);
       const middle = before[1]!;
+      await updateSection(harness.pool, manuscriptId, middle.id, { depth: 0 });
 
-      expect(await moveSection(harness.pool, manuscriptId, middle.id, 'up')).toBe(true);
+      expect(await stepBranch(harness.pool, manuscriptId, middle.id, 'up')).toBe('moved');
       const after = await listSections(harness.pool, manuscriptId, admin);
       expect(after[0]?.id).toBe(middle.id);
       expect(after.map((section) => section.position)).toEqual([0, 1, 2]);
 
       // Moving past the end is refused rather than silently ignored.
-      expect(await moveSection(harness.pool, manuscriptId, middle.id, 'up')).toBe(false);
+      expect(await stepBranch(harness.pool, manuscriptId, middle.id, 'up')).toBe('unchanged');
     });
 
     it('clamps depth to the maximum rather than storing a deeper value', async () => {

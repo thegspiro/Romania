@@ -7,6 +7,12 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http/server.js';
+import {
+  MAX_REVISION_NAME,
+  listRevisionNames,
+  nameRevision,
+  removeRevisionName,
+} from '../content/revision-names.js';
 import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { isVisibility } from '../content/visibility.js';
@@ -631,6 +637,7 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
     if (essay === null) throw notFound(`essay ${id}`);
 
     const revisions = await listEssayRevisions(pool, id);
+    const names = await listRevisionNames(pool, id);
 
     return renderPage(
       config,
@@ -640,6 +647,9 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       {
         essay,
         revisions,
+        names: Object.fromEntries(names),
+        named: [...names].reverse().map(([number, given]) => ({ number, names: given })),
+        maxNameLength: MAX_REVISION_NAME,
         // The newest revision is the current text, so there is nothing to
         // restore it to and the listing says so rather than offering a
         // button that would do nothing.
@@ -673,6 +683,8 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       {
         essay,
         revision,
+        names: (await listRevisionNames(pool, id)).get(number) ?? [],
+        maxNameLength: MAX_REVISION_NAME,
         previous,
         summary: diff?.summary ?? null,
         hunks: diff === null ? null : collapseUnchanged(diff.lines),
@@ -680,8 +692,27 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         statusChanged: previous !== null && previous.status !== revision.status,
         isCurrent: revision.revisionNumber === (await countEssayRevisions(pool, id)),
       },
-      { noindex: true },
+      { noindex: true, flash: flashFor(request) },
     );
+  });
+
+  /** Gives a version a name, or takes one away. The version is not touched. */
+  admin.post('/admin/essays/:id/revisions/:revision/name', async (request, reply) => {
+    const id = parseId(request);
+    const number = parseId(request, 'revision');
+    if ((await findEssayById(pool, id, request.viewer)) === null) throw notFound(`essay ${id}`);
+    if ((await findEssayRevision(pool, id, number)) === null) {
+      throw notFound(`essay ${id} revision ${number}`);
+    }
+
+    const at = `/admin/essays/${id}/revisions/${number}`;
+    const removed = readString(request.body, 'remove');
+    if (removed !== '') {
+      await removeRevisionName(pool, id, number, removed);
+      return reply.redirect(`${at}?msg=version_name_removed`);
+    }
+    const named = await nameRevision(pool, id, number, readString(request.body, 'name'));
+    return reply.redirect(`${at}?msg=${named ? 'version_named' : 'version_name_missing'}`);
   });
 
   /**
