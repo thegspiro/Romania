@@ -355,19 +355,21 @@
         if (last && cut.from <= last.to) last.to = Math.max(last.to, cut.to);
         else merged.push({ from: cut.from, to: cut.to });
       });
-    if (typed) {
-      merged.forEach(function (cut) {
-        if (cut.from <= typed.at && typed.at <= cut.to && typed.text) {
-          cut.insert = typed.text;
-          typed.text = null;
-        }
-      });
-    }
+    var place = typed
+      ? merged.find(function (cut) {
+          return cut.from <= typed.at && typed.at <= cut.to;
+        })
+      : null;
+    if (place) place.insert = typed.text;
     var changes = state.changes(merged);
+    // After what was typed, or where the cut was.
+    var end = place
+      ? changes.mapPos(place.from, -1) + typed.text.length
+      : changes.mapPos(cuts[0].from);
     return [
       {
         changes: changes,
-        selection: { anchor: changes.mapPos(cuts[0].from, typed ? 1 : -1) },
+        selection: { anchor: end },
         userEvent: deleting ? 'delete' : 'input',
         scrollIntoView: true,
       },
