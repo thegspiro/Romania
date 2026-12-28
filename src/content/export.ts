@@ -29,7 +29,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
-import { visibilityFilter, type Viewer } from './visibility.js';
+import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 import { listEssays } from './essays.js';
 import { listSources } from './sources.js';
 import {
@@ -207,7 +207,12 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
       // `citableCsl` rather than the stored record, so a Pandoc run over this
       // file prints the same footnote for a government record as the site
       // does. It is still plain CSL-JSON.
-      items.push({ ...source.citableCsl, id: source.slug });
+      const csl = { ...source.citableCsl, id: source.slug };
+      // The editor promises that private notes are never shown publicly, and
+      // the note lives in the CSL record as well as in its own column.
+      if (!isAdmin(viewer)) delete csl.note;
+      const notes = isAdmin(viewer) ? source.notes : null;
+      items.push(csl);
 
       // Archive, call number and the operator's notes are what make a record
       // findable again in a reading room. CSL carries the first two; `notes`
@@ -217,7 +222,7 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
         source.archive !== null ||
         source.archiveLocation !== null ||
         source.callNumber !== null ||
-        source.notes !== null ||
+        notes !== null ||
         source.fileObjectId !== null ||
         source.government !== null
       ) {
@@ -228,7 +233,7 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
           archive_location: source.archiveLocation,
           call_number: source.callNumber,
           accessed_on: source.accessedOn,
-          notes: source.notes,
+          notes,
           // CREST, FOIA, cable, FRUS and NARA identifiers have no CSL home
           // either. Keyed by the column names, which say what each one is.
           government_record: governmentExport(source.government),
@@ -432,7 +437,7 @@ application that produced them.
 | -------------------------- | ----------------------------------------------------- |
 | \`essays/*.md\`              | Prose, Markdown with YAML front matter                |
 | \`sources/references.json\`  | The bibliography as CSL-JSON — import into Zotero, or pass to Pandoc with \`--bibliography\` |
-| \`sources/provenance.json\`  | Archive, call number and notes, which CSL cannot carry |
+| \`sources/provenance.json\`  | Archive and call number${summary.audience === 'admin' ? ', and private notes' : ''}, which CSL cannot carry |
 | \`entities/<kind>/*.md\`     | People, organizations, places and events              |
 | \`artifacts/artifacts.json\` | The artifact catalogue, with each file's SHA-256 and storage key |
 | \`artifacts/*.md\`           | Transcriptions, where one has been typed               |

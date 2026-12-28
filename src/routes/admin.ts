@@ -145,7 +145,9 @@ function formValuesFrom(source: SourceRecord): Record<string, unknown> {
     url: source.url ?? '',
     doi: csl.DOI ?? '',
     isbn: csl.ISBN ?? '',
-    note: source.notes ?? '',
+    // An import puts its note in the CSL record and leaves the column empty.
+    // Shown here, it is kept by a save instead of being erased by one.
+    note: source.notes ?? csl.note ?? '',
     government: governmentFormValues(source.government),
   };
 }

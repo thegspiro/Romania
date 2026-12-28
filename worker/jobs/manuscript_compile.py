@@ -14,8 +14,12 @@ in. The safest worker is one that makes no decisions about who may see what.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
 import logging
+import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,7 +29,7 @@ import pymysql
 
 from worker.config import Config
 from worker.db import fetch_one, transaction
-from worker.storage import StorageObjectNotFound, create_backend
+from worker.storage import Backend, StorageObjectNotFound, create_backend
 
 LOGGER = logging.getLogger("worker.manuscript")
 
@@ -49,6 +53,15 @@ CSL_STYLE_FALLBACK = Path(__file__).resolve().parents[2] / "src" / "citations" /
     "chicago-notes-bibliography.csl"
 
 
+IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"
+
+# Formats that carry the pictures themselves. A .tex or .md file is text and
+# has nowhere to put them, so those keep the address the prose was written with.
+IMAGE_FORMATS = frozenset({"pdf", "docx", "html"})
+
+IMAGE_MIME_TYPES = {"jpg": "image/jpeg", "png": "image/png"}
+
+
 class CompileError(RuntimeError):
     """Pandoc could not produce the document."""
 
@@ -60,6 +73,54 @@ def _style_path() -> Path:
     if CSL_STYLE_FALLBACK.is_file():
         return CSL_STYLE_FALLBACK
     raise CompileError("The Chicago CSL style is missing from the image.")
+
+
+def _prepare_images(
+    backend: Backend, build_id: int, fmt: str, workspace: Path
+) -> Path:
+    """Makes the document's images local and returns the map the filter reads.
+
+    The web application has already decided which images this audience may see
+    and named the stored file behind each; this only fetches those files.
+    """
+    try:
+        listed = json.loads(
+            backend.read_bytes(f"builds/{build_id}/images.json").decode("utf-8")
+        )
+    except StorageObjectNotFound:
+        # A build staged before images were listed.
+        listed = []
+
+    directory = workspace / "images"
+    directory.mkdir()
+    mapping: dict[str, str] = {}
+
+    for index, image in enumerate(listed):
+        extension = str(image["extension"])
+        if extension not in IMAGE_MIME_TYPES:
+            raise CompileError(f"unknown image type {extension!r} for build {build_id}")
+
+        target = directory / f"image-{index}.{extension}"
+        try:
+            fetched = backend.fetch_to_file(str(image["storageKey"]), target)
+        except StorageObjectNotFound as error:
+            raise CompileError(f"the file behind {image['src']} is missing") from error
+
+        if fmt == "html":
+            # The page is downloaded as one file, so its pictures go inside it.
+            encoded = base64.b64encode(fetched.read_bytes()).decode("ascii")
+            mapping[image["src"]] = f"data:{IMAGE_MIME_TYPES[extension]};base64,{encoded}"
+            continue
+
+        if fetched != target:
+            # Local storage hands back the stored file, whose name is a hash
+            # with no extension; Word and TeX need one.
+            shutil.copyfile(fetched, target)
+        mapping[image["src"]] = str(target)
+
+    map_file = workspace / "image-map.json"
+    map_file.write_text(json.dumps(mapping), encoding="utf-8")
+    return map_file
 
 
 def run(
@@ -151,12 +212,19 @@ def _compile(config: Config, build_id: int, fmt: str) -> dict[str, Any]:
             # rather than shipping a multi-gigabyte TeX Live.
             command.append("--pdf-engine=tectonic")
 
+        environment = None
+        if fmt in IMAGE_FORMATS:
+            map_file = _prepare_images(backend, build_id, fmt, Path(workspace))
+            command.append(f"--lua-filter={IMAGE_FILTER}")
+            environment = {**os.environ, "DSP_IMAGE_MAP": str(map_file)}
+
         LOGGER.info("running pandoc for build %s -> %s", build_id, fmt)
         # No shell: the argument list goes straight to execve, so nothing in a
         # title or a path can be read as a shell metacharacter.
         completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
             command,
             capture_output=True,
+            env=environment,
             timeout=PANDOC_TIMEOUT_SECONDS,
             check=False,
         )

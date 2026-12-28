@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCslItem,
+  carryUneditedCsl,
   creatorSummary,
   formatCreators,
   formatCslDate,
@@ -9,6 +10,7 @@ import {
   parseCreators,
   parseCslDate,
   parseStoredCslItem,
+  type CslItem,
   type SourceFormInput,
 } from '../../src/citations/csl.js';
 
@@ -170,6 +172,77 @@ describe('parseStoredCslItem', () => {
 
   it('rejects a record with no id or type', () => {
     expect(() => parseStoredCslItem({ title: 'T' })).toThrow();
+  });
+});
+
+describe('carryUneditedCsl', () => {
+  const stored = parseStoredCslItem({
+    id: 'x',
+    type: 'book',
+    title: 'T',
+    author: [
+      { family: 'Gaulle', 'non-dropping-particle': 'de', given: 'Charles' },
+      { family: 'King', given: 'Martin', suffix: 'Jr.' },
+    ],
+    issued: { 'date-parts': [[1940], [1944]], circa: true },
+    'original-date': { 'date-parts': [[1939]] },
+    'collection-number': '12',
+    publisher: 'P',
+  });
+  const unchanged: CslItem = {
+    id: 'x',
+    type: 'book',
+    title: 'T',
+    author: parseCreators(formatCreators(stored.author)),
+    issued: parseCslDate(formatCslDate(stored.issued))!,
+    publisher: 'P',
+  };
+
+  it('reads every part of a name back', () => {
+    expect(stored.author?.[0]).toMatchObject({ 'non-dropping-particle': 'de' });
+    expect(stored.author?.[1]).toMatchObject({ suffix: 'Jr.' });
+  });
+
+  it('gives back the stored record when nothing was edited', () => {
+    expect(carryUneditedCsl(unchanged, stored)).toEqual(stored);
+  });
+
+  it('lets an edited date and name win, keeping the untouched name whole', () => {
+    const merged = carryUneditedCsl(
+      {
+        ...unchanged,
+        issued: parseCslDate('1941')!,
+        author: parseCreators('King, Martin\nPop, Ion'),
+      },
+      stored,
+    );
+    expect(merged.issued).toEqual({ 'date-parts': [[1941]] });
+    expect(merged.author).toEqual([
+      { family: 'King', given: 'Martin', suffix: 'Jr.' },
+      { family: 'Pop', given: 'Ion' },
+    ]);
+  });
+
+  it('keeps an organization whose comma the form spaces differently', () => {
+    const archive = parseStoredCslItem({
+      id: 'x',
+      type: 'book',
+      author: [{ literal: 'Archives,Bucharest' }],
+    });
+    const saved: CslItem = {
+      id: 'x',
+      type: 'book',
+      author: parseCreators(formatCreators(archive.author)),
+    };
+    expect(carryUneditedCsl(saved, archive).author).toEqual([{ literal: 'Archives,Bucharest' }]);
+  });
+
+  it('leaves a field the operator emptied empty', () => {
+    const merged = carryUneditedCsl({ id: 'x', type: 'book', title: 'T' }, stored);
+    expect(merged).not.toHaveProperty('publisher');
+    expect(merged).not.toHaveProperty('author');
+    expect(merged).not.toHaveProperty('issued');
+    expect(merged['collection-number']).toBe('12');
   });
 });
 

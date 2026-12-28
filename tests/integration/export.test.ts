@@ -306,6 +306,29 @@ describe.skipIf(!available)('corpus export', () => {
     expect(everything).not.toContain('an-unfinished-note');
   });
 
+  it('a public export contains no private note, from the column or an import', async () => {
+    await seed();
+    const imported = await createSource({ title: 'An Imported Book', visibility: 'public' });
+    await execute(
+      harness.pool,
+      `UPDATE source_detail SET csl_json = JSON_SET(csl_json, '$.note', 'Imported aside.')
+        WHERE content_item_id = ?`,
+      [imported],
+    );
+
+    await exportCorpus(harness.pool, ANONYMOUS, directory);
+    const everything = await readAll(directory);
+    // The source itself is there; only the note about it is not.
+    expect(everything).toContain('Fond 2242, dosar 17/1941');
+    expect(everything).not.toContain('Read in the reading room');
+    expect(everything).not.toContain('Imported aside');
+
+    await exportCorpus(harness.pool, adminViewer(1), directory);
+    const full = await readAll(directory);
+    expect(full).toContain('Read in the reading room');
+    expect(full).toContain('Imported aside');
+  });
+
   it('a public export contains no private artifact or its storage key', async () => {
     await seed();
     await exportCorpus(harness.pool, ANONYMOUS, directory);

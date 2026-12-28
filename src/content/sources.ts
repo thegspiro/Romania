@@ -23,6 +23,7 @@ import {
 } from '../db/pool.js';
 import {
   buildCslItem,
+  carryUneditedCsl,
   issuedYear,
   parseStoredCslItem,
   type CslItem,
@@ -439,29 +440,24 @@ export async function createSource(pool: Pool, input: SourceInput): Promise<numb
 }
 
 /**
- * Keeps the stored CSL `number` across a form save.
+ * The record to store for a form save: what was typed, over what was there.
  *
- * The editor has no field for it, so `buildCslItem` cannot produce one, yet a
- * Zotero import carries it -- a report or bill number the citation prints.
- * Rebuilding without it would drop the number, and `citableCsl` would then
- * fill the gap with a cable or CREST number from the government record: a
- * different identifier cited in its place. Read under the transaction's
- * `FOR UPDATE` on the content item, so the value carried is the one saved.
+ * Read under the transaction's `FOR UPDATE` on the content item, so the values
+ * carried are the ones saved. A report `number` is one of them, and matters
+ * twice: dropped, `citableCsl` would fill the gap with a cable or CREST number
+ * from the government record -- a different identifier cited in its place.
  */
-async function carryImportedNumber(
+async function mergeWithStored(
   connection: PoolConnection,
   id: number,
   csl: CslItem,
 ): Promise<CslItem> {
-  if (csl.number !== undefined) return csl;
   const row = await queryOne<RowDataPacket & { csl_json: unknown }>(
     connection,
     'SELECT csl_json FROM source_detail WHERE content_item_id = ?',
     [id],
   );
-  if (row === null) return csl;
-  const number: unknown = parseStoredCslItem(row.csl_json).number;
-  return typeof number === 'string' && number !== '' ? { ...csl, number } : csl;
+  return row === null ? csl : carryUneditedCsl(csl, parseStoredCslItem(row.csl_json));
 }
 
 /**
@@ -481,7 +477,7 @@ export async function updateSource(pool: Pool, id: number, input: SourceInput): 
     );
     if (existing === null) return false;
 
-    const csl = await carryImportedNumber(
+    const csl = await mergeWithStored(
       connection,
       id,
       buildCslItem({ ...input, id: existing.slug }),
