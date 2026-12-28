@@ -24,8 +24,10 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { countWords } from './markdown.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
+import { keepCopiedMarkNotes } from './writing-marks.js';
 import { referenceHref } from './references.js';
 import { findDraft, sameProse } from './drafts.js';
+import { searchableProse } from './writing-marks.js';
 
 export const ESSAY_STATUSES = ['draft', 'in_review', 'final'] as const;
 export type EssayStatus = (typeof ESSAY_STATUSES)[number];
@@ -144,7 +146,7 @@ export async function listEssays(
   if (search !== undefined && search !== '') {
     const pattern = `%${escapeLike(search)}%`;
     conditions.push(
-      `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\' OR ed.body_markdown LIKE ? ESCAPE '\\\\')`,
+      `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\' OR ${searchableProse(viewer, 'ed.body_markdown')} LIKE ? ESCAPE '\\\\')`,
     );
     params.push(pattern, pattern, pattern);
   }
@@ -412,6 +414,7 @@ export async function deleteEssay(
     );
     if (Number(referenced?.total ?? 0) > 0) return 'referenced';
 
+    await keepCopiedMarkNotes(connection, id);
     const result = await execute(
       connection,
       `DELETE FROM content_item WHERE id = ? AND kind = 'essay'`,

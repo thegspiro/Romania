@@ -36,7 +36,8 @@
   // --- What the server knows and the text does not ---------------------------
 
   // Titles for links written without wording, and cited sources that do not
-  // exist. Both arrive with the footnotes.
+  // exist. Both arrive with the footnotes. `editing` is ours: whether marks
+  // are spelled out or kept small.
   var setKnown = kit.StateEffect.define();
 
   // --- Widgets ---------------------------------------------------------------
@@ -157,6 +158,26 @@
           }
           break;
 
+        case 'mark':
+          stand(
+            token.from,
+            token.to,
+            known.editing || token.kind === 'source-needed'
+              ? mark(
+                  'flag w-' + token.kind,
+                  kit.MARK_LABELS[token.kind],
+                  'Mark: ' + kit.MARK_LABELS[token.kind],
+                  'mark',
+                )
+              : mark(
+                  'dot w-' + token.kind,
+                  token.kind === 'come-back' ? '\u21a9' : '\u270e',
+                  'Mark: ' + kit.MARK_LABELS[token.kind],
+                  'mark',
+                ),
+          );
+          break;
+
         case 'cite-in-note':
           stand(
             token.from,
@@ -247,12 +268,12 @@
 
   var page = kit.StateField.define({
     create: function (state) {
-      return build(state, { titles: {}, missing: new Set() });
+      return build(state, { titles: {}, missing: new Set(), editing: false });
     },
     update: function (value, transaction) {
       var known = value.known;
       transaction.effects.forEach(function (effect) {
-        if (effect.is(setKnown)) known = effect.value;
+        if (effect.is(setKnown)) known = Object.assign({}, known, effect.value);
       });
       if (transaction.docChanged || known !== value.known) return build(transaction.state, known);
       if (transaction.selection) return dress(transaction.state, value.tokens, known);
@@ -680,6 +701,17 @@
       border: '1px dashed var(--warn)',
       padding: '0 0.35em',
     },
+    '.w-flag': {
+      fontFamily: 'var(--sans)',
+      fontSize: '0.75em',
+      fontWeight: '700',
+      color: 'var(--ink)',
+      border: '1px solid var(--ink-muted)',
+      padding: '0.05em 0.4em',
+      cursor: 'pointer',
+    },
+    '.w-flag.w-source-needed': { color: 'var(--warn)', border: '1px dashed var(--warn)' },
+    '.w-dot': { color: 'var(--ink-muted)', fontSize: '0.8em', cursor: 'pointer' },
     '.w-block': {
       fontFamily: 'var(--mono)',
       fontSize: '0.875rem',
@@ -729,7 +761,8 @@
             });
             if (!token) return false;
             event.preventDefault();
-            if (token.type === 'note') openNote(token);
+            if (token.type === 'mark') openMark(token.code);
+            else if (token.type === 'note') openNote(token);
             else openCitation(token.number);
             return true;
           },
@@ -785,6 +818,7 @@
             missing: new Set(result.missing || []),
           }),
         });
+        knownNotes(result.markNotes || {});
         // A page number being typed is not swept away by its own arrival.
         if (notesList.contains(document.activeElement)) return;
         renderNotes(result.footnotes || []);
@@ -826,22 +860,19 @@
     highlight();
   }
 
-  /**
-   * What a footnote is made of. Citations with only an empty note between them
-   * are one footnote on the page and stand apart in the text, so all of them
-   * are gathered, or the second could not be opened and the first would be
-   * changed in its place.
-   */
+  /** Footnote `number`, with every source in it. */
   function footnote(number) {
-    var tokens = view.state.field(page).tokens.filter(function (token) {
+    var parts = view.state.field(page).tokens.filter(function (token) {
       return (token.type === 'cite' || token.type === 'note') && token.number === number;
     });
-    if (tokens.length === 0 || tokens[0].type === 'note') return tokens[0];
-    var items = [];
-    tokens.forEach(function (token) {
-      items = items.concat(token.items);
+    if (parts.length < 2) return parts[0];
+    // A private mark between two citations keeps them apart in the text. They
+    // are still one note on the page.
+    return Object.assign({}, parts[0], {
+      items: parts.flatMap(function (token) {
+        return token.items || [];
+      }),
     });
-    return { type: 'cite', number: number, items: items };
   }
 
   function noteItem(number) {
@@ -962,6 +993,201 @@
     });
   }
 
+  // --- Marks -----------------------------------------------------------------
+
+  var marksSection = document.getElementById('open-marks');
+  var marksList = document.getElementById('open-marks-list');
+  var marksStatus = document.getElementById('open-marks-status');
+  // By code. Null until the server has said what is stored, so that an empty
+  // box never stands in for a note that has not arrived.
+  var markNotes = null;
+  var unsaved = {};
+  var drawnMarks = '';
+
+  function knownNotes(stored) {
+    markNotes = Object.assign({}, stored, unsaved);
+    renderMarks();
+  }
+
+  function openMarkTokens() {
+    return view.state.field(page).tokens.filter(function (token) {
+      return token.type === 'mark';
+    });
+  }
+
+  /** A copied passage carries its mark's code, so `copy` says which one. */
+  function findMark(code, copy) {
+    return openMarkTokens().filter(function (token) {
+      return token.code === code;
+    })[copy || 0];
+  }
+
+  function saveNote(code, note) {
+    unsaved[code] = note;
+    markNotes[code] = note;
+    var body = new URLSearchParams();
+    body.set('_csrf', csrf);
+    body.set('note', note);
+    fetch(marksSection.getAttribute('data-url') + code, {
+      method: 'POST',
+      credentials: 'same-origin',
+      redirect: 'error',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-CSRF-Token': csrf,
+        Accept: 'application/json',
+      },
+      body: body.toString(),
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('refused');
+        if (unsaved[code] === note) delete unsaved[code];
+        marksStatus.textContent = 'Note saved.';
+      })
+      .catch(function () {
+        marksStatus.textContent =
+          'That note could not be saved. It is still in the box: change it to try again.';
+      });
+  }
+
+  /** Taking a mark out leaves the sentence as if it had never been there. */
+  function removeMark(token) {
+    var text = view.state.doc;
+    var from = token.from;
+    var next = text.sliceString(token.to, token.to + 1);
+    if (next === '' || /[\s.,;:!?)\]]/.test(next)) {
+      while (from > 0 && /[ \t]/.test(text.sliceString(from - 1, from))) from -= 1;
+    }
+    view.dispatch({
+      changes: { from: from, to: token.to },
+      selection: { anchor: from },
+      scrollIntoView: true,
+      userEvent: 'input',
+    });
+    renderMarks();
+    view.focus();
+  }
+
+  function markAction(label, about, run) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'link-button';
+    button.textContent = label;
+    button.setAttribute('aria-label', label + ': ' + about);
+    button.addEventListener('click', run);
+    return button;
+  }
+
+  function renderMarks() {
+    if (!marksSection || markNotes === null || marksSection.hidden) return;
+    // A note being typed is not swept away; leaving the box draws the list.
+    if (marksList.contains(document.activeElement) && document.activeElement.matches('textarea')) {
+      return;
+    }
+    var text = view.state.doc.toString();
+    var copies = {};
+    var marks = openMarkTokens().map(function (token) {
+      copies[token.code] = (copies[token.code] || 0) + 1;
+      return {
+        kind: token.kind,
+        code: token.code,
+        copy: copies[token.code] - 1,
+        context: kit.markContext(text, token.from),
+        note: markNotes[token.code] || '',
+      };
+    });
+    var drawing = JSON.stringify(marks);
+    if (drawing === drawnMarks) return;
+    drawnMarks = drawing;
+    marksList.textContent = '';
+
+    if (marks.length === 0) {
+      var empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'Nothing marked.';
+      marksList.appendChild(empty);
+    }
+
+    marks.forEach(function (item) {
+      var label = kit.MARK_LABELS[item.kind];
+      var about = label + (item.context ? ', after ' + item.context.slice(-60) : '');
+      var entry = document.createElement('li');
+      entry.setAttribute('data-code', item.code);
+
+      var name = document.createElement('span');
+      name.className = 'mark-name mark-' + item.kind;
+      name.textContent = label;
+      var context = document.createElement('p');
+      context.className = 'mark-context';
+      context.textContent =
+        item.context.length > 90 ? '\u2026' + item.context.slice(-89) : item.context;
+
+      var noteLabel = document.createElement('label');
+      noteLabel.className = 'mark-note-field';
+      noteLabel.textContent = 'Private note';
+      var note = document.createElement('textarea');
+      note.rows = 2;
+      note.maxLength = 2000;
+      note.value = item.note;
+      note.addEventListener('change', function () {
+        saveNote(item.code, note.value);
+      });
+      note.addEventListener('blur', function () {
+        window.setTimeout(renderMarks, 0);
+      });
+      noteLabel.appendChild(note);
+
+      var actions = document.createElement('div');
+      actions.className = 'material-actions';
+      if (item.kind === 'source-needed') {
+        actions.appendChild(
+          markAction('Choose a source', about, function () {
+            var token = findMark(item.code, item.copy);
+            if (!token) return;
+            view.dispatch({
+              selection: { anchor: token.from, head: token.to },
+              scrollIntoView: true,
+            });
+            // The same search as the Cite button, which puts the footnote
+            // where the selected mark is.
+            document.querySelector('[data-pick="cite"]').click();
+          }),
+        );
+      }
+      actions.appendChild(
+        markAction('Go to', about, function () {
+          var token = findMark(item.code, item.copy);
+          if (!token) return;
+          view.dispatch({
+            effects: kit.EditorView.scrollIntoView(token.from, { y: 'center' }),
+            selection: { anchor: token.to },
+          });
+          view.focus();
+        }),
+      );
+      actions.appendChild(
+        markAction('Done', about, function () {
+          var token = findMark(item.code, item.copy);
+          if (token) removeMark(token);
+        }),
+      );
+
+      entry.append(name, context, noteLabel, actions);
+      marksList.appendChild(entry);
+    });
+  }
+
+  /** From a mark in the text to its note. */
+  function openMark(code) {
+    if (!marksSection) return;
+    if (marksSection.hidden) show('editing');
+    renderMarks();
+    var entry = marksList.querySelector('[data-code="' + code + '"]');
+    if (!entry) return;
+    entry.scrollIntoView({ block: 'nearest' });
+    entry.querySelector('textarea').focus();
+  }
+
   // --- Views -----------------------------------------------------------------
 
   var VIEW = 'writing-view';
@@ -984,11 +1210,16 @@
     switcher.querySelectorAll('button').forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.getAttribute('data-view') === name));
     });
-    if (!plain) view.requestMeasure();
+    if (marksSection) marksSection.hidden = name !== 'editing';
+    if (!plain) {
+      view.dispatch({ effects: setKnown.of({ editing: name === 'editing' }) });
+      view.requestMeasure();
+    }
+    renderMarks();
     try {
       // Focus is for one sitting. Coming back to a page with its menus missing
       // would look broken.
-      window.localStorage.setItem(VIEW, plain ? 'plain' : 'writing');
+      window.localStorage.setItem(VIEW, name === 'focus' ? 'writing' : name);
     } catch {
       // Storage can be full or switched off; the view still changes.
     }
@@ -1023,6 +1254,18 @@
     // As above.
   }
   switcher.hidden = false;
-  show(remembered === 'plain' ? 'plain' : 'writing');
+  show(remembered === 'plain' || remembered === 'editing' ? remembered : 'writing');
+
+  // From the list of everything still to finish, to the place itself.
+  var wanted = /^#mark-([a-z0-9]{1,16})$/.exec(window.location.hash);
+  var wantedMark = wanted && findMark(wanted[1]);
+  if (wantedMark) {
+    show('editing');
+    view.dispatch({
+      effects: kit.EditorView.scrollIntoView(wantedMark.from, { y: 'center' }),
+      selection: { anchor: wantedMark.to },
+    });
+    view.focus();
+  }
   loadNotes();
 })();

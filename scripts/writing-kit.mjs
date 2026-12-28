@@ -9,4 +9,5 @@
 export { EditorState, EditorSelection, StateEffect, StateField, Prec } from '@codemirror/state';
 export { Decoration, EditorView, WidgetType, keymap, placeholder } from '@codemirror/view';
 export { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+export { MARK_LABELS, markContext } from '../src/content/marks.ts';
 export { scanProse } from '../src/content/prose-tokens.ts';

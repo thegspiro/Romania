@@ -80,6 +80,7 @@
       {# Shown by the script: without it there is only the plain view. #}
       <div id="view-switch" class="view-switch" role="group" aria-label="View" hidden>
         <button type="button" data-view="writing" aria-pressed="true">Writing</button>
+        <button type="button" data-view="editing" aria-pressed="false">Editing</button>
         <button type="button" data-view="focus" aria-pressed="false">Focus</button>
         <button type="button" data-view="plain" aria-pressed="false">Plain text</button>
       </div>
@@ -102,6 +103,15 @@
           <button type="button" class="tool" data-pick="cite">Cite</button>
           <button type="button" class="tool" data-pick="link">Link a name</button>
           <button type="button" class="tool" id="editor-note">Note</button>
+          {# Shown by the script, which is what puts the code in the text. #}
+          <details class="tool-menu" id="mark-menu" hidden>
+            <summary class="tool">Mark</summary>
+            <ul>
+              <li><button type="button" data-mark="source-needed">Source needed <span class="muted">Prints as “[source needed]”</span></button></li>
+              <li><button type="button" data-mark="come-back">Come back <span class="muted">Only you see it</span></button></li>
+              <li><button type="button" data-mark="re-edit">Re-edit <span class="muted">Only you see it</span></button></li>
+            </ul>
+          </details>
           <span class="tool-space"></span>
           <button type="button" class="tool" data-format="heading" data-page-only hidden>Heading</button>
           <button type="button" class="tool" data-format="italic" data-page-only hidden>Italic</button>
@@ -160,7 +170,8 @@
       cursor. A reference to a source becomes a footnote. <strong>Note</strong>
       writes a footnote in your own words, like
       <code>^[See also [[cite:hooligan-year|45]].]</code>, and it can hold
-      references too.
+      references too. <strong>Mark</strong> leaves a code such as
+      <code>[[source-needed:k7f2m9qd]]</code>, which prints as “[source needed]”.
     </p>
 
     <details class="writing-details"{% if mode != 'edit' or errors.length > 0 %} open{% endif %}>
@@ -194,6 +205,12 @@
 
   {% if mode == 'edit' %}
     <aside class="material" aria-label="Sources, people, places and events for this section">
+      {# The Editing view's list, filled in by the script. #}
+      <section id="open-marks" class="open-marks" data-url="/admin/essays/{{ essay.id }}/marks/" hidden>
+        <h2>To finish in this section</h2>
+        <ul id="open-marks-list" class="mark-list"></ul>
+        <p id="open-marks-status" class="muted small" role="status"></p>
+      </section>
       <div id="section-material" data-url="/admin/essays/{{ essay.id }}/material" data-csrf="{{ csrfToken }}">
         {% include "admin/essays/material.njk" %}
       </div>

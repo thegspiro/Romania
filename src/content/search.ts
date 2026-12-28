@@ -42,9 +42,11 @@ import {
   REFERENCE_PATTERN,
   targetKind,
 } from './references.js';
+import { maskMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import { GOVERNMENT_SEARCH_COLUMNS } from './government-records.js';
 import { isAdmin, visibilityFilter, type Viewer, type Visibility } from './visibility.js';
+import { searchableProse } from './writing-marks.js';
 
 export const SEARCH_KINDS = [
   'essay',
@@ -346,7 +348,10 @@ function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): 
   const source = SOURCES[kind];
   const titled = source.titleColumns;
   const catalogued = [...source.titleColumns, ...source.metaColumns];
-  const everything = source.proseColumn === null ? catalogued : [...catalogued, source.proseColumn];
+  const everything =
+    source.proseColumn === null
+      ? catalogued
+      : [...catalogued, searchableProse(viewer, source.proseColumn)];
 
   const visible = visibilityFilter(viewer, 'ci');
 
@@ -616,10 +621,11 @@ interface TargetRow {
  * reconstructable from one of them.
  */
 function readableProse(
-  body: string,
+  text: string,
   viewer: Viewer,
   targets: ReadonlyMap<string, TargetRow>,
 ): string {
+  const body = maskMarks(text);
   // A written note stays searchable, set off in parentheses where it stands.
   let markdown = '';
   let copied = 0;

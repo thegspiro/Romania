@@ -1694,7 +1694,9 @@ main.wrap:has(.essay-workspace) {
   border: 1px solid transparent;
   color: var(--ink);
   font-weight: 600;
-  padding: 0.4rem 0.65rem;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .tool:hover,
@@ -1808,4 +1810,138 @@ main.wrap:has(.essay-workspace) {
 .focus-view .admin-shell,
 .focus-view .essay-workspace {
   display: block;
+}
+
+/* --- Marks on unfinished places ------------------------------------------ */
+
+.tool-menu {
+  position: relative;
+}
+
+.tool-menu > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.tool-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-menu > ul {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  left: 0;
+  width: 15rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+
+@media (max-width: 40rem) {
+  .tool-menu > ul {
+    right: 0;
+    left: auto;
+  }
+}
+
+.tool-menu button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+.tool-menu button:hover,
+.tool-menu button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.tool-menu button .muted {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.open-marks {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.open-marks h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.mark-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mark-list > li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.mark-list > li:first-child {
+  border-top: none;
+}
+
+.mark-name {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.mark-source-needed {
+  color: var(--warn);
+}
+
+.mark-context {
+  margin: 0.25rem 0;
+  max-width: 40rem;
+  font-family: var(--serif);
+}
+
+.mark-note {
+  margin: 0.25rem 0;
+  max-width: 40rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--rule);
+  color: var(--ink-muted);
+}
+
+.mark-note-field {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.mark-note-field textarea {
+  display: block;
+  width: 100%;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.mark-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 1rem 0;
+}
+
+.mark-filter a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
 }

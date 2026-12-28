@@ -23,6 +23,8 @@
  * actually says.
  */
 
+import { maskMarks } from './marks.js';
+
 /** Kinds a reference may target. `cite` is a source referenced as a citation. */
 export const REFERENCE_KINDS = [
   'person',
@@ -234,7 +236,7 @@ export function extractContext(
 ): string {
   // A reference inside a written note is quoted from the note; one in the text
   // is quoted without the notes that interrupt it.
-  const { markdown, reference } = isolateNotes(body, bodyReference);
+  const { markdown, reference } = isolateNotes(maskMarks(body), bodyReference);
   const maxLength = options.maxLength ?? 300;
   // Rewrite references to their display text FIRST, tracking where this one
   // lands. Looking for sentence boundaries in the raw Markdown does not work:

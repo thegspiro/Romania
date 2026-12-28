@@ -332,6 +332,27 @@ this section cites and names comes from `parseReferences`; `mention` and
 - The panel never links a name by itself. `findUnlinkedNames` points, and the
   operator decides whether that Ion Popescu is this one.
 
+**A mark says what is unfinished, and only the author may know.** The three
+codes are defined in `src/content/marks.ts`, which imports nothing because the
+browser bundles it. Rules:
+
+- `withoutPrivateMarks` is what everybody but the author reads, and every road
+  out goes through it: `renderProse`, `renderFragment`, `assembleDocument`, the
+  build's abstract and a public export. A new place that hands out prose must
+  call it. Snippets are cut by position, so they use `maskMarks`, which moves
+  nothing; a listing that searches prose uses `searchableProse`, or a visitor
+  could look for "come-back".
+- It prints `\[source needed\]` escaped. Unescaped, the words beside a
+  citation or a parenthesis become a link in Pandoc or on the page.
+- It never adds or removes a line, which is what keeps `block_index` right.
+- `writing_mark` is a projection, rebuilt by `rebuildReferences` like
+  `mention`. `writing_mark_note` is not: it is typed by the author and keyed by
+  the code alone, so a note follows a passage to another chapter and comes back
+  when a revision is restored. Do not delete notes whose code is gone.
+- `manuscript_build.source_needed_count` is taken when the document is
+  assembled. `publishBuild` asks about the file, not about the text as it is
+  now.
+
 **Search is a query, not an index.** `src/content/search.ts` spans the kinds
 that the per-kind `?q=` listings leave separate. `db/migrations/0002` records
 why there is no FULLTEXT index -- `innodb_ft_min_token_size` silently drops
@@ -804,6 +825,8 @@ the properties being asserted actually live.
 | Positions of formatted things in prose      | `src/content/prose-tokens.ts`       |
 | Panel beside the text, related sources      | `src/content/section-material.ts`   |
 | Private source links                        | `src/content/source-links.ts`       |
+| Marks: syntax and what others see           | `src/content/marks.ts`              |
+| Lists of marks, private notes               | `src/content/writing-marks.ts`      |
 | Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |
 | Line diff for the comparison view           | `src/content/diff.ts`               |

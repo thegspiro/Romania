@@ -27,6 +27,7 @@ import {
 } from '../db/pool.js';
 import type { Config } from '../config.js';
 import { ANONYMOUS, adminViewer, visibilityFilter, type Viewer } from './visibility.js';
+import { withoutPrivateMarks } from './marks.js';
 import { assembleDocument, type ManuscriptRecord } from './manuscripts.js';
 import type { StorageBackend } from '../files/backend.js';
 
@@ -52,6 +53,8 @@ export interface BuildRecord {
   fileObjectId: number | null;
   sectionCount: number;
   wordCount: number;
+  /** "Source needed" marks printed in it. Any at all and it cannot be published. */
+  sourceNeededCount: number;
   log: string | null;
   createdAt: Date;
   finishedAt: Date | null;
@@ -72,6 +75,7 @@ function toRecord(row: RowDataPacket): BuildRecord {
     fileObjectId: row.file_object_id === null ? null : Number(row.file_object_id),
     sectionCount: Number(row.section_count ?? 0),
     wordCount: Number(row.word_count ?? 0),
+    sourceNeededCount: Number(row.source_needed_count ?? 0),
     log: (row.log as string | null) ?? null,
     createdAt: row.created_at as Date,
     finishedAt: (row.finished_at as Date | null) ?? null,
@@ -83,7 +87,7 @@ function toRecord(row: RowDataPacket): BuildRecord {
 
 const BUILD_COLUMNS =
   'b.id, b.manuscript_item_id, b.format, b.audience, b.state, b.file_object_id, ' +
-  'b.section_count, b.word_count, b.log, b.created_at, b.finished_at, ' +
+  'b.section_count, b.word_count, b.source_needed_count, b.log, b.created_at, b.finished_at, ' +
   'p.published_at, p.published_by, ' +
   // Counted rather than joined row by row: the download re-check needs the
   // number, and a build with none recorded is one compiled before this
@@ -138,14 +142,16 @@ export async function requestBuild(
     const inserted = await execute(
       connection,
       `INSERT INTO manuscript_build
-         (manuscript_item_id, format, audience, state, section_count, word_count, requested_by)
-       VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+         (manuscript_item_id, format, audience, state, section_count, word_count,
+          source_needed_count, requested_by)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
       [
         manuscript.id,
         options.format,
         options.audience,
         document.sectionCount,
         document.wordCount,
+        document.sourceNeededCount,
         options.requestedBy,
       ],
     );
@@ -222,7 +228,12 @@ function buildMetadataBlock(manuscript: ManuscriptRecord): string {
     ['author', manuscript.authorName],
     ['date', manuscript.submittedOn],
     ['institute', manuscript.institution],
-    ['abstract', manuscript.abstractMarkdown],
+    [
+      'abstract',
+      manuscript.abstractMarkdown === null
+        ? null
+        : withoutPrivateMarks(manuscript.abstractMarkdown),
+    ],
     ['numbersections', manuscript.numberSections],
     ['link-citations', true],
     ['lang', 'en'],
@@ -290,6 +301,7 @@ export type PublishRefusal =
   | 'not_public_audience'
   | 'manuscript_not_public'
   | 'no_recorded_items'
+  | 'source_needed'
   | 'contains_unpublished';
 
 export type PublishOutcome = { ok: true } | { ok: false; reason: PublishRefusal };
@@ -297,7 +309,7 @@ export type PublishOutcome = { ok: true } | { ok: false; reason: PublishRefusal 
 /**
  * Publishes one build as the manuscript's public download.
  *
- * Five conditions, checked in one transaction holding the build row, because
+ * Six conditions, checked in one transaction holding the build row, because
  * a compiled file is the one object where a mistake discloses every section at
  * once:
  *
@@ -312,7 +324,10 @@ export type PublishOutcome = { ok: true } | { ok: false; reason: PublishRefusal 
  *      predates the fix that withholds private titles from a compiled
  *      document. Recompiling is the way forward, and recompiling is also what
  *      rewrites those references;
- *   5. every recorded item is still published *now*. The document was written
+ *   5. it prints no "[source needed]". The count was taken when it was
+ *      assembled, so finishing the text afterwards does not clear a file that
+ *      still says otherwise;
+ *   6. every recorded item is still published *now*. The document was written
  *      once, so this is the only moment the question can honestly be asked
  *      before the bytes are handed over.
  *
@@ -332,6 +347,7 @@ export async function publishBuild(
     if (build.fileObjectId === null) return { ok: false, reason: 'no_output' };
     if (build.audience !== 'public') return { ok: false, reason: 'not_public_audience' };
     if (build.itemCount === 0) return { ok: false, reason: 'no_recorded_items' };
+    if (build.sourceNeededCount > 0) return { ok: false, reason: 'source_needed' };
 
     // FOR UPDATE on the manuscript, not because this read needs it but because
     // the write below does: at most one build per manuscript may be published,

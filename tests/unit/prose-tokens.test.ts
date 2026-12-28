@@ -45,6 +45,12 @@ describe('positions of formatted things in prose', () => {
     ['code', '`[[cite:a]]` and\n\n```\n^[no] [[cite:a]]\n```\n\nyes[[cite:b]] ^[yes]', []],
     ['notes around citations', '^[one] [[cite:a]]^[three [[cite:b]] x][[cite:b]]', []],
     ['an empty note between citations', 'a[[cite:a]]^[ ][[cite:b]] c[[cite:a]]', []],
+    ['a note of one private mark', 'a^[[[come-back:abc12345]]] b[[cite:a]]', []],
+    [
+      'an empty note and a mark between citations',
+      'a[[cite:a]]^[][[come-back:abc12345]][[cite:b]] c[[cite:a]]',
+      [],
+    ],
     ['unclosed and escaped notes', 'a ^[open\n\nb \\^[no] c[[cite:a]]', []],
   ];
 

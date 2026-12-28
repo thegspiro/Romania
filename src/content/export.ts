@@ -31,6 +31,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
 import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 import { listEssays } from './essays.js';
+import { withoutPrivateMarks } from './marks.js';
 import { listAllSourceLinks } from './source-links.js';
 import { listSources } from './sources.js';
 import {
@@ -38,6 +39,7 @@ import {
   GOVERNMENT_TEXT_FIELDS,
   type GovernmentRecord,
 } from './government-records.js';
+import { listFinishedMarkNotes, listOpenMarks } from './writing-marks.js';
 import { listArtifacts } from './artifacts.js';
 import { ENTITY_KINDS, findEntityBySlug, listEntities, type EntityKind } from './entities.js';
 
@@ -194,11 +196,28 @@ async function exportEssays(pool: Pool, viewer: Viewer, directory: string): Prom
       // and keyed to slugs, so it survives without this application.
       await writeUtf8(
         join(target, `${safeSlug(essay.slug)}.md`),
-        `${header}\n\n${essay.bodyMarkdown}`,
+        `${header}\n\n${proseFor(viewer, essay.bodyMarkdown)}`,
       );
       written += 1;
     }
     if (items.length < PAGE) break;
+  }
+  if (isAdmin(viewer)) {
+    const marks = (await listOpenMarks(pool, viewer)).map((mark) => ({
+      piece: `${mark.itemKind}:${mark.slug}`,
+      mark: mark.kind,
+      code: mark.code,
+      note: mark.note,
+      after: mark.context,
+    }));
+    const finished = (await listFinishedMarkNotes(pool, viewer)).map((mark) => ({
+      piece: `${mark.itemKind}:${mark.slug}`,
+      mark: 'finished',
+      code: mark.code,
+      note: mark.note,
+      after: null,
+    }));
+    await writeUtf8(join(target, 'marks.json'), JSON.stringify([...marks, ...finished], null, 2));
   }
   return written;
 }
@@ -293,6 +312,11 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
   return items.length;
 }
 
+/** Marks and all in a private copy. A public one says what the page says. */
+function proseFor(viewer: Viewer, markdown: string): string {
+  return isAdmin(viewer) ? markdown : withoutPrivateMarks(markdown);
+}
+
 interface ArtifactFileRow extends RowDataPacket {
   id: number;
   slug: string;
@@ -371,7 +395,7 @@ async function exportArtifacts(
         ]);
         await writeUtf8(
           join(target, `${safeSlug(artifact.slug)}.md`),
-          `${header}\n\n${artifact.transcription ?? ''}`,
+          `${header}\n\n${proseFor(viewer, artifact.transcription ?? '')}`,
         );
       }
 
@@ -433,7 +457,12 @@ async function exportEntities(
 
         const detail: [string, string | number | boolean | null][] = Object.entries(
           full.detail,
-        ).map(([key, value]) => [key, value]);
+        ).map(([key, value]) => [
+          key,
+          (key === 'biography' || key === 'bodyMarkdown') && typeof value === 'string'
+            ? proseFor(viewer, value)
+            : value,
+        ]);
 
         const header = frontMatter([
           ['title', full.title],
@@ -459,8 +488,9 @@ async function exportEntities(
   return counts;
 }
 
-/** Only a private export has the file, so only its README names it. */
-const LINKS_ROW =
+/** Only a private export has these files, so only its README names them. */
+const PRIVATE_ROWS =
+  '\n| `essays/marks.json`        | What is still unfinished: marks in the text and the private notes on them, and the notes of finished ones |' +
   '\n| `sources/links.json`       | Sources kept with a chapter, or linked to a person, organization, place or event; "hidden" means marked not relevant to that chapter |';
 
 function readme(summary: ExportSummary): string {
@@ -475,7 +505,7 @@ application that produced them.
 | -------------------------- | ----------------------------------------------------- |
 | \`essays/*.md\`              | Prose, Markdown with YAML front matter                |
 | \`sources/references.json\`  | The bibliography as CSL-JSON — import into Zotero, or pass to Pandoc with \`--bibliography\` |
-| \`sources/provenance.json\`  | Archive and call number${summary.audience === 'admin' ? ', and private notes' : ''}, which CSL cannot carry |${summary.audience === 'admin' ? LINKS_ROW : ''}
+| \`sources/provenance.json\`  | Archive and call number${summary.audience === 'admin' ? ', and private notes' : ''}, which CSL cannot carry |${summary.audience === 'admin' ? PRIVATE_ROWS : ''}
 | \`entities/<kind>/*.md\`     | People, organizations, places and events              |
 | \`artifacts/artifacts.json\` | The artifact catalogue, with each file's SHA-256 and storage key |
 | \`artifacts/*.md\`           | Transcriptions, where one has been typed               |

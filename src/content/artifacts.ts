@@ -21,6 +21,8 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences } from './mentions.js';
+import { keepCopiedMarkNotes } from './writing-marks.js';
+import { searchableProse } from './writing-marks.js';
 
 export interface ArtifactRecord {
   id: number;
@@ -183,7 +185,7 @@ export async function listArtifacts(
     conditions.push(
       `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\'
         OR ad.repository_name LIKE ? ESCAPE '\\\\' OR ad.physical_location LIKE ? ESCAPE '\\\\'
-        OR ad.transcription LIKE ? ESCAPE '\\\\')`,
+        OR ${searchableProse(viewer, 'ad.transcription')} LIKE ? ESCAPE '\\\\')`,
     );
     params.push(pattern, pattern, pattern, pattern, pattern);
   }
@@ -389,6 +391,7 @@ export async function deleteArtifact(
     );
     if (Number(referenced?.total ?? 0) > 0) return 'referenced';
 
+    await keepCopiedMarkNotes(connection, id);
     const result = await execute(
       connection,
       `DELETE FROM content_item WHERE id = ? AND kind = 'artifact'`,

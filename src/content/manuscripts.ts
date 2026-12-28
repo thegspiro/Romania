@@ -37,6 +37,7 @@ import {
   referenceHref,
   targetKind,
 } from './references.js';
+import { countSourceNeeded, withoutPrivateMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import {
   countWords,
@@ -566,6 +567,8 @@ export interface AssembledDocument {
   images: EmbeddedImage[];
   sectionCount: number;
   wordCount: number;
+  /** "Source needed" marks this document prints. */
+  sourceNeededCount: number;
   /** Cited sources the audience cannot see; a warning, not an error. */
   withheldCitations: string[];
   /**
@@ -1039,6 +1042,8 @@ export async function assembleDocument(
 
   const parts: string[] = [];
   let wordCount = 0;
+  // The abstract is printed too, from the document's metadata.
+  let sourceNeededCount = countSourceNeeded(manuscript.abstractMarkdown ?? '');
 
   const ordered = [
     ...sections.filter((section) => section.role === 'front_matter'),
@@ -1048,7 +1053,9 @@ export async function assembleDocument(
   ];
 
   for (const section of ordered) {
-    const body = bodies.get(section.itemId) ?? '';
+    const written = bodies.get(section.itemId) ?? '';
+    sourceNeededCount += countSourceNeeded(written);
+    const body = withoutPrivateMarks(written);
 
     const heading = `${'#'.repeat(Math.min(section.depth + 1, 6))} ${section.title} {#${sectionAnchor(section.kind, section.slug)}}`;
     // Timelines first: the block becomes ordinary Markdown, which the
@@ -1063,7 +1070,7 @@ export async function assembleDocument(
     // Blank lines only: the spaces before a first line can make it code.
     const trimmed = transformed.replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
     parts.push(`${heading}\n\n${trimmed}`);
-    wordCount += countWords(body);
+    wordCount += countWords(written);
   }
 
   return {
@@ -1072,6 +1079,7 @@ export async function assembleDocument(
     images,
     sectionCount: ordered.length,
     wordCount,
+    sourceNeededCount,
     withheldCitations,
     // Once each: the outline accepts any item, a source included, and a source
     // that is both a section and cited would otherwise be recorded twice --

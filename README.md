@@ -31,6 +31,7 @@ What is built and working:
 | **Revision history** — every save recorded, compared and restorable       | Complete (append-only; restoring writes a new revision)                                                             |
 | **Autosave** — typing kept as a private working copy, conflicts shown     | Complete (one working copy per essay; nothing unsaved is ever published)                                            |
 | **Writing page** — formatted text, numbered footnotes, Focus view         | Complete (CodeMirror, served from this origin; the plain Markdown box remains)                                      |
+| **Marks** — Source needed, Come back and Re-edit, with private notes      | Complete                                                                                                            |
 | **Sources beside the text** — cited, related and named, while writing     | Complete (each suggestion says why; private to the administrator)                                                   |
 | **People, organizations, places, events** — admin CRUD and public pages   | Complete                                                                                                            |
 | **Artifacts** — catalogue records, file upload, access-controlled serving | Complete (with a transcription, which is prose and links like any other)                                            |
@@ -183,6 +184,23 @@ the notes at the foot of the page as they will print. Click a number to go to
 its note, and **Edit** there to change the page. **Focus** hides everything but
 the page (Esc brings it back), and **Plain text** is the Markdown box, which is
 also what you get if the page's script does not load.
+
+**Mark** leaves a mark after the words you are on:
+
+| Mark          | What others see                                          |
+| ------------- | -------------------------------------------------------- |
+| Source needed | “[source needed]”, on the page, for a reviewer, in print |
+| Come back     | Nothing                                                  |
+| Re-edit       | Nothing                                                  |
+
+**Editing** view spells the marks out and lists them beside the text. Each can
+hold a private note, and **Choose a source** turns a Source needed mark into
+its footnote. **To finish** in the menu lists every mark in every text. A
+compiled document that prints “[source needed]” can be downloaded by you but
+not published; give those places their sources and compile again.
+
+In the text a mark is a code such as `[[source-needed:k7f2m9qd]]`. The letters
+tie it to its note, so moving the code moves the note.
 
 What is stored is Markdown either way, so nothing written here depends on this
 editor. Delete next to a linked name and the link goes while the wording stays.

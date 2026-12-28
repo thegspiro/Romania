@@ -28,6 +28,7 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
+import { keepCopiedMarkNotes } from './writing-marks.js';
 import { isDatePrecision, type DatePrecision } from './timeline.js';
 
 export const ENTITY_KINDS = ['person', 'organization', 'place', 'event'] as const;
@@ -666,6 +667,7 @@ export async function deleteEntity(
     );
     if (Number(referenced?.total ?? 0) > 0) return 'referenced';
 
+    await keepCopiedMarkNotes(connection, id);
     const result = await execute(connection, 'DELETE FROM content_item WHERE id = ? AND kind = ?', [
       id,
       kind,

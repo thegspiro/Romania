@@ -42,6 +42,15 @@ import { resolveForRender, resolveTimelines } from '../content/render-context.js
 import { searchAllEntities } from '../content/entities.js';
 import { listPlacementsOf } from '../content/manuscripts.js';
 import { SHOWN, loadSectionMaterial } from '../content/section-material.js';
+import { MARK_KINDS, MARK_LABELS, isMarkCode, parseMarks } from '../content/marks.js';
+import {
+  MAX_MARK_NOTE,
+  countOpenMarks,
+  findMarkNotes,
+  listOpenMarks,
+  saveMarkNote,
+  type OpenMark,
+} from '../content/writing-marks.js';
 import { recordAudit } from '../content/audit.js';
 import {
   countUnresolvedComments,
@@ -106,6 +115,16 @@ function readExpectation(body: unknown): SaveExpectation | undefined {
     draftVersion: readInteger(body, 'draftVersion', 0),
   };
 }
+
+/** Where each kind of piece is edited. */
+const EDITOR_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  essay: 'essays',
+  artifact: 'artifacts',
+  person: 'people',
+  organization: 'organizations',
+  place: 'places',
+  event: 'events',
+});
 
 export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppContext): void {
   const { config, pool } = context;
@@ -409,6 +428,56 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       savedAt: result.updatedAt.toISOString(),
       outdated: result.outdated,
     });
+  });
+
+  /** Everything still marked, across every piece. */
+  admin.get('/admin/to-finish', async (request, reply) => {
+    const { kind } = request.query as { kind?: unknown };
+    const chosen = MARK_KINDS.find((option) => option === kind);
+    const marks = await listOpenMarks(pool, request.viewer, chosen);
+
+    const pieces: { title: string; editHref: string; marks: OpenMark[] }[] = [];
+    let current = 0;
+    for (const mark of marks) {
+      if (mark.itemId !== current) {
+        current = mark.itemId;
+        const path = EDITOR_PATHS[mark.itemKind] ?? 'essays';
+        pieces.push({
+          title: mark.title,
+          editHref: `/admin/${path}/${mark.itemId}/edit`,
+          marks: [],
+        });
+      }
+      pieces.at(-1)?.marks.push(mark);
+    }
+
+    return renderPage(
+      config,
+      request,
+      reply,
+      'admin/to-finish',
+      {
+        pieces,
+        kinds: MARK_KINDS,
+        labels: MARK_LABELS,
+        chosen: chosen ?? '',
+        counts: await countOpenMarks(pool, request.viewer),
+      },
+      { noindex: true, flash: flashFor(request) },
+    );
+  });
+
+  /** The private note on one mark. Saved by itself, because it is not text. */
+  admin.post('/admin/essays/:id/marks/:code', async (request, reply) => {
+    const id = parseId(request);
+    const { code } = request.params as { code: string };
+    const essay = await findEssayById(pool, id, request.viewer);
+    if (essay === null || !isMarkCode(code)) throw notFound(`mark on essay ${id}`);
+
+    const note = readString(request.body, 'note');
+    if (note.length > MAX_MARK_NOTE) throw badRequest('That note is too long.');
+    await saveMarkNote(pool, id, code, note);
+    return reply.type('application/json').send({ saved: true });
   });
 
   admin.post('/admin/essays/:id/draft/discard', async (request, reply) => {
@@ -751,6 +820,12 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
             .map(({ slug }) => slug),
         ),
       ],
+      // Looked up by the codes in this text, so a passage pasted from another
+      // chapter arrives with its notes before it has been saved here.
+      markNotes: await findMarkNotes(
+        pool,
+        parseMarks(markdown).map((mark) => mark.code),
+      ),
     });
   });
 }
