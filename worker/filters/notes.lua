@@ -22,6 +22,12 @@ local function is_empty(note)
   local function keep()
     empty = false
   end
+  -- Markup for another format is not printed, so a note of it says nothing.
+  local function keep_raw(raw)
+    if raw.format == FORMAT or (raw.format == "tex" and FORMAT == "latex") then
+      empty = false
+    end
+  end
   pandoc.Div(note.content):walk({
     Str = function(text)
       for _, code in utf8.codes(text.text) do
@@ -35,8 +41,9 @@ local function is_empty(note)
     CodeBlock = keep,
     Image = keep,
     Math = keep,
-    RawBlock = keep,
-    RawInline = keep,
+    Quoted = keep,
+    RawBlock = keep_raw,
+    RawInline = keep_raw,
   })
   return empty
 end
@@ -53,12 +60,17 @@ local function numbered(cite)
 end
 
 return {
+  -- First and on its own, because one can stand inside another note.
+  {
+    Note = function(note)
+      if is_empty(note) then
+        return {}
+      end
+    end,
+  },
   {
     traverse = "topdown",
     Note = function(note)
-      if is_empty(note) then
-        return {}, false
-      end
       number = number + 1
       return note:walk({ Cite = numbered }), false
     end,
