@@ -826,10 +826,22 @@
     highlight();
   }
 
+  /**
+   * What a footnote is made of. Citations with only an empty note between them
+   * are one footnote on the page and stand apart in the text, so all of them
+   * are gathered, or the second could not be opened and the first would be
+   * changed in its place.
+   */
   function footnote(number) {
-    return view.state.field(page).tokens.find(function (token) {
+    var tokens = view.state.field(page).tokens.filter(function (token) {
       return (token.type === 'cite' || token.type === 'note') && token.number === number;
     });
+    if (tokens.length === 0 || tokens[0].type === 'note') return tokens[0];
+    var items = [];
+    tokens.forEach(function (token) {
+      items = items.concat(token.items);
+    });
+    return { type: 'cite', number: number, items: items };
   }
 
   function noteItem(number) {
