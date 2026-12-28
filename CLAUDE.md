@@ -182,8 +182,7 @@ mention's context and paragraph anchor have to point somewhere definite.
 
 It renders through `renderProse` with the request's viewer, so the
 visible/not-visible decision stays in the renderer rather than being made again
-on the page. `transcriptionHtml` is on the `| safe` allowlist for that reason
-and no other.
+on the page. Its written notes are listed under it, as an essay's are.
 
 `transcription_language` is deliberately not `content_item.language`: one
 describes the text, the other the catalogue record, and a German order in a

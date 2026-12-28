@@ -105,6 +105,19 @@ describe.skipIf(!available)('artifact transcriptions', () => {
     expect(artifact?.transcriptionLanguage).toBe('ro');
   });
 
+  it('lists the notes of a transcription under it', async () => {
+    await createArtifact(
+      harness.pool,
+      artifactInput({
+        visibility: 'public',
+        transcription: 'Se dispune evacuarea.^[The day is illegible.]',
+      }),
+    );
+    const { body } = await getPage(harness, '/artifacts/report-of-22-june', new Map());
+    expect(body).toContain('id="fnref-1"');
+    expect(body).toMatch(/<li id="fn-1">\s*The day is illegible\./);
+  });
+
   it('reads back null when nothing has been typed', async () => {
     const id = await createArtifact(harness.pool, artifactInput());
     const artifact = await findArtifactById(harness.pool, id, adminViewer(harness.userId));

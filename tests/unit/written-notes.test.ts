@@ -173,6 +173,37 @@ describe('the sentence quoted around a reference', () => {
       'Told by Maria later.',
     );
   });
+
+  it('never cuts a reference in two, wherever a note opens or closes', () => {
+    // The titles stand for what the save works out: this person is private.
+    const titles = new Map([['person:maria-doe', 'someone']]);
+    const pieces = [
+      ' [[person:maria-doe]] ',
+      '[[person:maria-doe|a ^[ b]]',
+      '[[person:maria-doe|page [2]]',
+      '[[cite:maria-doe|45 [recto]]',
+      '[[person:a|A]]',
+      '^[',
+      ']',
+      '[',
+      '`',
+      '\\',
+      ' text. ',
+    ];
+    // Every way of putting four of them in a row around a public name.
+    for (let choice = 0; choice < pieces.length ** 4; choice += 1) {
+      let rest = choice;
+      const chosen = Array.from({ length: 4 }, () => {
+        const piece = pieces[rest % pieces.length]!;
+        rest = Math.floor(rest / pieces.length);
+        return piece;
+      });
+      const markdown = [...chosen.slice(0, 2), '[[person:a|A]]', ...chosen.slice(2)].join('');
+      for (const reference of parseReferences(markdown)) {
+        expect(extractContext(markdown, reference, { titles }), markdown).not.toMatch(/maria-doe/);
+      }
+    }
+  });
 });
 
 describe('labels inside a compiled note', () => {
