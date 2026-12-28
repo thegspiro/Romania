@@ -213,6 +213,12 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   import_saved: { kind: 'success', text: 'Your choices are saved. Nothing is created yet.' },
   import_created: { kind: 'success', text: 'The pieces are created, all of them private.' },
   import_discarded: { kind: 'success', text: 'The import is gone.' },
+  source_text_added: { kind: 'success', text: 'The text is on its source. Only you can read it.' },
+  source_text_deleted: { kind: 'success', text: 'The text is deleted. The source is still here.' },
+  source_page_added: { kind: 'success', text: 'Page added. Paste the next one below.' },
+  source_page_saved: { kind: 'success', text: 'Page saved.' },
+  source_page_deleted: { kind: 'success', text: 'Page deleted.' },
+  source_page_empty: { kind: 'error', text: 'That page had no text, so nothing was changed.' },
 
   manuscript_created: { kind: 'success', text: 'Manuscript created.' },
   manuscript_updated: { kind: 'success', text: 'Manuscript saved.' },
@@ -317,6 +323,25 @@ export function flashFor(request: FastifyRequest): Flash | null {
  */
 export function safeReturn(value: string): string {
   return /^\/admin\/[A-Za-z0-9/_-]{0,190}$/.test(value) ? value : '/admin';
+}
+
+/**
+ * An uploaded file's bytes, or null when it is larger than `limit`.
+ *
+ * Past the limit it reads on but keeps nothing, so the browser finishes
+ * sending and gets to see the answer.
+ */
+export async function readUpload(
+  upload: NonNullable<FastifyRequest['upload']>,
+  limit: number,
+): Promise<Buffer | null> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of upload.file) {
+    size += (chunk as Buffer).length;
+    if (size <= limit) parts.push(chunk as Buffer);
+  }
+  return size > limit || upload.file.truncated ? null : Buffer.concat(parts);
 }
 
 /** The signed-in administrator's id, for audit entries. */

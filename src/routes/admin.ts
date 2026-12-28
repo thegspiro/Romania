@@ -38,6 +38,7 @@ import {
 } from '../citations/csl.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
 import { POSITION_LABELS, listStandsOf } from '../content/claims.js';
+import { countPages } from '../content/source-text.js';
 import { listLinksOfSource } from '../content/source-links.js';
 import { recordAudit } from '../content/audit.js';
 import {
@@ -60,6 +61,7 @@ import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
 import { registerAdminWordImportRoutes } from './admin-word-import.js';
 import { registerAdminClaimRoutes } from './admin-claims.js';
+import { registerAdminSourceTextRoutes } from './admin-source-text.js';
 import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
@@ -193,6 +195,7 @@ export async function registerAdminRoutes(
       registerAdminEssayRoutes(admin, context);
       registerAdminSourceLinkRoutes(admin, context);
       registerAdminClaimRoutes(admin, context);
+      registerAdminSourceTextRoutes(admin, context);
       registerAdminWordImportRoutes(admin, context);
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
@@ -391,6 +394,7 @@ export async function registerAdminRoutes(
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
             stands: await listStandsOf(pool, request.viewer, id),
+            textPages: (await countPages(pool, request.viewer, id)).pages,
             positionLabels: POSITION_LABELS,
             errors: [],
             maxUploadBytes: config.UPLOAD_MAX_BYTES,
@@ -421,6 +425,7 @@ export async function registerAdminRoutes(
               source: existing,
               links: await listLinksOfSource(pool, id, request.viewer),
               stands: await listStandsOf(pool, request.viewer, id),
+              textPages: (await countPages(pool, request.viewer, id)).pages,
               positionLabels: POSITION_LABELS,
               sourceTypes: SOURCE_TYPES,
               values: input,

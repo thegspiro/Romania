@@ -2063,6 +2063,86 @@ main.wrap:has(.essay-workspace) {
   min-width: 16rem;
 }
 
+/* --- The text of a source -------------------------------------------------- */
+
+.text-snippet {
+  margin: 0.25rem 0;
+  max-width: 40rem;
+  font-family: var(--serif);
+}
+
+.text-snippet mark {
+  background: var(--accent-soft);
+  color: inherit;
+  font-weight: 700;
+}
+
+.material .text-snippet {
+  font-size: 0.875rem;
+}
+
+.text-finder input {
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.text-finder li {
+  padding: 0.35rem 0;
+}
+
+.text-finder li > .link-button {
+  text-align: left;
+}
+
+.text-reader-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.text-pages {
+  max-height: 24rem;
+  padding: 0.5rem 0.75rem;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+}
+
+.text-pages article + article {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.text-page-name {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.text-passage {
+  font-family: var(--serif);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.text-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.text-page {
+  font-family: var(--serif);
+}
+
+.stacked-form .field input.short-field {
+  max-width: 8rem;
+}
+
+.text-description {
+  white-space: pre-line;
+}
+
 /* --- Reviewing a Word import --------------------------------------------- */
 
 .import-summary {

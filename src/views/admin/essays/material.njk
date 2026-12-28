@@ -25,6 +25,10 @@
   <button type="button" class="link-button" data-needs-script data-cite="{{ source.slug }}" aria-label="Cite: {{ source.title }}" hidden>Cite</button>
 {% endmacro %}
 
+{% macro readButton(source) %}
+  {% if source.hasText %}<button type="button" class="link-button" data-needs-script data-read="{{ source.id }}" aria-label="Read: {{ source.title }}" hidden>Read</button>{% endif %}
+{% endmacro %}
+
 {% macro citedItem(source) %}
   <li>
     {{ sourceHead(source) }}
@@ -32,7 +36,7 @@
       {% if source.pages.length > 0 %}Pages {{ source.pages | join('; ') }}{% else %}No page given{% endif %}
       {%- if source.otherPieces > 0 %} · also in {{ source.otherPieces }} other piece{{ 's' if source.otherPieces != 1 }}{% endif %}
     </p>
-    <div class="material-actions">{{ citeButton(source) }}</div>
+    <div class="material-actions">{{ citeButton(source) }}{{ readButton(source) }}</div>
   </li>
 {% endmacro %}
 
@@ -44,6 +48,7 @@
     </ul>
     <div class="material-actions">
       {{ citeButton(source) }}
+      {{ readButton(source) }}
       {% if source.kept %}
         {{ linkForm('/admin/source-links/remove', source.id, 'Stop keeping', '', source.title) }}
       {% else %}

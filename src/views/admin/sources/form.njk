@@ -211,6 +211,20 @@
       </form>
     </section>
 
+    <section>
+      <h2>Its text</h2>
+      <p>
+        {% if textPages > 0 %}
+          {{ textPages }} page{{ 's' if textPages != 1 }} to search and quote from.
+          <a href="/admin/sources/{{ source.id }}/text">Open its text</a>
+        {% else %}
+          <a href="/admin/sources/{{ source.id }}/text">Paste its text</a> page by
+          page, to search it and quote from it while you write.
+        {% endif %}
+      </p>
+      <p class="hint">Only you can read it, even if this source is public.</p>
+    </section>
+
     <section class="source-stands">
       <h2>Your claims</h2>
       {% if stands.length == 0 %}

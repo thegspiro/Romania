@@ -32,6 +32,8 @@ export type AuditAction =
   // Private working links between a source and a chapter or a person.
   | 'source.link'
   | 'source.unlink'
+  // The text of a source: brought in, added to, corrected or deleted.
+  | 'source.text'
   // The author's own claims and where each source stands on them.
   | 'claim.create'
   | 'claim.update'
