@@ -5,7 +5,7 @@
 {% block head %}
   <link rel="canonical" href="{{ canonicalUrl }}" />
   {# Only where there is a map to draw; every other entity page loads nothing. #}
-  {% if point %}<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css" />{% endif %}
+  {% if point %}<link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}" />{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -173,10 +173,10 @@
 {% endblock %}
 
 {% block scripts %}
-  <script nonce="{{ nonce }}" src="/assets/vendor/cytoscape/cytoscape.min.js"></script>
-  <script nonce="{{ nonce }}" src="/assets/js/graph.js"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('vendor/cytoscape/cytoscape.min.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/graph.js') }}"></script>
   {% if point %}
-    <script nonce="{{ nonce }}" src="/assets/vendor/leaflet/leaflet.js"></script>
-    <script nonce="{{ nonce }}" src="/assets/js/map.js"></script>
+    <script nonce="{{ nonce }}" src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
+    <script nonce="{{ nonce }}" src="{{ asset('js/map.js') }}"></script>
   {% endif %}
 {% endblock %}

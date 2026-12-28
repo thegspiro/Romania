@@ -779,6 +779,9 @@ comments explaining which is which.
 - The CSP forbids inline styles and inline scripts. There are no `style=`
   attributes; scripts carry `nonce="{{ nonce }}"`.
 - Every form carries `<input type="hidden" name="_csrf" value="{{ csrfToken }}">`.
+- A script or style is named with `{{ asset('js/editor.js') }}`, never by its
+  plain address. Browsers keep these files for a week, and the hash in the
+  address is what stops an upgraded page from running last week's script.
 - Client JavaScript is progressive enhancement. The editor's picker, the
   preview and the graph all have a server-rendered equivalent above them; if
   the script does not run, nothing is lost but convenience.
