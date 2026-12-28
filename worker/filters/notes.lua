@@ -33,7 +33,9 @@ local function is_empty(note)
   -- Markup for another format is not printed, so a note of it says nothing.
   local function keep_raw(raw)
     local prints = PRINTS[WRITER]
-    if prints == nil or prints[raw.format] then
+    -- A comment is in the file and not on the page.
+    local comment = WRITER == "html" and raw.text:match("^%s*<!%-%-.*%-%->%s*$")
+    if (prints == nil or prints[raw.format]) and not comment then
       empty = false
     end
   end
