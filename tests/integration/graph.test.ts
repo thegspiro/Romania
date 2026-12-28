@@ -1028,9 +1028,40 @@ describe.skipIf(!available)('relational browsing', () => {
         writing: [{ title: 'Open Essay', href: '/essays/open-essay#p1' }],
       });
       const mention = graph.edges.find((edge) => edge.source === event && edge.target === person);
-      expect(mention?.context).toContain('the Marshal spoke');
+      expect(mention?.context).toBeNull();
       expect(mention?.href).toBe('/events/a-rally#p2');
       expect(response.body).not.toMatch(/closed.essay/i);
+
+      const cookie = cookieHeader(await signIn(harness));
+      const asAdmin = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/people/ion-antonescu.json',
+        headers: { cookie },
+      });
+      expect(
+        asAdmin
+          .json<DescribedGraph>()
+          .edges.find((edge) => edge.source === event && edge.target === person)?.context,
+      ).toContain('the Marshal spoke');
+    });
+
+    it('does not repeat a title withdrawn since the sentence was saved', async () => {
+      const withdrawn = await makeEntity(harness.pool, 'person', 'Withdrawn Person', 'public');
+      await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public');
+      await makeEntity(harness.pool, 'event', 'A Rally', 'public', {
+        bodyMarkdown: '[[person:withdrawn-person]] met [[person:ion-antonescu]].',
+      });
+      await harness.pool.query('UPDATE content_item SET visibility = ? WHERE id = ?', [
+        'private',
+        withdrawn,
+      ]);
+
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/people/ion-antonescu.json',
+      });
+      expect(response.body).toContain('A Rally');
+      expect(response.body).not.toMatch(/withdrawn.person/i);
     });
 
     it('withholds a private place, and writing that cites a source in private', async () => {
