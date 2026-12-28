@@ -32,6 +32,12 @@ export type AuditAction =
   // Private working links between a source and a chapter or a person.
   | 'source.link'
   | 'source.unlink'
+  // The author's own claims and where each source stands on them.
+  | 'claim.create'
+  | 'claim.update'
+  | 'claim.delete'
+  | 'claim.source'
+  | 'claim.source_remove'
   // An edge carries its own visibility, so publishing one is its own decision
   // and deserves its own trace -- "when did this connection become public?"
   // had no answer before.

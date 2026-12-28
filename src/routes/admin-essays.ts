@@ -51,6 +51,7 @@ import {
   saveMarkNote,
   type OpenMark,
 } from '../content/writing-marks.js';
+import { POSITION_LABELS } from '../content/claims.js';
 import { recordAudit } from '../content/audit.js';
 import {
   countUnresolvedComments,
@@ -65,6 +66,7 @@ import {
 } from '../content/sharing.js';
 import {
   actorId,
+  editorHref,
   filterQuery,
   flashFor,
   parseId,
@@ -115,16 +117,6 @@ function readExpectation(body: unknown): SaveExpectation | undefined {
     draftVersion: readInteger(body, 'draftVersion', 0),
   };
 }
-
-/** Where each kind of piece is edited. */
-const EDITOR_PATHS: Readonly<Record<string, string>> = Object.freeze({
-  essay: 'essays',
-  artifact: 'artifacts',
-  person: 'people',
-  organization: 'organizations',
-  place: 'places',
-  event: 'events',
-});
 
 export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppContext): void {
   const { config, pool } = context;
@@ -263,6 +255,7 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         unresolved: [...new Set(unresolved)],
         privateCitations: [...new Set(privateCitations)],
         shown: SHOWN,
+        positionLabels: POSITION_LABELS,
         material: await loadSectionMaterial(pool, request.viewer, { essayId: id, markdown: body }),
         placements: await listPlacementsOf(pool, id, request.viewer),
         shares: await listShares(pool, id),
@@ -433,10 +426,9 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
     for (const mark of marks) {
       if (mark.itemId !== current) {
         current = mark.itemId;
-        const path = EDITOR_PATHS[mark.itemKind] ?? 'essays';
         pieces.push({
           title: mark.title,
-          editHref: `/admin/${path}/${mark.itemId}/edit`,
+          editHref: editorHref(mark.itemKind, mark.itemId),
           marks: [],
         });
       }

@@ -11,7 +11,7 @@
 import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { execute, queryRows, type Pool, type PoolConnection } from '../db/pool.js';
-import { MARK_KINDS, markContext, parseMarks, type MarkKind } from './marks.js';
+import { PRIVATE_CODE_KINDS, markContext, parseMarks, type MarkKind } from './marks.js';
 import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 
 /** A code for a new mark. The editor makes its own the same way. */
@@ -147,8 +147,8 @@ export async function listOpenMarks(
 export function searchableProse(viewer: Viewer, column: string): string {
   if (isAdmin(viewer)) return column;
   // Rewriting is the slow path, so only text holding a mark takes it.
-  const codes = MARK_KINDS.map((kind) => `LOCATE('[[${kind}:', ${column})`).join(' + ');
-  const pattern = `\\\\[\\\\[(${MARK_KINDS.join('|')}):[a-z0-9]{1,16}\\\\]\\\\]`;
+  const codes = PRIVATE_CODE_KINDS.map((kind) => `LOCATE('[[${kind}:', ${column})`).join(' + ');
+  const pattern = `\\\\[\\\\[(${PRIVATE_CODE_KINDS.join('|')}):[a-z0-9]{1,16}\\\\]\\\\]`;
   return `IF(${codes} > 0, REGEXP_REPLACE(${column}, '${pattern}', ' '), ${column})`;
 }
 

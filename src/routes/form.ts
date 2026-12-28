@@ -63,6 +63,21 @@ export function parseSlug(request: FastifyRequest, parameter = 'slug'): string {
   return slug;
 }
 
+/** Where each kind of piece is edited. */
+const EDITOR_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  essay: 'essays',
+  artifact: 'artifacts',
+  person: 'people',
+  organization: 'organizations',
+  place: 'places',
+  event: 'events',
+});
+
+/** Where the operator edits an item. */
+export function editorHref(kind: string, id: number): string {
+  return `/admin/${EDITOR_PATHS[kind] ?? 'essays'}/${id}/edit`;
+}
+
 export type Flash = { kind: 'success' | 'error' | 'info'; text: string };
 
 /**
@@ -104,6 +119,23 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   source_cited: {
     kind: 'error',
     text: 'That source is still cited by other items, so it was not deleted. Remove the citations first.',
+  },
+  source_claimed: {
+    kind: 'error',
+    text: 'That source is recorded on one of your claims, so it was not deleted. Remove it from the claim first.',
+  },
+  claim_saved: { kind: 'success', text: 'Claim saved.' },
+  claim_deleted: { kind: 'success', text: 'Claim deleted.' },
+  claim_in_text: {
+    kind: 'error',
+    text: 'That claim is still made in your text, so it was not deleted. Take it out of the text and save, then delete it here.',
+  },
+  claim_unworded: { kind: 'error', text: 'A claim needs some words. Nothing was changed.' },
+  claim_source_saved: { kind: 'success', text: 'Source saved with this claim.' },
+  claim_source_removed: { kind: 'success', text: 'Source removed from this claim.' },
+  claim_source_invalid: {
+    kind: 'error',
+    text: 'That source was not saved. Choose one from the list and say where it stands.',
   },
   passkey_revoked: { kind: 'success', text: 'Passkey removed.' },
   passkey_last: {

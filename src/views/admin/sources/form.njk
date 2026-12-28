@@ -211,6 +211,28 @@
       </form>
     </section>
 
+    <section class="source-stands">
+      <h2>Your claims</h2>
+      {% if stands.length == 0 %}
+        <p class="empty">
+          Not recorded on any claim yet. Open one from
+          <a href="/admin/arguments">Arguments</a> to say where this source stands.
+        </p>
+      {% else %}
+        <p class="hint">Where this source stands on what you argue. Only you see this.</p>
+        <ul class="mark-list">
+          {% for stand in stands %}
+            <li>
+              <span class="mark-name stand-{{ stand.position }}">{{ positionLabels[stand.position] }}</span>
+              {% if stand.pages %}<span class="muted small">{{ stand.pages }}</span>{% endif %}
+              <p class="mark-context"><a href="/admin/arguments/{{ stand.code }}">{{ stand.wording }}</a></p>
+              {% if stand.note %}<p class="mark-note">{{ stand.note }}</p>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
     <section class="source-links">
       <h2>People, places and events</h2>
       <p class="hint">

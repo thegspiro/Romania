@@ -354,6 +354,20 @@ browser bundles it. Rules:
   assembled. `publishBuild` asks about the file, not about the text as it is
   now.
 
+**A claim is recorded once and placed by a code.** `[[my-claim:code]]` in the
+text says where; `src/content/claims.ts` holds what it says and which sources
+agree or disagree. Rules:
+
+- It is not a mark: `parseMarks` does not return it, and `withPrintedMarks`
+  removes it. No version of the document prints a claim.
+- It is not a `content_item`, so nothing can publish one. Do not make it one to
+  get tags or search.
+- `claim_place` is a projection, rebuilt by `rebuildReferences`. `claim` is
+  not: deleting the sentence keeps the claim. Saving a code nothing stands
+  behind creates a claim from the sentence before it, which is why a claim
+  still in the text cannot be deleted.
+- Nothing suggests a source's position. The operator says it.
+
 **A Word import is a proposal until it is confirmed.** The worker reads the
 file and cuts it into pieces; `createFromImport` creates them, all private, in
 one transaction. Rules:
@@ -867,6 +881,7 @@ the properties being asserted actually live.
 | Panel beside the text, related sources      | `src/content/section-material.ts`   |
 | Private source links                        | `src/content/source-links.ts`       |
 | Marks: syntax and what others see           | `src/content/marks.ts`              |
+| Claims, positions, where they are made      | `src/content/claims.ts`             |
 | Lists of marks, private notes               | `src/content/writing-marks.ts`      |
 | Word import: proposal, choices, creation    | `src/content/word-import.ts`        |
 | Reading a .docx into pieces                 | `worker/jobs/word_import.py`        |

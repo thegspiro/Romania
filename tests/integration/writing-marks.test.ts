@@ -21,6 +21,7 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
+import { saveClaim } from '../../src/content/claims.js';
 import { makeArtifact, makeEntity, makeEssay, makeManuscript, makeSource } from './fixtures.js';
 import { execute, queryRows } from '../../src/db/pool.js';
 import { findBuild, publishBuild, requestBuild } from '../../src/content/builds.js';
@@ -43,8 +44,9 @@ const available = await databaseAvailable();
 
 const BODY =
   'A claim [[source-needed:need1234]]. Then [[person:ana-test|Ana]] left ' +
-  '[[come-back:back1234]]. A rough line [[re-edit:edit1234]].';
-const TRACES = /source-needed|come-back|re-edit|need1234|back1234|edit1234|Ask the archivist/;
+  '[[come-back:back1234]]. A rough line [[re-edit:edit1234]]. [[my-claim:clam1234]]';
+const TRACES =
+  /source-needed|come-back|re-edit|need1234|back1234|edit1234|my-claim|clam1234|Ask the archivist|What I argue/;
 
 describe.skipIf(!available)('writing marks', () => {
   let harness: Harness;
@@ -70,6 +72,7 @@ describe.skipIf(!available)('writing marks', () => {
     await makeEntity(harness.pool, 'person', 'Ana Test', 'public');
     const { id } = await makeEssay(harness.pool, 'Marked Chapter', 'public', BODY);
     await saveMarkNote(harness.pool, id, 'back1234', 'Ask the archivist about this.');
+    await saveClaim(harness.pool, 'clam1234', 'What I argue', 'What I argue, privately');
     return id;
   }
 
@@ -118,7 +121,15 @@ describe.skipIf(!available)('writing marks', () => {
       transcription: 'A line [[come-back:arti1234]] here.',
     });
 
-    for (const query of ['come-back', 're-edit', 'back1234', 'arti1234']) {
+    for (const query of [
+      'my-claim',
+      'clam1234',
+      'What I argue',
+      'come-back',
+      're-edit',
+      'back1234',
+      'arti1234',
+    ]) {
       expect((await searchCorpus(harness.pool, ANONYMOUS, query)).total).toBe(0);
       for (const listing of ['/essays', '/artifacts']) {
         const { body } = await getPage(harness, `${listing}?q=${query}`, new Map());
@@ -229,6 +240,7 @@ describe.skipIf(!available)('writing marks', () => {
       const kept = await everything(join(directory, 'private'));
       expect(kept).toContain('[[come-back:back1234]]');
       expect(kept).toContain('Ask the archivist about this.');
+      expect(kept).toContain('What I argue, privately');
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

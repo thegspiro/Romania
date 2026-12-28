@@ -565,12 +565,13 @@ export async function setSourceVisibility(
  *
  * Returns 'cited' instead of deleting when something still cites it: the
  * foreign key on `citation.source_item_id` is RESTRICT precisely so that
- * removing a source cannot silently break the apparatus of an essay.
+ * removing a source cannot silently break the apparatus of an essay. 'claimed'
+ * is the same refusal for a source with a recorded position on a claim.
  */
 export async function deleteSource(
   pool: Pool,
   id: number,
-): Promise<'deleted' | 'not_found' | 'cited'> {
+): Promise<'deleted' | 'not_found' | 'cited' | 'claimed'> {
   return withTransaction(pool, async (connection) => {
     const citing = await queryOne<RowDataPacket & { total: number }>(
       connection,
@@ -578,6 +579,13 @@ export async function deleteSource(
       [id],
     );
     if ((citing?.total ?? 0) > 0) return 'cited';
+
+    const claimed = await queryOne<RowDataPacket>(
+      connection,
+      'SELECT claim_id FROM claim_source WHERE source_item_id = ? LIMIT 1',
+      [id],
+    );
+    if (claimed !== null) return 'claimed';
 
     const result = await execute(
       connection,

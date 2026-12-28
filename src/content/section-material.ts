@@ -1,10 +1,11 @@
 /**
  * What belongs beside the section being written.
  *
- * Four lists, all worked out from the text in the editor rather than from the
+ * Five lists, all worked out from the text in the editor rather than from the
  * saved essay, so they follow the writing:
  *
  *   cited     sources the section already cites, and with which pages
+ *   claims    the claims it makes, with the sources on each side
  *   related   sources it does not cite, each with the reason it is here
  *   entities  the people, organizations, places and events it names
  *   unlinked  names it contains that match a record but are not linked
@@ -18,7 +19,16 @@
  */
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
-import { creatorSummary, parseStoredCslItem, type CslItem } from '../citations/csl.js';
+import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
+import {
+  CLAIM_POSITIONS,
+  listClaims,
+  taskFor,
+  type Claim,
+  type ClaimPosition,
+  type ClaimSource,
+} from './claims.js';
+import { parseClaims } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import { parseReferences, targetKind } from './references.js';
 import { visibilityFilter, type Viewer } from './visibility.js';
@@ -70,8 +80,15 @@ export interface UnlinkedName {
   title: string;
 }
 
+export interface SectionClaim extends Claim {
+  /** Its sources by position, leaving out a side nobody is on. */
+  sides: { position: ClaimPosition; sources: ClaimSource[] }[];
+}
+
 export interface SectionMaterial {
   cited: CitedSource[];
+  /** In the order the section makes them. */
+  claims: SectionClaim[];
   related: RelatedSource[];
   hidden: MaterialSource[];
   entities: MaterialEntity[];
@@ -87,11 +104,6 @@ export interface MaterialRequest {
 
 function placeholders(values: readonly unknown[]): string {
   return values.map(() => '?').join(', ');
-}
-
-function byline(csl: CslItem, year: number | null): string {
-  const who = creatorSummary(csl.author ?? csl.editor);
-  return [who, year === null ? '' : String(year)].filter((part) => part !== '').join(', ');
 }
 
 /** "A", "A and B", "A, B and 3 more". */
@@ -136,8 +148,10 @@ export async function loadSectionMaterial(
   const entities = await loadEntities(db, viewer, essayId, countByEntity, nearby);
   const entityTitles = new Map(entities.map((entity) => [entity.id, entity.title]));
 
-  const [cited, suggestions] = await Promise.all([
+  const codes = [...new Set(parseClaims(markdown).map((claim) => claim.code))];
+  const [cited, claims, suggestions] = await Promise.all([
     loadCited(db, viewer, essayId, pagesBySource, nearby),
+    listClaims(db, viewer, codes),
     loadSuggestions(db, viewer, essayId, entityIds, entityTitles),
   ]);
 
@@ -157,6 +171,20 @@ export async function loadSectionMaterial(
 
   return {
     cited,
+    claims: claims
+      .map((claim) => {
+        // A footnote added a moment ago answers an objection before it is saved.
+        const sources = claim.sources.map((source) => ({
+          ...source,
+          cited: source.cited || pagesBySource.has(source.id),
+        }));
+        const sides = CLAIM_POSITIONS.map((position) => ({
+          position,
+          sources: sources.filter((source) => source.position === position),
+        })).filter((side) => side.sources.length > 0);
+        return { ...claim, sources, sides, toDo: taskFor(sources, true) };
+      })
+      .sort((a, b) => codes.indexOf(a.code) - codes.indexOf(b.code)),
     related,
     hidden: [...suggestions.hidden]
       .filter((id) => !pagesBySource.has(id) && details.has(id))
@@ -197,7 +225,7 @@ async function loadSources(
         id: Number(row.id),
         slug: row.slug,
         title: row.title,
-        byline: byline(parseStoredCslItem(row.csl_json), row.issued_year),
+        byline: sourceByline(parseStoredCslItem(row.csl_json), row.issued_year),
       },
     ]),
   );

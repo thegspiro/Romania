@@ -37,6 +37,7 @@ import {
   type CslItem,
 } from '../citations/csl.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
+import { POSITION_LABELS, listStandsOf } from '../content/claims.js';
 import { listLinksOfSource } from '../content/source-links.js';
 import { recordAudit } from '../content/audit.js';
 import {
@@ -58,6 +59,7 @@ import { actorId, flashFor, parseId, readCheckbox, readString } from './form.js'
 import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
 import { registerAdminWordImportRoutes } from './admin-word-import.js';
+import { registerAdminClaimRoutes } from './admin-claims.js';
 import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
@@ -190,6 +192,7 @@ export async function registerAdminRoutes(
       registerAdminEntityRoutes(admin, context);
       registerAdminEssayRoutes(admin, context);
       registerAdminSourceLinkRoutes(admin, context);
+      registerAdminClaimRoutes(admin, context);
       registerAdminWordImportRoutes(admin, context);
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
@@ -387,6 +390,8 @@ export async function registerAdminRoutes(
             sourceTypes: SOURCE_TYPES,
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
+            stands: await listStandsOf(pool, request.viewer, id),
+            positionLabels: POSITION_LABELS,
             errors: [],
             maxUploadBytes: config.UPLOAD_MAX_BYTES,
             preview: {
@@ -415,6 +420,8 @@ export async function registerAdminRoutes(
               action: `/admin/sources/${id}`,
               source: existing,
               links: await listLinksOfSource(pool, id, request.viewer),
+              stands: await listStandsOf(pool, request.viewer, id),
+              positionLabels: POSITION_LABELS,
               sourceTypes: SOURCE_TYPES,
               values: input,
               errors,
@@ -563,6 +570,7 @@ export async function registerAdminRoutes(
         const outcome = await deleteSource(pool, id);
 
         if (outcome === 'not_found') throw notFound(`source ${id}`);
+        if (outcome === 'claimed') return reply.redirect(`/admin/sources?msg=source_claimed`);
         if (outcome === 'cited') return reply.redirect(`/admin/sources?msg=source_cited`);
 
         await recordAudit(

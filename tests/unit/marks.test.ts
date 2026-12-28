@@ -4,9 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   countSourceNeeded,
+  lastSentence,
   markContext,
   maskMarks,
+  parseClaims,
   parseMarks,
+  withPrintedMarks,
   withoutPrivateMarks,
 } from '../../src/content/marks.js';
 import {
@@ -21,6 +24,37 @@ import { ANONYMOUS } from '../../src/content/visibility.js';
 
 const render = (markdown: string): string =>
   renderProse(markdown, { targets: new Map(), viewer: ANONYMOUS }).html;
+
+describe('claims in the text', () => {
+  it('are their own thing, neither a mark nor a reference', () => {
+    const text = 'I say so. [[my-claim:c1]] More.';
+    expect(parseClaims(text)).toEqual([{ code: 'c1', index: 10, length: 15 }]);
+    expect(parseMarks(text)).toEqual([]);
+    expect(parseReferences(text)).toEqual([]);
+    expect(scanProse(text)).toContainEqual({ type: 'claim', from: 10, to: 25, code: 'c1' });
+  });
+
+  it('leave no trace, even in the copy that prints the author’s marks', () => {
+    const text = 'I say so. [[my-claim:c1]] More [[my-claim:c2]]. [[re-edit:a1]]';
+    expect(withoutPrivateMarks(text)).toBe('I say so. More.');
+    expect(withPrintedMarks(text)).toBe('I say so. More. [\\[re-edit\\]]{.dsp-mark .dsp-re-edit}');
+    expect(maskMarks(text)).toHaveLength(text.length);
+    expect(maskMarks(text)).not.toContain('claim');
+    expect(countWords(text)).toBe(4);
+  });
+
+  it.each([
+    ['First one. The second stands.', 'The second stands.'],
+    ['He told the U.S. Embassy so.', 'He told the U.S. Embassy so.'],
+    ['It was J. Smith and Dr. Popa who said it.', 'It was J. Smith and Dr. Popa who said it.'],
+    ['He asked “why?” Then [[person:ana-b|Ana]] left.[[cite:x|4]]', 'Then Ana left.'],
+    ['Old paragraph.\n\nNew *one* here', 'New one here'],
+    ['Done in 1989. [[come-back:a]] So it ended', 'So it ended'],
+    ['', ''],
+  ])('start as the last sentence: %j', (text, sentence) => {
+    expect(lastSentence(text)).toBe(sentence);
+  });
+});
 
 describe('marks in the text', () => {
   it('are found by kind and code, and are never references', () => {

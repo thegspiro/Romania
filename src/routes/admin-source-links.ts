@@ -12,6 +12,7 @@ import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { queryOne } from '../db/pool.js';
+import { POSITION_LABELS } from '../content/claims.js';
 import { recordAudit } from '../content/audit.js';
 import { findEssayById } from '../content/essays.js';
 import { SHOWN, loadSectionMaterial } from '../content/section-material.js';
@@ -121,6 +122,7 @@ export function registerAdminSourceLinkRoutes(admin: FastifyInstance, context: A
       {
         essay,
         shown: SHOWN,
+        positionLabels: POSITION_LABELS,
         material: await loadSectionMaterial(pool, request.viewer, {
           essayId: id,
           markdown,

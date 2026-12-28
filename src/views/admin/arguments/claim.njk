@@ -1,0 +1,108 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}Claim{% endblock %}
+
+{% set here = '/admin/arguments/' + claim.code %}
+
+{% macro sourceFields(source, key) %}
+  <label for="position-{{ key }}">Position</label>
+  <select id="position-{{ key }}" name="position">
+    {% for position in positions %}
+      <option value="{{ position }}"{% if source and source.position == position %} selected{% endif %}>{{ positionLabels[position] }}</option>
+    {% endfor %}
+  </select>
+  <label for="pages-{{ key }}">Pages</label>
+  <input type="text" id="pages-{{ key }}" name="pages" maxlength="190" value="{{ source.pages if source }}" />
+  <label for="note-{{ key }}">What it says</label>
+  <textarea id="note-{{ key }}" name="note" rows="2" maxlength="5000">{{ source.note if source }}</textarea>
+{% endmacro %}
+
+{% block adminContent %}
+  <p><a href="/admin/arguments">Arguments</a></p>
+  <h1>Claim</h1>
+
+  <form method="post" action="/admin/claims/{{ claim.code }}" class="stacked-form">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="returnTo" value="{{ here }}" />
+    <p class="field">
+      <label for="wording">The claim in your words</label>
+      <textarea id="wording" name="wording" rows="3" maxlength="1000" required>{{ claim.wording }}</textarea>
+    </p>
+    <p class="field">
+      <label for="note">Private note</label>
+      <textarea id="note" name="note" rows="3" maxlength="5000">{{ claim.note }}</textarea>
+    </p>
+    <button type="submit">Save claim</button>
+  </form>
+
+  <section>
+    <h2>Where you make it</h2>
+    {% if places.length == 0 %}
+      <p class="empty">
+        No longer in the text. To make it again, press <strong>Claim</strong>
+        while writing and search for it.
+      </p>
+    {% else %}
+      <ul class="mark-list">
+        {% for place in places %}
+          <li>
+            <a href="{{ place.href }}">{{ place.title }}</a>
+            <p class="mark-context">{{ place.context }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Sources</h2>
+    {% if claim.sources.length == 0 %}<p class="empty">None yet.</p>{% endif %}
+    <ul class="mark-list">
+      {% for source in claim.sources %}
+        <li>
+          <span class="mark-name stand-{{ source.position }}">{{ positionLabels[source.position] }}</span>
+          <a href="/admin/sources/{{ source.id }}/edit">{{ source.title }}</a>
+          {% if source.byline %}<span class="muted">{{ source.byline }}</span>{% endif %}
+          {% if places.length > 0 and not source.cited %}<span class="muted small">Not cited where you make this claim</span>{% endif %}
+          <form method="post" action="/admin/claims/{{ claim.code }}/sources" class="claim-form">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="returnTo" value="{{ here }}" />
+            <input type="hidden" name="sourceId" value="{{ source.id }}" />
+            {{ sourceFields(source, source.id) }}
+            <button type="submit" aria-label="Save {{ source.title }}">Save</button>
+          </form>
+          <form method="post" action="/admin/claims/{{ claim.code }}/sources/{{ source.id }}/remove" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="returnTo" value="{{ here }}" />
+            <button type="submit" class="link-button" aria-label="Remove {{ source.title }} from this claim">Remove from this claim</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <h3>Add a source</h3>
+    <form method="post" action="/admin/claims/{{ claim.code }}/sources" class="claim-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <input type="hidden" name="returnTo" value="{{ here }}" />
+      <label for="sourceSlug">Source</label>
+      <input type="text" id="sourceSlug" name="sourceSlug" list="sourceSlug-options" autocomplete="off"
+             placeholder="Start typing its title" required data-slug-picker="source" />
+      <datalist id="sourceSlug-options"></datalist>
+      {{ sourceFields(null, 'new') }}
+      <button type="submit">Add source</button>
+    </form>
+  </section>
+
+  {% if places.length == 0 %}
+    <form method="post" action="/admin/claims/{{ claim.code }}/delete" class="danger-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <h2>Delete</h2>
+      <p class="hint">Also deletes where each source stands on it, and the notes.</p>
+      <button type="submit" class="danger">Delete this claim</button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
+{% endblock %}

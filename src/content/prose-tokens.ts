@@ -12,7 +12,7 @@
  * This decides nothing about what a reader may see. Its only caller is the
  * administrator's own editor, looking at text they are writing.
  */
-import { parseMarks, withoutPrivateMarks, type MarkKind } from './marks.js';
+import { parseClaims, parseMarks, withoutPrivateMarks, type MarkKind } from './marks.js';
 import { locateNotes, parseReferences, type ParsedReference } from './references.js';
 
 export interface CitedItem {
@@ -33,6 +33,8 @@ export type ProseToken =
   | { type: 'missing'; from: number; to: number; slug: string }
   /** A place the author marked as unfinished. */
   | { type: 'mark'; from: number; to: number; kind: MarkKind; code: string }
+  /** Where the author makes one of their claims. */
+  | { type: 'claim'; from: number; to: number; code: string }
   /** `textFrom` equals `textTo` when the reference has no wording of its own. */
   | { type: 'mention'; from: number; to: number; key: string; textFrom: number; textTo: number }
   | { type: 'heading'; from: number; to: number; level: number; textFrom: number }
@@ -125,11 +127,19 @@ export function scanProse(
   for (const { kind, code, index, length } of marks) {
     tokens.push({ type: 'mark', from: index, to: index + length, kind, code });
   }
+  const claims = parseClaims(prose);
+  for (const { code, index, length } of claims) {
+    tokens.push({ type: 'claim', from: index, to: index + length, code });
+  }
 
   // References are blanked with a letter, so emphasis around one still has
   // something to be around and a stray `*` in a slug's display text does not
   // pair with one outside it.
-  const codes = [...references.map(({ index, raw }) => ({ index, length: raw.length })), ...marks];
+  const codes = [
+    ...references.map(({ index, raw }) => ({ index, length: raw.length })),
+    ...marks,
+    ...claims,
+  ];
   for (const { index, length } of codes) {
     prose = prose.slice(0, index) + 'x'.repeat(length) + prose.slice(index + length);
   }
