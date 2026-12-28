@@ -1,0 +1,155 @@
+{#
+  The lists beside the text. Rendered with the page, and again on its own each
+  time the text changes, so there is one definition of what the panel says.
+
+  Buttons marked `data-needs-script` start hidden: without the script they have
+  no text to act on.
+#}
+{% macro linkForm(action, sourceId, label, relation, about) %}
+  <form method="post" action="{{ action }}" class="inline-form" data-material-action>
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="sourceId" value="{{ sourceId }}" />
+    <input type="hidden" name="targetId" value="{{ essay.id }}" />
+    <input type="hidden" name="returnTo" value="/admin/essays/{{ essay.id }}/edit" />
+    {% if relation %}<input type="hidden" name="relation" value="{{ relation }}" />{% endif %}
+    <button type="submit" class="link-button" aria-label="{{ label }}: {{ about }}">{{ label }}</button>
+  </form>
+{% endmacro %}
+
+{% macro sourceHead(source) %}
+  <a href="/admin/sources/{{ source.id }}/edit" target="_blank" rel="noopener">{{ source.title }}</a>
+  {% if source.byline %}<span class="muted">{{ source.byline }}</span>{% endif %}
+{% endmacro %}
+
+{% macro citeButton(source) %}
+  <button type="button" class="link-button" data-needs-script data-cite="{{ source.slug }}" aria-label="Cite: {{ source.title }}" hidden>Cite</button>
+{% endmacro %}
+
+{% macro citedItem(source) %}
+  <li>
+    {{ sourceHead(source) }}
+    <p class="material-detail">
+      {% if source.pages.length > 0 %}Pages {{ source.pages | join('; ') }}{% else %}No page given{% endif %}
+      {%- if source.otherPieces > 0 %} · also in {{ source.otherPieces }} other piece{{ 's' if source.otherPieces != 1 }}{% endif %}
+    </p>
+    <div class="material-actions">{{ citeButton(source) }}</div>
+  </li>
+{% endmacro %}
+
+{% macro relatedItem(source) %}
+  <li>
+    {{ sourceHead(source) }}
+    <ul class="material-reasons">
+      {% for reason in source.reasons %}<li>{{ reason }}</li>{% endfor %}
+    </ul>
+    <div class="material-actions">
+      {{ citeButton(source) }}
+      {% if source.kept %}
+        {{ linkForm('/admin/source-links/remove', source.id, 'Stop keeping', '', source.title) }}
+      {% else %}
+        {{ linkForm('/admin/source-links', source.id, 'Keep', 'linked', source.title) }}
+      {% endif %}
+      {{ linkForm('/admin/source-links', source.id, 'Not relevant', 'hidden', source.title) }}
+    </div>
+  </li>
+{% endmacro %}
+
+{% macro entityItem(entity) %}
+  <li>
+    <a href="/admin/{{ entityPaths[entity.kind] }}/{{ entity.id }}/edit" target="_blank" rel="noopener">{{ entity.title }}</a>
+    <span class="muted">{{ entity.kind }}</span>
+    <p class="material-detail">
+      {{ entity.count }} time{{ 's' if entity.count != 1 }} here
+      {%- if entity.otherPieces > 0 %} · also in {{ entity.otherPieces }} other piece{{ 's' if entity.otherPieces != 1 }}{% endif %}
+    </p>
+  </li>
+{% endmacro %}
+
+{% set entityPaths = { person: 'people', organization: 'organizations', place: 'places', event: 'events' } %}
+
+<details class="material-list" data-list="cited" open>
+  <summary>Cited in this section <span class="muted">{{ material.cited.length }}</span></summary>
+  {% if material.cited.length == 0 %}
+    <p class="empty">Nothing cited yet.</p>
+  {% else %}
+    <ul>{% for source in material.cited.slice(0, shown.cited) %}{{ citedItem(source) }}{% endfor %}</ul>
+    {% if material.cited.length > shown.cited %}
+      <details class="material-more" data-more="cited">
+        <summary>Show all {{ material.cited.length }}</summary>
+        <ul>{% for source in material.cited.slice(shown.cited) %}{{ citedItem(source) }}{% endfor %}</ul>
+      </details>
+    {% endif %}
+  {% endif %}
+</details>
+
+<details class="material-list" data-list="related" open>
+  <summary>Related sources <span class="muted">{{ material.related.length }}</span></summary>
+  {% if material.related.length == 0 %}
+    <p class="empty">
+      None yet. Keep a source with this chapter, or link one to a person, place
+      or event you name here.
+    </p>
+  {% else %}
+    <ul>{% for source in material.related.slice(0, shown.related) %}{{ relatedItem(source) }}{% endfor %}</ul>
+    {% if material.related.length > shown.related %}
+      <details class="material-more" data-more="related">
+        <summary>Show all {{ material.related.length }}</summary>
+        <ul>{% for source in material.related.slice(shown.related) %}{{ relatedItem(source) }}{% endfor %}</ul>
+      </details>
+    {% endif %}
+  {% endif %}
+  {% if material.hidden.length > 0 %}
+    <details class="material-more" data-more="hidden">
+      <summary>Marked not relevant ({{ material.hidden.length }})</summary>
+      <ul>
+        {% for source in material.hidden %}
+          <li>
+            {{ sourceHead(source) }}
+            <div class="material-actions">
+              {{ linkForm('/admin/source-links/remove', source.id, 'Suggest again', '', source.title) }}
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</details>
+
+<details class="material-list" data-list="entities" open>
+  <summary>People, places and events <span class="muted">{{ material.entities.length }}</span></summary>
+  {% if material.entities.length == 0 %}
+    <p class="empty">Nobody and nowhere linked yet.</p>
+  {% else %}
+    <ul>{% for entity in material.entities.slice(0, shown.entities) %}{{ entityItem(entity) }}{% endfor %}</ul>
+    {% if material.entities.length > shown.entities %}
+      <details class="material-more" data-more="entities">
+        <summary>Show all {{ material.entities.length }}</summary>
+        <ul>{% for entity in material.entities.slice(shown.entities) %}{{ entityItem(entity) }}{% endfor %}</ul>
+      </details>
+    {% endif %}
+  {% endif %}
+  {% if material.unlinked.length > 0 %}
+    <details class="material-more" data-more="unlinked">
+      <summary>{{ material.unlinked.length }} name{{ 's' if material.unlinked.length != 1 }} to link</summary>
+      <ul>
+        {% for name in material.unlinked %}
+          <li>
+            {{ name.text }}
+            <span class="muted">{{ name.kind }}{% if name.title != name.text %}: {{ name.title }}{% endif %}</span>
+            <div class="material-actions">
+              <button
+                type="button"
+                class="link-button"
+                data-needs-script
+                data-link-text="{{ name.text }}"
+                data-link-reference="{{ name.kind }}:{{ name.slug }}"
+                aria-label="Link {{ name.text }} to {{ name.title }}"
+                hidden
+              >Link</button>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+</details>

@@ -37,6 +37,7 @@ import {
   type CslItem,
 } from '../citations/csl.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
+import { listLinksOfSource } from '../content/source-links.js';
 import { recordAudit } from '../content/audit.js';
 import {
   configuredLibrary,
@@ -56,6 +57,7 @@ import { policyFromConfig } from '../auth/password.js';
 import { actorId, flashFor, parseId, readCheckbox, readString } from './form.js';
 import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
+import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
 import { registerAdminSearchRoutes } from './admin-search.js';
@@ -186,6 +188,7 @@ export async function registerAdminRoutes(
 
       registerAdminEntityRoutes(admin, context);
       registerAdminEssayRoutes(admin, context);
+      registerAdminSourceLinkRoutes(admin, context);
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
       registerAdminSearchRoutes(admin, context);
@@ -381,6 +384,7 @@ export async function registerAdminRoutes(
             source,
             sourceTypes: SOURCE_TYPES,
             values: formValuesFrom(source),
+            links: await listLinksOfSource(pool, id, request.viewer),
             errors: [],
             maxUploadBytes: config.UPLOAD_MAX_BYTES,
             preview: {
@@ -408,6 +412,7 @@ export async function registerAdminRoutes(
               mode: 'edit',
               action: `/admin/sources/${id}`,
               source: existing,
+              links: await listLinksOfSource(pool, id, request.viewer),
               sourceTypes: SOURCE_TYPES,
               values: input,
               errors,

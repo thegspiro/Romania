@@ -31,6 +31,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
 import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 import { listEssays } from './essays.js';
+import { listAllSourceLinks } from './source-links.js';
 import { listSources } from './sources.js';
 import {
   GOVERNMENT_DATE_FIELDS,
@@ -256,6 +257,12 @@ async function exportSources(pool: Pool, viewer: Viewer, directory: string): Pro
 
   await writeUtf8(join(target, 'references.json'), JSON.stringify(items, null, 2));
   await writeUtf8(join(target, 'provenance.json'), JSON.stringify(provenance, null, 2));
+  // Working notes about where to look, like `notes` above: a public export
+  // does not carry them even when both ends are published.
+  if (isAdmin(viewer)) {
+    const links = await listAllSourceLinks(pool, viewer);
+    await writeUtf8(join(target, 'links.json'), JSON.stringify(links, null, 2));
+  }
   return items.length;
 }
 
@@ -425,6 +432,10 @@ async function exportEntities(
   return counts;
 }
 
+/** Only a private export has the file, so only its README names it. */
+const LINKS_ROW =
+  '\n| `sources/links.json`       | Sources kept with a chapter, or linked to a person, organization, place or event; "hidden" means marked not relevant to that chapter |';
+
 function readme(summary: ExportSummary): string {
   return `# Corpus export
 
@@ -437,7 +448,7 @@ application that produced them.
 | -------------------------- | ----------------------------------------------------- |
 | \`essays/*.md\`              | Prose, Markdown with YAML front matter                |
 | \`sources/references.json\`  | The bibliography as CSL-JSON — import into Zotero, or pass to Pandoc with \`--bibliography\` |
-| \`sources/provenance.json\`  | Archive and call number${summary.audience === 'admin' ? ', and private notes' : ''}, which CSL cannot carry |
+| \`sources/provenance.json\`  | Archive and call number${summary.audience === 'admin' ? ', and private notes' : ''}, which CSL cannot carry |${summary.audience === 'admin' ? LINKS_ROW : ''}
 | \`entities/<kind>/*.md\`     | People, organizations, places and events              |
 | \`artifacts/artifacts.json\` | The artifact catalogue, with each file's SHA-256 and storage key |
 | \`artifacts/*.md\`           | Transcriptions, where one has been typed               |

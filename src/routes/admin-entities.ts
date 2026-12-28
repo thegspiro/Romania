@@ -43,6 +43,7 @@ import {
   type KindSet,
   type LinkableKind,
 } from '../content/relationships.js';
+import { listSourcesLinkedTo, type LinkedItem } from '../content/source-links.js';
 import {
   findEventBoundSlugs,
   parseSlugList,
@@ -51,7 +52,15 @@ import {
 } from '../content/timeline.js';
 import { recordAudit } from '../content/audit.js';
 import { requestGeocode } from '../content/places.js';
-import { actorId, filterQuery, flashFor, parseId, readCheckbox, readString } from './form.js';
+import {
+  actorId,
+  filterQuery,
+  flashFor,
+  parseId,
+  readCheckbox,
+  readString,
+  safeReturn,
+} from './form.js';
 
 /** Detail fields each kind reads from its form. */
 const DETAIL_FIELDS: Readonly<Record<EntityKind, readonly string[]>> = Object.freeze({
@@ -578,9 +587,17 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
   async function connectionsFor(
     record: { id: number; kind: string; slug: string; title: string },
     viewer: Viewer,
-  ): Promise<{ connected: IndirectConnections; graphTruncated: boolean }> {
+  ): Promise<{
+    connected: IndirectConnections;
+    graphTruncated: boolean;
+    linkedSources: LinkedItem[];
+  }> {
     const graph = await buildGraph(pool, record, viewer, 2);
-    return { connected: indirectConnections(graph), graphTruncated: graph.truncated };
+    return {
+      connected: indirectConnections(graph),
+      graphTruncated: graph.truncated,
+      linkedSources: await listSourcesLinkedTo(pool, record.id, viewer),
+    };
   }
 
   // --- The vocabulary ------------------------------------------------------
@@ -639,16 +656,6 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
 
     return reply.redirect('/admin/vocabulary?msg=vocabulary_saved');
   });
-
-  /**
-   * Constrains a redirect target to a path within this site.
-   *
-   * A `returnTo` taken from a form is attacker-controllable; anything that is
-   * not a bare admin path becomes the dashboard rather than an open redirect.
-   */
-  function safeReturn(value: string): string {
-    return /^\/admin\/[A-Za-z0-9/_-]{0,190}$/.test(value) ? value : '/admin';
-  }
 
   /**
    * Resolves the far end of a relationship by kind and slug.

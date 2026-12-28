@@ -164,6 +164,7 @@
     {% set editable = true %}
     {% set returnTo = '/admin/' + path + '/' + record.id + '/edit' %}
     {% include "partials/relationships.njk" %}
+    {% include "partials/source-links.njk" %}
     {% include "partials/mentions.njk" %}
     {#
       The same second hop the public page shows, read with the administrator's

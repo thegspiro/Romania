@@ -121,6 +121,12 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
     text: 'Your writing still refers to this, so it was not deleted. Remove those references first.',
   },
 
+  source_linked: { kind: 'success', text: 'Link saved.' },
+  source_unlinked: { kind: 'success', text: 'Link removed.' },
+  source_link_invalid: {
+    kind: 'error',
+    text: 'That could not be linked. Choose an existing item from the list.',
+  },
   relationship_added: { kind: 'success', text: 'Relationship added.' },
   relationship_removed: { kind: 'success', text: 'Relationship removed.' },
   relationship_duplicate: {
@@ -238,6 +244,16 @@ export function flashFor(request: FastifyRequest): Flash | null {
   const code = (request.query as { msg?: unknown } | undefined)?.msg;
   if (typeof code !== 'string') return null;
   return FLASH_MESSAGES[code] ?? null;
+}
+
+/**
+ * Constrains a redirect target to a path within this site.
+ *
+ * A `returnTo` taken from a form is attacker-controllable; anything that is
+ * not a bare admin path becomes the dashboard rather than an open redirect.
+ */
+export function safeReturn(value: string): string {
+  return /^\/admin\/[A-Za-z0-9/_-]{0,190}$/.test(value) ? value : '/admin';
 }
 
 /** The signed-in administrator's id, for audit entries. */

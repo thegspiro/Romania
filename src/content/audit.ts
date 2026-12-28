@@ -29,6 +29,9 @@ export type AuditAction =
   | 'source.delete'
   | 'source.publish'
   | 'source.unpublish'
+  // Private working links between a source and a chapter or a person.
+  | 'source.link'
+  | 'source.unlink'
   // An edge carries its own visibility, so publishing one is its own decision
   // and deserves its own trace -- "when did this connection become public?"
   // had no answer before.

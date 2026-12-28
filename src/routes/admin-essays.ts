@@ -41,6 +41,7 @@ import {
 import { resolveForRender, resolveTimelines } from '../content/render-context.js';
 import { searchAllEntities } from '../content/entities.js';
 import { listPlacementsOf } from '../content/manuscripts.js';
+import { SHOWN, loadSectionMaterial } from '../content/section-material.js';
 import { recordAudit } from '../content/audit.js';
 import {
   countUnresolvedComments,
@@ -242,6 +243,8 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         workingCopy: state.workingCopy ?? null,
         unresolved: [...new Set(unresolved)],
         privateCitations: [...new Set(privateCitations)],
+        shown: SHOWN,
+        material: await loadSectionMaterial(pool, request.viewer, { essayId: id, markdown: body }),
         placements: await listPlacementsOf(pool, id, request.viewer),
         shares: await listShares(pool, id),
         shareComments: await listShareComments(pool, id),

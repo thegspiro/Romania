@@ -1,0 +1,40 @@
+{#
+  Sources linked to one person, organization, place or event. Private working
+  links: they decide what the writing screen suggests and appear on no public
+  page. Expects `linkedSources`, `record`, `kind` and `returnTo`.
+#}
+<section class="source-links">
+  <h2>Sources about this</h2>
+  <p class="hint">
+    Suggested beside your text whenever a chapter names this. Only you see
+    these links.
+  </p>
+  {% if linkedSources.length == 0 %}
+    <p class="empty">None linked yet.</p>
+  {% else %}
+    <ul class="link-list">
+      {% for source in linkedSources %}
+        <li>
+          <a href="/admin/sources/{{ source.id }}/edit">{{ source.title }}</a>
+          <form method="post" action="/admin/source-links/remove" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="sourceId" value="{{ source.id }}" />
+            <input type="hidden" name="targetId" value="{{ record.id }}" />
+            <input type="hidden" name="returnTo" value="{{ returnTo }}" />
+            <button type="submit" class="link-button" aria-label="Unlink {{ source.title }}">Unlink</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <form method="post" action="/admin/source-links" class="inline-form">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="targetId" value="{{ record.id }}" />
+    <input type="hidden" name="returnTo" value="{{ returnTo }}" />
+    <label for="linkSourceSlug">Source</label>
+    <input type="text" id="linkSourceSlug" name="sourceSlug" list="linkSourceSlug-options"
+           autocomplete="off" placeholder="Start typing its title" required data-slug-picker="source" />
+    <datalist id="linkSourceSlug-options"></datalist>
+    <button type="submit">Link</button>
+  </form>
+</section>
