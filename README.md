@@ -261,7 +261,8 @@ leave it out. Two lists need your eye:
   ones start ticked. Indented passages without quotation marks are listed too,
   unticked, because Word does not say whether they are quotations.
 - **Notes in square brackets.** A ticked one becomes a Come back mark, with its
-  words as the private note.
+  words as the private note. They start ticked, except between quotations in a
+  paragraph with „low marks“, where one may be part of the quotation.
 
 Word footnotes become notes in your own words, unchanged. A length in a heading,
 such as "(5,000–6,000 words)", becomes the section's target in the outline. The

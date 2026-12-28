@@ -410,7 +410,11 @@ def curly_quotes(text: str) -> list[re.Match[str]]:
             closes = (
                 BEFORE_OPENING.search(text[max(at - 20, 0) : at]) is None
                 or AFTER_CLOSING.match(text, at + 1) is not None
-                and STARTS_MID_SENTENCE.match(text, at + 1) is None
+                and (
+                    STARTS_MID_SENTENCE.match(text, at + 1) is None
+                    # The closing mark ahead belongs to the quotation around both.
+                    or any(opener == "“" for opener, _ in opened)
+                )
             )
         else:
             closes = mark in "”»"
@@ -467,7 +471,8 @@ class Slots:
         for note in notes:
             # With „ and “ in one paragraph, where a quotation ends can be a guess.
             # A reminder takes words out of the text, so there the author says.
-            sure = not ("„" in text[: note.start()] and CURLY_MARKS.search(text, note.end()))
+            around = CURLY_MARKS.search(text, 0, note.start()), CURLY_MARKS.search(text, note.end())
+            sure = "„" not in text or not all(around)
             edits.append((note.start(), note.end(), self._note(note.group(), sure)))
         for quote in quotes if quotations else []:
             words = count_words(quote.group())
