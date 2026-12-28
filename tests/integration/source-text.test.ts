@@ -210,6 +210,13 @@ describe.skipIf(!available)('the text of sources', () => {
     expect((await searchTexts(harness.pool, viewer, '%')).total).toBe(1);
     expect((await searchTexts(harness.pool, viewer, 'near', { sourceId: one })).total).toBe(1);
     expect((await searchTexts(harness.pool, viewer, '  ')).total).toBe(0);
+
+    // What is pasted is looked for as the page prints it, not tidied as a citation.
+    await add(two, '47', 'See https://doi.org/10.1000/report for it.');
+    await add(two, '48', 'Report 10.1000/report');
+    const address = await searchTexts(harness.pool, viewer, 'https://doi.org/10.1000/report');
+    expect(address.hits.map((hit) => hit.label)).toEqual(['47']);
+    expect((await searchTexts(harness.pool, viewer, 'report,')).total).toBe(0);
   });
 
   it('makes a source related to a section that names somebody in it', async () => {

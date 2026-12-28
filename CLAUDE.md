@@ -466,6 +466,8 @@ authors, years and identifiers inside `csl_json`, and the source list, the
 corpus search and the editor's picker all read it. Its JSON is collated like the
 text columns, or accents would matter there and nowhere else. The CSL `note` is
 not on it: that field is private, and a search is a way to read it.
+`matchEveryWord` in `search.ts` applies it for all three. The texts of sources
+are searched with `parseSearchQuery` instead, exactly as typed.
 
 Snippets are returned as `{ text, match }` segments rather than markup, so
 highlighting never needs `| safe`.

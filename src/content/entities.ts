@@ -28,8 +28,7 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
-import { parseSearchQuery } from './search.js';
-import { sourceCitationColumns } from './source-search.js';
+import { matchEveryWord, parseCatalogueQuery } from './search.js';
 import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
 import { keepCopiedMarkNotes } from './writing-marks.js';
 import { isDatePrecision, type DatePrecision } from './timeline.js';
@@ -482,12 +481,11 @@ export async function searchAllEntities(
   kinds: readonly string[],
   limit = 20,
 ): Promise<PickerResult[]> {
-  const words = parseSearchQuery(query);
+  const words = parseCatalogueQuery(query);
   if (words.length === 0 || kinds.length === 0) return [];
 
   const visible = visibilityFilter(viewer, 'ci');
-  const columns = ['ci.title', 'ci.title_original', ...sourceCitationColumns('sd')];
-  const anyColumn = `(${columns.map((column) => `${column} LIKE ? ESCAPE '\\\\'`).join(' OR ')})`;
+  const matches = matchEveryWord(['ci.title', 'ci.title_original'], words, 'sd');
   // Placeholders only; every kind is bound as a parameter.
   const kindPlaceholders = kinds.map(() => '?').join(', ');
 
@@ -508,13 +506,13 @@ export async function searchAllEntities(
        LEFT JOIN source_detail sd ON sd.content_item_id = ci.id
       WHERE ci.kind IN (${kindPlaceholders})
         AND ${visible.sql}
-        AND ${words.map(() => anyColumn).join(' AND ')}
+        AND ${matches.sql}
       ORDER BY ci.title LIKE ? ESCAPE '\\\\' DESC, ci.title ASC
       ${limitOffsetClause(Math.min(Math.max(limit, 1), 50))}`,
     [
       ...kinds,
       ...visible.params,
-      ...words.flatMap((word) => columns.map(() => `%${escapeLike(word)}%`)),
+      ...matches.params,
       // What was typed, in a title as it stands, before looser matches.
       `%${escapeLike(query.trim())}%`,
     ],

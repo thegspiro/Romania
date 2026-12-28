@@ -46,7 +46,7 @@ import { maskMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import { GOVERNMENT_SEARCH_COLUMNS } from './government-records.js';
 import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
-import { sourceCitationColumns } from './source-search.js';
+import { doiFromTerm, sourceCitationColumns, sourceDoiColumn } from './source-search.js';
 import { isAdmin, visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { searchableProse } from './writing-marks.js';
 
@@ -126,13 +126,8 @@ export interface SearchResults {
 /** Beyond this a query is user error, not a search; the extra words are dropped. */
 const MAX_WORDS = 8;
 const MAX_WORD_LENGTH = 100;
+const MAX_DOI_LENGTH = 500;
 const SNIPPET_LENGTH = 260;
-
-function tidyWord(word: string): string {
-  return word
-    .replace(/[,;]+$/, '')
-    .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:)(?=10\.)/i, '');
-}
 
 /**
  * Splits a raw query into the terms that must all appear.
@@ -151,19 +146,32 @@ function tidyWord(word: string): string {
  * because the alternative is a search box that silently does nothing while
  * the operator is still typing.
  *
- * A bare word loses a comma at its end, so "Deletant, Dennis" finds the author,
- * and a pasted DOI loses the web address in front of it.
+ * Every term is exactly what was typed. The search inside the texts of sources
+ * depends on that: it looks for words as a page prints them.
  */
 export function parseSearchQuery(raw: string): string[] {
+  return parseTerms(raw, (word) => word);
+}
+
+/**
+ * The same, for a search over catalogue records: a bare word loses a comma or
+ * semicolon at its end, so "Deletant, Dennis" finds the author.
+ */
+export function parseCatalogueQuery(raw: string): string[] {
+  return parseTerms(raw, (word) => word.replace(/[,;]+$/, ''));
+}
+
+function parseTerms(raw: string, tidy: (word: string) => string): string[] {
   const terms: string[] = [];
   const pattern = /"([^"]*)"|(\S+)/g;
 
   for (const match of raw.trim().matchAll(pattern)) {
     const quoted = match[1];
     const bare = match[2];
-    const term = (quoted ?? tidyWord(bare ?? '')).trim();
+    const term = (quoted ?? tidy(bare ?? '')).trim();
     if (term === '') continue;
-    terms.push(term.length > MAX_WORD_LENGTH ? term.slice(0, MAX_WORD_LENGTH) : term);
+    // A DOI is compared whole, so cutting one short would make it find nothing.
+    terms.push(term.slice(0, doiFromTerm(term) === null ? MAX_WORD_LENGTH : MAX_DOI_LENGTH));
   }
 
   // An unterminated quote leaves a trailing `"word word` the pattern above
@@ -199,10 +207,11 @@ export function escapeLike(term: string): string {
  * good enough to rescue a misremembered ending, not a substitute for a real
  * engine. Anything shorter than four characters is left alone, because a
  * two-character prefix matches most of the corpus. So is a number: 1989 is not
- * a misspelling of 1984.
+ * a misspelling of 1984. Nor is one DOI a misspelling of another.
  */
 export function relaxTerm(term: string): string | null {
-  if (term.length < 4 || /^\d+$/.test(term)) return null;
+  if (term.length < 4 || /^(?:\d+|10\.\d{4,}\/.*)$/.test(term)) return null;
+  if (doiFromTerm(term) !== null) return null;
   const keep = Math.max(3, Math.ceil(term.length * 0.7));
   if (keep >= term.length) return null;
   return term.slice(0, keep);
@@ -253,6 +262,8 @@ interface KindSource {
   titleColumns: string[];
   /** Catalogue metadata -- the call number, the archive, the alternate names. */
   metaColumns: string[];
+  /** Alias of the joined `source_detail`, for a kind that has a citation. */
+  citation?: string;
   /** Reference-bearing prose, if the kind has any. */
   proseColumn: string | null;
   /** Where a snippet's prose is read from, for the result page only. */
@@ -282,9 +293,9 @@ const SOURCES: Readonly<Record<SearchKind, KindSource>> = Object.freeze({
       'd.archive_location',
       'd.call_number',
       'd.notes',
-      ...sourceCitationColumns('d'),
       ...GOVERNMENT_SEARCH_COLUMNS.map((column) => `g.${column}`),
     ],
+    citation: 'd',
     proseColumn: null,
     prose: null,
   },
@@ -334,32 +345,47 @@ const SOURCES: Readonly<Record<SearchKind, KindSource>> = Object.freeze({
   },
 });
 
-/**
- * `word appears in any of these columns`, for every word.
- *
- * Only column names -- which are constants in this module -- and `?`
- * placeholders reach the SQL. Every value is bound.
- */
-function allWordsIn(columns: readonly string[], words: readonly string[]): string {
-  const anyColumn = `(${columns.map((column) => `${column} LIKE ? ESCAPE '\\\\'`).join(' OR ')})`;
-  return words.map(() => anyColumn).join(' AND ');
-}
-
-function patternsFor(columns: readonly string[], words: readonly string[]): SqlParam[] {
-  const params: SqlParam[] = [];
-  for (const word of words) {
-    const pattern = `%${escapeLike(word)}%`;
-    for (const _column of columns) params.push(pattern);
-  }
-  return params;
-}
-
-interface Branch {
+interface Fragment {
   sql: string;
   params: SqlParam[];
 }
 
-function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): Branch {
+/**
+ * `word appears in any of these columns`, for every word.
+ *
+ * With `citation`, the alias of a joined `source_detail`, a source's authors,
+ * years and identifiers are searched too. The source list and the editor's
+ * picker build their conditions here as well, so all three agree about what
+ * finds a source.
+ *
+ * Only column names -- which are constants in the calling modules -- and `?`
+ * placeholders reach the SQL. Every value is bound.
+ */
+export function matchEveryWord(
+  columns: readonly string[],
+  words: readonly string[],
+  citation?: string,
+): Fragment {
+  const params: SqlParam[] = [];
+  const conditions = words.map((word) => {
+    const doi = doiFromTerm(word);
+    const searched =
+      citation === undefined || doi !== null
+        ? columns
+        : [...columns, ...sourceCitationColumns(citation)];
+    const alternatives = searched.map((column) => `${column} LIKE ? ESCAPE '\\\\'`);
+    const pattern = `%${escapeLike(doi ?? word)}%`;
+    params.push(...searched.map(() => pattern));
+    if (citation !== undefined && doi !== null) {
+      alternatives.push(`${sourceDoiColumn(citation)} = ?`);
+      params.push(doi);
+    }
+    return `(${alternatives.join(' OR ')})`;
+  });
+  return { sql: conditions.join(' AND '), params };
+}
+
+function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): Fragment {
   const source = SOURCES[kind];
   const titled = source.titleColumns;
   const catalogued = [...source.titleColumns, ...source.metaColumns];
@@ -369,6 +395,9 @@ function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): 
       : [...catalogued, searchableProse(viewer, source.proseColumn)];
 
   const visible = visibilityFilter(viewer, 'ci');
+  const inTitle = matchEveryWord(titled, words);
+  const inCatalogue = matchEveryWord(catalogued, words, source.citation);
+  const anywhere = matchEveryWord(everything, words, source.citation);
 
   // Parameter order follows the order the fragments appear in the statement:
   // the CASE in the SELECT list is bound before the WHERE clause.
@@ -380,11 +409,11 @@ function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): 
 
   const params: SqlParam[] = [
     ...titled.map(() => escapeLike(exact)),
-    ...patternsFor(titled, words),
-    ...patternsFor(catalogued, words),
+    ...inTitle.params,
+    ...inCatalogue.params,
     kind,
     ...visible.params,
-    ...patternsFor(everything, words),
+    ...anywhere.params,
   ];
 
   const exactTitle = `(${titled.map((column) => `${column} = ?`).join(' OR ')})`;
@@ -392,12 +421,12 @@ function branchFor(kind: SearchKind, viewer: Viewer, words: readonly string[]): 
   const sql = `
     SELECT ci.id, ci.kind, ci.slug, ci.title, ci.summary, ci.visibility, ci.updated_at,
            CASE WHEN ${exactTitle} THEN 4
-                WHEN ${allWordsIn(titled, words)} THEN 3
-                WHEN ${allWordsIn(catalogued, words)} THEN 2
+                WHEN ${inTitle.sql} THEN 3
+                WHEN ${inCatalogue.sql} THEN 2
                 ELSE 1 END AS weight
       FROM content_item ci
       ${source.join}
-     WHERE ci.kind = ? AND ${visible.sql} AND ${allWordsIn(everything, words)}`;
+     WHERE ci.kind = ? AND ${visible.sql} AND ${anywhere.sql}`;
 
   return { sql, params };
 }
@@ -426,7 +455,7 @@ export async function searchCorpus(
   query: string,
   options: SearchOptions = {},
 ): Promise<SearchResults> {
-  const words = parseSearchQuery(query);
+  const words = parseCatalogueQuery(query);
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
   const offset = Math.max(options.offset ?? 0, 0);
 
@@ -534,7 +563,9 @@ async function attachSnippets(
   words: readonly string[],
 ): Promise<SearchHit[]> {
   const prose = await readProse(db, rows);
-  const bylines = await readBylines(db, rows);
+  const bylines = await readBylines(db, viewer, rows);
+
+  const highlighted = words.map((word) => doiFromTerm(word) ?? word);
 
   // One resolution for the whole page: every reference in every snippet
   // source, looked up together.
@@ -555,7 +586,7 @@ async function attachSnippets(
       source === null
         ? null
         : {
-            segments: buildSegments(readableProse(source.text, viewer, targets), words),
+            segments: buildSegments(readableProse(source.text, viewer, targets), highlighted),
             field: source.field,
           };
 
@@ -576,17 +607,21 @@ async function attachSnippets(
 /** The author and year of each source on the page, since either may be what matched. */
 async function readBylines(
   db: Pool | PoolConnection,
+  viewer: Viewer,
   rows: readonly HitRow[],
 ): Promise<Map<number, string>> {
   const ids = rows.filter((row) => row.kind === 'source').map((row) => Number(row.id));
   if (ids.length === 0) return new Map();
+  const visible = visibilityFilter(viewer, 'ci');
   const found = await queryRows<
     RowDataPacket & { content_item_id: number; csl_json: unknown; issued_year: number | null }
   >(
     db,
-    `SELECT content_item_id, csl_json, issued_year FROM source_detail
-      WHERE content_item_id IN (${ids.map(() => '?').join(', ')})`,
-    ids,
+    `SELECT sd.content_item_id, sd.csl_json, sd.issued_year
+       FROM source_detail sd
+       JOIN content_item ci ON ci.id = sd.content_item_id
+      WHERE ${visible.sql} AND sd.content_item_id IN (${ids.map(() => '?').join(', ')})`,
+    [...visible.params, ...ids],
   );
   return new Map(
     found

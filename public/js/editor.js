@@ -666,10 +666,16 @@
             // The value is the slug, because that is what the field stores.
             option.value = item.slug;
             // textContent, not markup: titles are author-supplied data.
-            option.label =
+            var label =
               item.title +
               (item.byline ? ' · ' + item.byline : '') +
               (item.visibility === 'public' ? '' : ' · private');
+            // The browser hides a suggestion that does not hold what was typed,
+            // and a first name, a DOI or words in another order may be in none
+            // of it. The server has already matched, so the reason is said.
+            var shown = (label + '\u0000' + item.slug).toLowerCase();
+            if (shown.indexOf(term.toLowerCase()) === -1) label += ' · matches ' + term;
+            option.label = label;
             datalist.appendChild(option);
           });
         })

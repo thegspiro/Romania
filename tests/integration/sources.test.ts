@@ -284,6 +284,56 @@ describe.skipIf(!available)('sources', () => {
       }
     });
 
+    it('finds a quoted name however its parts are ordered', async () => {
+      const queries = ['"Dennis Deletant"', '"Deletant, Dennis"', '"deletant dennis"'];
+      for (const query of [...queries, '"vladimir tismaneanu"']) {
+        const title = query.includes('ennis')
+          ? 'Communist Terror in Romania'
+          : 'Stalinism for All Seasons';
+        expect(await found(query), query).toEqual([title]);
+        const { hits } = await searchCorpus(harness.pool, viewer(), query);
+        expect(
+          hits.map((hit) => hit.title),
+          query,
+        ).toEqual([title]);
+        const picked = await searchAllEntities(harness.pool, viewer(), query, ['source']);
+        expect(
+          picked.map((item) => item.title),
+          query,
+        ).toEqual([title]);
+      }
+      // One person's first name beside another's surname is nobody.
+      expect(await found('"Vladimir Popescu"')).toEqual([]);
+    });
+
+    it('finds every author of a long list', async () => {
+      const authors = Array.from({ length: 80 }, (_, n) => `Surname${n}, Given${n}`);
+      await create({ title: 'A Joint Report', authors: authors.join('\n') });
+      expect(await found('"Given79 Surname79"')).toEqual(['A Joint Report']);
+    });
+
+    it('takes a DOI given as an address for exactly one work', async () => {
+      await create({ title: 'Article One', doi: '10.1234/article.1' });
+      await create({ title: 'Article Ten', doi: 'https://doi.org/10.1234/article.10' });
+
+      const cases: [string, string[]][] = [
+        ['https://doi.org/10.1234/article.1', ['Article One']],
+        ['doi:10.1234/ARTICLE.10', ['Article Ten']],
+        ['10.1234/article.1', ['Article One', 'Article Ten']],
+        ['https://doi.org/10.1234/article.100', []],
+      ];
+      for (const [query, titles] of cases) {
+        expect(await found(query), query).toEqual(titles);
+        const { hits } = await searchCorpus(harness.pool, viewer(), query);
+        expect(hits.map((hit) => hit.title).sort(), query).toEqual(titles);
+        const picked = await searchAllEntities(harness.pool, viewer(), query, ['source']);
+        expect(
+          picked.map((item) => item.title),
+          query,
+        ).toEqual(titles);
+      }
+    });
+
     it('needs every word to match, and does not read a field name as a name', async () => {
       expect(await found('deletant 2003')).toEqual([]);
       expect(await found('family')).toEqual([]);
