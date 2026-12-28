@@ -93,6 +93,13 @@ describe('referencesToPandoc', () => {
     const rewrite = (markdown: string): string =>
       referencesToPandoc(markdown, anchors, titles, both);
 
+    it('keeps a citation at the end of a heading apart from the paragraph below', () => {
+      expect(rewrite('## One[[cite:raport]]^[\n][[cite:hooligan-year]] Text.')).toContain(
+        ']^[\n]<!-- -->[@',
+      );
+      expect(rewrite('One[[cite:raport]]^[\n][[cite:hooligan-year]] Text.')).toContain('; @');
+    });
+
     it('puts citations written side by side in one footnote', () => {
       expect(rewrite('Claim.[[cite:raport|f. 12]][[cite:hooligan-year|3]] Next.')).toBe(
         'Claim.[@raport, f. 12; @hooligan-year, 3] Next.',

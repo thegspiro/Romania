@@ -730,7 +730,13 @@ export function referencesToPandoc(
     // Anything between two citations, a space included, keeps them apart. An
     // empty note is not on the page or in the document, so it does not.
     const isSideBySide =
-      citable && cluster.length > 0 && (between === '' || (!inNote && isOnlyBlankNotes(between)));
+      citable &&
+      cluster.length > 0 &&
+      (between === '' ||
+        (!inNote &&
+          isOnlyBlankNotes(between) &&
+          // A line ends a heading, and what follows it must not join it.
+          !(between.includes('\n') && isInHeading(markdown, cursor))));
     if (!isSideBySide) {
       closeCluster();
       result += between;
@@ -771,9 +777,12 @@ export function referencesToPandoc(
   return result + markdown.slice(cursor);
 }
 
+function isInHeading(markdown: string, position: number): boolean {
+  const line = markdown.slice(markdown.lastIndexOf('\n', position - 1) + 1, position);
+  return /^[\s>]*#{1,6}\s/.test(line);
+}
+
 function isOnlyBlankNotes(text: string): boolean {
-  // A line can end a heading, and what follows it must not join it.
-  if (text.includes('\n')) return false;
   let length = 0;
   for (const { start, end } of locateNotes(text)) {
     if (!isBlankNote(text.slice(start, end))) return false;
