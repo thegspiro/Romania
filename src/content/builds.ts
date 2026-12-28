@@ -29,6 +29,7 @@ import type { Config } from '../config.js';
 import { ANONYMOUS, adminViewer, visibilityFilter, type Viewer } from './visibility.js';
 import { assembleDocument, type DocumentChoices, type ManuscriptRecord } from './manuscripts.js';
 import { writtenDate, type Part } from './document-parts.js';
+import { findCommitteeSettings, type PageFormat } from './committee-format.js';
 import type { StorageBackend } from '../files/backend.js';
 
 export const BUILD_FORMATS = ['pdf', 'docx', 'html', 'latex', 'markdown'] as const;
@@ -39,10 +40,11 @@ export function isBuildFormat(value: unknown): value is BuildFormat {
 }
 
 /**
- * The version of a PDF. Single spaced for reading, or double spaced with line
- * numbers, a wide margin and every mark shown, for working through by hand.
+ * The version of a document. Single spaced for reading; double spaced with line
+ * numbers, a wide margin and every mark shown, for working through by hand; or
+ * as the university asks, for the committee.
  */
-export const BUILD_LAYOUTS = ['reading', 'editing'] as const;
+export const BUILD_LAYOUTS = ['reading', 'editing', 'committee'] as const;
 export type BuildLayout = (typeof BUILD_LAYOUTS)[number];
 
 export function isBuildLayout(value: unknown): value is BuildLayout {
@@ -57,6 +59,18 @@ export interface BuildChoices {
   /** Null for the whole document. */
   chapter: { slug: string; title: string } | null;
   numberSections: boolean;
+  /** How the pages of a committee copy look. The worker reads it from here. */
+  page?: PageFormat;
+  /** The university's Word template, for a Word file that follows it. */
+  wordTemplateFileId?: number;
+}
+
+/** A committee copy was asked for while the text still says a source is needed. */
+export class SourceNeededError extends Error {
+  constructor(readonly count: number) {
+    super(`${count} places still need a source`);
+    this.name = 'SourceNeededError';
+  }
 }
 
 export type BuildAudience = 'admin' | 'public';
@@ -174,6 +188,13 @@ export async function requestBuild(
   if (layout === 'editing' && (options.format !== 'pdf' || options.audience !== 'admin')) {
     throw new TypeError('An editing copy is a PDF for its author only.');
   }
+  // It holds everything, private pieces included, and is the author's to send.
+  if (
+    layout === 'committee' &&
+    ((options.format !== 'pdf' && options.format !== 'docx') || options.audience !== 'admin')
+  ) {
+    throw new TypeError('A committee copy is a PDF or a Word file, made for its author.');
+  }
 
   const viewer: Viewer =
     options.audience === 'public' ? ANONYMOUS : adminViewer(options.requestedBy ?? 0);
@@ -182,11 +203,23 @@ export async function requestBuild(
     ...options,
     showMarks: layout === 'editing',
   });
+  if (layout === 'committee' && document.sourceNeededCount > 0) {
+    throw new SourceNeededError(document.sourceNeededCount);
+  }
+
+  const settings = await findCommitteeSettings(pool, manuscript.id);
+  const { lineSpacing, margins, pageNumbers } = settings.format;
   const choices: BuildChoices = {
     parts: document.parts,
     sectionsLeftOut: document.sectionsLeftOut,
     chapter: document.chapter,
     numberSections: manuscript.numberSections,
+    ...(layout === 'committee' ? { page: { lineSpacing, margins, pageNumbers } } : {}),
+    // Not for a public file: the template's own header and footer are words
+    // that nothing has checked against what a visitor may read.
+    ...(options.format === 'docx' && options.audience === 'admin' && settings.template !== null
+      ? { wordTemplateFileId: settings.template.fileId }
+      : {}),
   };
 
   return withTransaction(pool, async (connection) => {
@@ -355,6 +388,7 @@ export const BUILD_MEDIA: Readonly<Record<BuildFormat, { extension: string; mime
 const LAYOUT_LABELS: Readonly<Record<BuildLayout, string>> = Object.freeze({
   reading: 'reading copy',
   editing: 'editing copy',
+  committee: 'committee copy',
 });
 
 const FORMAT_LABELS: Readonly<Record<BuildFormat, string>> = Object.freeze({
@@ -368,7 +402,9 @@ const FORMAT_LABELS: Readonly<Record<BuildFormat, string>> = Object.freeze({
 /** "PDF, editing copy": what a compiled file is, for people. */
 export function buildLabel(build: Pick<BuildRecord, 'format' | 'layout'>): string {
   const label = FORMAT_LABELS[build.format];
-  return build.format === 'pdf' ? `${label}, ${LAYOUT_LABELS[build.layout]}` : label;
+  return build.format === 'pdf' || build.layout === 'committee'
+    ? `${label}, ${LAYOUT_LABELS[build.layout]}`
+    : label;
 }
 
 /**
@@ -379,7 +415,9 @@ export function buildFilename(manuscript: ManuscriptRecord, build: BuildRecord):
   const slug = build.choices?.chapter?.slug ?? manuscript.slug;
   const short = slug.length <= 60 ? slug : slug.slice(0, 60).replace(/-[^-]*$/, '');
   const version =
-    build.format === 'pdf' ? LAYOUT_LABELS[build.layout].replace(' ', '-') : build.format;
+    build.format === 'pdf' || build.layout === 'committee'
+      ? LAYOUT_LABELS[build.layout].replace(' ', '-')
+      : build.format;
   const day = build.createdAt.toISOString().slice(0, 10);
   const audience = build.audience === 'public' ? '-public' : '';
   return `${short}-${version}${audience}-${day}.${BUILD_MEDIA[build.format].extension}`;

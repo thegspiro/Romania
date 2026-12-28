@@ -65,7 +65,7 @@ PY
 # libjpeg.
 python3 -c "import PIL, pypdfium2, pymysql, bibtexparser, rispy, requests"
 
-# Both PDF versions, through the worker's own code and the real Tectonic. The
+# Every PDF version, through the worker's own code and the real Tectonic. The
 # Python suite has no TeX and stops at the LaTeX, so this is the only place a
 # layout TeX refuses would show. Native only: under emulation it takes longer
 # than the rest of the job, and TeX input does not differ by architecture.
@@ -92,8 +92,15 @@ staging.mkdir(parents=True)
 config = SimpleNamespace(
     storage_backend="local", storage_root=Path("/data/files")
 )
-for layout in ("reading", "editing"):
-    stored = _compile(config, 1, "pdf", layout=layout, number_sections=True)
+committee = {
+    "lineSpacing": "double",
+    "margins": {"top": 1, "right": 1, "bottom": 1, "left": 1.5},
+    "pageNumbers": "bottom_center",
+}
+for layout in ("reading", "editing", "committee"):
+    stored = _compile(
+        config, 1, "pdf", layout=layout, number_sections=True, page=committee
+    )
     written = (Path("/data/files") / stored["storage_key"]).read_bytes()
     assert written.startswith(b"%PDF"), layout
     print(f"{layout} PDF: {len(written)} bytes")

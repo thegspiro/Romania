@@ -15,6 +15,10 @@ local is_html = FORMAT:match("^html") ~= nil
 
 local WORD_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
 
+-- Where a committee copy's page numbers start again. word_layout.py looks for
+-- exactly this and puts a section break in its place.
+local WORD_MAIN_STARTS = '<w:p><w:pPr><w:pStyle w:val="DspMainStarts"/></w:pPr></w:p>'
+
 local function tex(code)
   return pandoc.RawBlock("latex", code)
 end
@@ -319,7 +323,8 @@ function Pandoc(doc)
     local blocks = lay_out(group, context)
     if #blocks > 0 then
       if is_word and started then
-        out:insert(word(WORD_BREAK))
+        local is_section = group.name == "main" and doc.meta["word-sections"] ~= nil
+        out:insert(word(is_section and WORD_MAIN_STARTS or WORD_BREAK))
       end
       append(out, blocks)
       started = true

@@ -30,6 +30,7 @@ import pymysql
 from worker.config import Config
 from worker.db import fetch_one, transaction
 from worker.storage import Backend, StorageObjectNotFound, create_backend
+from worker.word_layout import build_reference, check_template, number_pages
 
 LOGGER = logging.getLogger("worker.manuscript")
 
@@ -61,6 +62,19 @@ PDF_LAYOUTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "reading": ("margin=1in", ("base.tex",)),
     # The wide margin is for handwriting.
     "editing": ("top=1in,bottom=1in,left=1in,right=2.5in", ("base.tex", "editing.tex")),
+    # The margins here give way to the university's.
+    "committee": ("margin=1in", ("base.tex", "committee.tex")),
+}
+
+LINE_SPACING_TEX = {
+    "double": r"\doublespacing",
+    "one_and_a_half": r"\onehalfspacing",
+    "single": r"\singlespacing",
+}
+PAGE_NUMBERS_TEX = {
+    "bottom_center": r"\fancyfoot[C]",
+    "bottom_right": r"\fancyfoot[R]",
+    "top_right": r"\fancyhead[R]",
 }
 
 IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"
@@ -174,6 +188,8 @@ def run(
             fmt,
             layout=layout,
             number_sections=choices.get("numberSections") is True,
+            page=choices.get("page"),
+            template_key=_template_key(connection, choices.get("wordTemplateFileId")),
         )
     except Exception as error:  # noqa: BLE001 - recorded on the build, then re-raised
         _mark_failed(connection, build_id, str(error))
@@ -183,7 +199,70 @@ def run(
     LOGGER.info("build %s produced %s (%s bytes)", build_id, fmt, stored["byte_size"])
 
 
-def _layout_arguments(fmt: str, layout: str) -> list[str]:
+def _template_key(
+    connection: pymysql.connections.Connection, file_id: int | None
+) -> str | None:
+    """Where the university's Word template is kept, for a build that uses it."""
+    if file_id is None:
+        return None
+    row = fetch_one(connection, "SELECT storage_key FROM file_object WHERE id = %s", (file_id,))
+    if row is None:
+        raise CompileError("The Word template this file was to follow is gone.")
+    return str(row["storage_key"])
+
+
+def _committee_tex(page: dict[str, Any], workspace: Path) -> list[str]:
+    """The university's settings. Every word of TeX here is this module's own."""
+    place = PAGE_NUMBERS_TEX[page["pageNumbers"]] + r"{\thepage}"
+    settings = workspace / "settings.tex"
+    settings.write_text(
+        "\n".join(
+            [
+                r"\AtBeginDocument{" + LINE_SPACING_TEX[page["lineSpacing"]] + "}",
+                place,
+                # The first page of a chapter has a style of its own.
+                r"\fancypagestyle{plain}{\fancyhf{}" + place + "}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return [
+        *(
+            f"--variable=geometry={side}={float(page['margins'][side]):.2f}in"
+            for side in ("top", "right", "bottom", "left")
+        ),
+        f"--include-in-header={settings}",
+    ]
+
+
+def _word_arguments(
+    backend: Backend,
+    layout: str,
+    page: dict[str, Any] | None,
+    template_key: str | None,
+    workspace: Path,
+) -> list[str]:
+    """The document a Word file takes its styles, margins and headers from."""
+    arguments = ["--metadata=word-sections:true"] if layout == "committee" else []
+    reference = workspace / "reference.docx"
+    if template_key is not None:
+        try:
+            fetched = backend.fetch_to_file(template_key, reference)
+        except StorageObjectNotFound as error:
+            raise CompileError("The Word template's file is missing from storage.") from error
+        check_template(fetched)
+        if fetched != reference:
+            shutil.copyfile(fetched, reference)
+    elif layout == "committee" and page is not None:
+        build_reference(reference, page)
+    else:
+        return arguments
+    return [*arguments, f"--reference-doc={reference}"]
+
+
+def _layout_arguments(
+    fmt: str, layout: str, page: dict[str, Any] | None = None, workspace: Path | None = None
+) -> list[str]:
     """How the pages look. What is on them was settled before they got here."""
     if fmt == "html":
         return [f"--include-in-header={LAYOUTS / 'page.html'}"]
@@ -191,14 +270,21 @@ def _layout_arguments(fmt: str, layout: str) -> list[str]:
         return []
 
     geometry, headers = PDF_LAYOUTS[layout]
+    committee: list[str] = []
+    if layout == "committee":
+        if page is None or workspace is None:
+            raise CompileError("a committee copy has no settings to follow")
+        geometry = ""
+        committee = _committee_tex(page, workspace)
     return [
         # A report starts each top-level heading on a new page, as a chapter.
         "--top-level-division=chapter",
         "--variable=documentclass=report",
         "--variable=fontsize=12pt",
         "--variable=papersize=letter",
-        *(f"--variable=geometry={value}" for value in geometry.split(",")),
+        *(f"--variable=geometry={value}" for value in geometry.split(",") if value),
         *(f"--include-in-header={LAYOUTS / name}" for name in headers),
+        *committee,
     ]
 
 
@@ -209,6 +295,8 @@ def _compile(
     *,
     layout: str = "reading",
     number_sections: bool = False,
+    page: dict[str, Any] | None = None,
+    template_key: str | None = None,
 ) -> dict[str, Any]:
     writer, extension, mime_type = FORMATS[fmt]
 
@@ -248,8 +336,11 @@ def _compile(
             f"--csl={_style_path()}",
             "--resource-path",
             str(document.parent),
-            *_layout_arguments(fmt, layout),
+            *_layout_arguments(fmt, layout, page, Path(workspace)),
         ]
+
+        if fmt == "docx":
+            command += _word_arguments(backend, layout, page, template_key, Path(workspace))
 
         if number_sections:
             # The document's metadata reaches only TeX; Word and HTML are
@@ -290,6 +381,9 @@ def _compile(
             raise CompileError(f"pandoc exited {completed.returncode}: {log[:4000]}")
         if not output.is_file():
             raise CompileError("pandoc reported success but produced no file")
+
+        if fmt == "docx" and layout == "committee":
+            number_pages(output)
 
         contents = output.read_bytes()
         sha256 = hashlib.sha256(contents).hexdigest()

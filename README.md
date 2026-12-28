@@ -22,37 +22,37 @@ exposed to the internet.
 
 What is built and working:
 
-| Area                                                                             | State                                                                                                               |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Schema for all entity types                                                      | Complete (sources, artifacts, essays, people, organizations, places, events, relationships, citations, tags, files) |
-| **Sources** — admin CRUD, publish/unpublish, public pages                        | Complete (a source can hold the scan or PDF of the work itself, and a released government record's identifiers)     |
-| **Essays** — Markdown editor, reference picker, server-rendered preview          | Complete                                                                                                            |
-| **Share links** — one chapter to a supervisor, with anchored comments            | Complete (expiring, revocable, one essay each)                                                                      |
-| **Revision history** — every save recorded, compared and restorable              | Complete (append-only; restoring writes a new revision)                                                             |
-| **Autosave** — typing kept as a private working copy, conflicts shown            | Complete (one working copy per essay; nothing unsaved is ever published)                                            |
-| **Writing page** — formatted text, numbered footnotes, Focus view                | Complete (CodeMirror, served from this origin; the plain Markdown box remains)                                      |
-| **Marks** — Source needed, Come back and Re-edit, with private notes             | Complete                                                                                                            |
-| **Word import** — a draft cut into sections, reviewed before anything is created | Complete (.docx)                                                                                                    |
-| **Sources beside the text** — cited, related and named, while writing            | Complete (each suggestion says why; private to the administrator)                                                   |
-| **People, organizations, places, events** — admin CRUD and public pages          | Complete                                                                                                            |
-| **Artifacts** — catalogue records, file upload, access-controlled serving        | Complete (with a transcription, which is prose and links like any other)                                            |
-| **Inline references and backlinks** — "everywhere this person is named"          | Complete (a backlink lands on the paragraph that named the subject)                                                 |
-| **Timeline** — chronology page, per-subject chronologies, blocks in prose        | Complete (optional times; a contested event placed by "after X, before Y")                                          |
-| **Manuscripts** — nested outline, prev/next navigation, reusable sections        | Complete                                                                                                            |
-| **Compilation** — Pandoc to PDF, DOCX, HTML, LaTeX, per audience                 | Complete (reading and editing PDFs, one chapter or the whole, front and back matter with a switch for each part)    |
-| **Relationship graph** — typed edges plus mentions, Cytoscape                    | Complete                                                                                                            |
-| **Roles and positions** — offices and periods on an edge, network by year        | Complete                                                                                                            |
-| Chicago citation rendering                                                       | Complete (CMOS 17th ed., notes and bibliography)                                                                    |
-| Authentication — password + passkey, recovery codes                              | Complete                                                                                                            |
-| Public/private enforcement                                                       | Complete and tested                                                                                                 |
-| Background worker — derivatives, bibliography import, geocoding, backups         | Complete                                                                                                            |
-| **Zotero sync** — pull a library in and keep it in step                          | Complete (incremental; deletions are flagged, never obeyed)                                                         |
-| Deployment — Docker, Compose, migrations, CLI                                    | Complete                                                                                                            |
-| **Corpus export** — Markdown, CSL-JSON, and a rehearsed restore                  | Complete                                                                                                            |
-| **Corpus-wide search** — every kind at once, with snippets                       | Complete (admin-only; a query, not an index; quoted phrases and near-miss fallback)                                 |
-| **Maps** — places, with queued geocoding                                         | Complete (no basemap unless a tile host is configured)                                                              |
-| **Public downloads of compiled documents**                                       | Complete (published one build at a time; re-checked on every request)                                               |
-| **S3 storage backend** — a local directory or an object store                    | Complete (local by default; `admin storage migrate` moves an existing corpus)                                       |
+| Area                                                                             | State                                                                                                                         |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Schema for all entity types                                                      | Complete (sources, artifacts, essays, people, organizations, places, events, relationships, citations, tags, files)           |
+| **Sources** — admin CRUD, publish/unpublish, public pages                        | Complete (a source can hold the scan or PDF of the work itself, and a released government record's identifiers)               |
+| **Essays** — Markdown editor, reference picker, server-rendered preview          | Complete                                                                                                                      |
+| **Share links** — one chapter to a supervisor, with anchored comments            | Complete (expiring, revocable, one essay each)                                                                                |
+| **Revision history** — every save recorded, compared and restorable              | Complete (append-only; restoring writes a new revision)                                                                       |
+| **Autosave** — typing kept as a private working copy, conflicts shown            | Complete (one working copy per essay; nothing unsaved is ever published)                                                      |
+| **Writing page** — formatted text, numbered footnotes, Focus view                | Complete (CodeMirror, served from this origin; the plain Markdown box remains)                                                |
+| **Marks** — Source needed, Come back and Re-edit, with private notes             | Complete                                                                                                                      |
+| **Word import** — a draft cut into sections, reviewed before anything is created | Complete (.docx)                                                                                                              |
+| **Sources beside the text** — cited, related and named, while writing            | Complete (each suggestion says why; private to the administrator)                                                             |
+| **People, organizations, places, events** — admin CRUD and public pages          | Complete                                                                                                                      |
+| **Artifacts** — catalogue records, file upload, access-controlled serving        | Complete (with a transcription, which is prose and links like any other)                                                      |
+| **Inline references and backlinks** — "everywhere this person is named"          | Complete (a backlink lands on the paragraph that named the subject)                                                           |
+| **Timeline** — chronology page, per-subject chronologies, blocks in prose        | Complete (optional times; a contested event placed by "after X, before Y")                                                    |
+| **Manuscripts** — nested outline, prev/next navigation, reusable sections        | Complete                                                                                                                      |
+| **Compilation** — Pandoc to PDF, DOCX, HTML, LaTeX, per audience                 | Complete (reading, editing and committee copies, one chapter or the whole, front and back matter with a switch for each part) |
+| **Relationship graph** — typed edges plus mentions, Cytoscape                    | Complete                                                                                                                      |
+| **Roles and positions** — offices and periods on an edge, network by year        | Complete                                                                                                                      |
+| Chicago citation rendering                                                       | Complete (CMOS 17th ed., notes and bibliography)                                                                              |
+| Authentication — password + passkey, recovery codes                              | Complete                                                                                                                      |
+| Public/private enforcement                                                       | Complete and tested                                                                                                           |
+| Background worker — derivatives, bibliography import, geocoding, backups         | Complete                                                                                                                      |
+| **Zotero sync** — pull a library in and keep it in step                          | Complete (incremental; deletions are flagged, never obeyed)                                                                   |
+| Deployment — Docker, Compose, migrations, CLI                                    | Complete                                                                                                                      |
+| **Corpus export** — Markdown, CSL-JSON, and a rehearsed restore                  | Complete                                                                                                                      |
+| **Corpus-wide search** — every kind at once, with snippets                       | Complete (admin-only; a query, not an index; quoted phrases and near-miss fallback)                                           |
+| **Maps** — places, with queued geocoding                                         | Complete (no basemap unless a tile host is configured)                                                                        |
+| **Public downloads of compiled documents**                                       | Complete (published one build at a time; re-checked on every request)                                                         |
+| **S3 storage backend** — a local directory or an object store                    | Complete (local by default; `admin storage migrate` moves an existing corpus)                                                 |
 
 Each of those is a separate change set on top of this one. The architecture
 below is what makes them additive rather than rewrites.
@@ -754,6 +754,19 @@ where that source has one. It says when the words are on another page, or how fa
 they match before they differ. It compares words only, not punctuation, capitals
 or accents, because Chicago changes some of those itself.
 
+**The committee copy is made from this page**, as a PDF or a Word file with real
+footnotes. It is not made while a place still says a source is needed. Come-back
+and re-edit marks are left out of it. _What your university asks_ holds the line
+spacing, margins, place of the page numbers and the parts it requires; the page
+warns you when a required part is off or empty. Until you fill it in, a common
+American format is used: double spaced, one-inch margins, page numbers at the
+bottom. Front matter is numbered i, ii, iii and the chapters start at page 1.
+
+**If your university gives you a Word template**, add it on the same page as a
+`.docx` or `.dotx` file. The Word files made for you then take its styles,
+margins, headers and footers, in place of the page settings. The template's own
+text is not used, and a public Word file never follows it.
+
 ### Compiling a manuscript
 
 From the outline page (`/admin/manuscripts/:id/outline`), choose a format and
@@ -763,11 +776,12 @@ long manuscript appears a little after the page returns rather than blocking
 it. Builds are listed on the same page with their state, section count and
 word count, and a download link once they succeed.
 
-**A PDF comes in two versions.** The _reading copy_ is single spaced. The
+**A PDF comes in three versions.** The _reading copy_ is single spaced. The
 _editing copy_ is for marking up by hand: double spaced, every line numbered,
 a wide right margin, “Draft” and the date at the top, and every mark you left
-in the text shown. It is only ever made for you. Your notes on the marks are
-printed in neither. Any format can hold the whole document or one chapter with
+in the text shown. It is only ever made for you. The _committee copy_ is made
+from the final check, described above. Your notes on the marks are printed in
+none of them. Any format can hold the whole document or one chapter with
 the sections under it, and a chapter alone keeps its number.
 
 **Front and back matter have switches.** The outline lists them: title page,
