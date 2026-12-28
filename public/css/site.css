@@ -108,6 +108,7 @@ a:focus {
 
 .site-header nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 1.25rem;
   font-family: var(--sans);
@@ -123,7 +124,8 @@ a:focus {
   font-size: 0.875rem;
 }
 
-main {
+/* `main.wrap`, because `.wrap` sets all four paddings and would win. */
+main.wrap {
   padding-top: 2rem;
   padding-bottom: 3rem;
 }
@@ -1475,4 +1477,145 @@ button.danger {
   flex-wrap: wrap;
   gap: 0.6rem;
   align-items: baseline;
+}
+
+/* --- Beside the text ----------------------------------------------------- */
+
+/* On one row where there is room, and stacked where there is not. */
+.source-links form:not(li form) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: var(--measure);
+}
+
+.source-links form:not(li form) select {
+  width: auto;
+}
+
+.source-links form:not(li form) input[type='text'] {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+/* The essay editor needs the width; every other page keeps its measure. */
+main.wrap:has(.essay-workspace) {
+  max-width: 88rem;
+}
+
+.essay-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+
+@media (min-width: 68rem) {
+  .essay-workspace {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+
+  .essay-workspace .stacked-form {
+    max-width: none;
+  }
+
+  .material {
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+}
+
+.material {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  border-left: 1px solid var(--rule);
+  padding-left: 1.25rem;
+}
+
+.material ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.material-list {
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.material-list > summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.material-list > ul > li,
+.material-more > ul > li {
+  padding: 0.5rem 0;
+}
+
+.material-more > summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.material-detail,
+.material-reasons {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.material-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.material-actions form {
+  margin: 0;
+}
+
+.material-actions .link-button {
+  font-size: 0.8125rem;
+}
+
+.material .empty {
+  margin: 0.35rem 0 0;
+}
+
+.material-keep-row,
+.cite-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+
+.material-keep-row input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.cite-pages input {
+  width: 7rem;
+  margin-left: 0.35rem;
+}
+
+.link-list {
+  list-style: none;
+  padding: 0;
+}
+
+.link-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.25rem 0;
 }

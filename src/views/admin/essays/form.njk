@@ -60,6 +60,7 @@
     </p>
   {% endif %}
 
+  {% if mode == 'edit' %}<div class="essay-workspace">{% endif %}
   <form
     method="post"
     action="{{ action }}"
@@ -160,6 +161,27 @@
   </form>
 
   {% if mode == 'edit' %}
+    <aside class="material" aria-label="Sources, people, places and events for this section">
+      <div id="section-material" data-url="/admin/essays/{{ essay.id }}/material" data-csrf="{{ csrfToken }}">
+        {% include "admin/essays/material.njk" %}
+      </div>
+      <form method="post" action="/admin/source-links" class="material-keep" data-material-action>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <input type="hidden" name="targetId" value="{{ essay.id }}" />
+        <input type="hidden" name="relation" value="linked" />
+        <input type="hidden" name="returnTo" value="/admin/essays/{{ essay.id }}/edit" />
+        <label for="keepSource">Keep a source with this chapter</label>
+        <div class="material-keep-row">
+          <input type="text" id="keepSource" name="sourceSlug" list="keepSource-options"
+                 autocomplete="off" placeholder="Start typing its title" required data-slug-picker="source" />
+          <button type="submit">Keep</button>
+        </div>
+        <datalist id="keepSource-options"></datalist>
+      </form>
+      <p id="material-status" class="muted small" role="status"></p>
+    </aside>
+    </div>
+
     <section class="shares">
       <h2>Send this chapter for review</h2>
       <p class="hint">
@@ -288,4 +310,5 @@
 {% block scripts %}
   <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
   <script nonce="{{ nonce }}" src="/assets/js/autosave.js"></script>
+  <script nonce="{{ nonce }}" src="/assets/js/material.js"></script>
 {% endblock %}

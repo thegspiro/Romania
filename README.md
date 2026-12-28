@@ -30,6 +30,7 @@ What is built and working:
 | **Share links** — one chapter to a supervisor, with anchored comments     | Complete (expiring, revocable, one essay each)                                                                      |
 | **Revision history** — every save recorded, compared and restorable       | Complete (append-only; restoring writes a new revision)                                                             |
 | **Autosave** — typing kept as a private working copy, conflicts shown     | Complete (one working copy per essay; nothing unsaved is ever published)                                            |
+| **Sources beside the text** — cited, related and named, while writing     | Complete (each suggestion says why; private to the administrator)                                                   |
 | **People, organizations, places, events** — admin CRUD and public pages   | Complete                                                                                                            |
 | **Artifacts** — catalogue records, file upload, access-controlled serving | Complete (with a transcription, which is prose and links like any other)                                            |
 | **Inline references and backlinks** — "everywhere this person is named"   | Complete (a backlink lands on the paragraph that named the subject)                                                 |
@@ -172,6 +173,25 @@ follow the text back.
 
 Saving an unchanged form records nothing, so the list holds real edits rather
 than every time the button was pressed.
+
+### Sources beside the text
+
+The essay editor shows what belongs with the section being written, worked out
+from the text as it stands, saved or not:
+
+- **Cited in this section**, with the pages used and how many other pieces cite
+  the same work. **Cite** adds another footnote and asks for the page.
+- **Related sources** that the section does not cite, each saying why it is
+  there: you kept it with this chapter, you linked it to somebody or somewhere
+  the section names, or another piece that names them cites it. **Not
+  relevant** hides one from this chapter only, and can be undone.
+- **People, places and events** the section names, and names in the text that
+  match a record but are not linked. Nothing is linked until you press **Link**.
+
+Each list shows a few entries and a **Show all**, and can be folded away. Link a
+source to a person, organization, place or event from either one's admin page.
+These links are private working notes: no public page and no public export
+carries them.
 
 ### Autosave and two windows
 
@@ -674,7 +694,8 @@ names, so it can be rewritten mechanically for another tool or simply read.
 > **A default export contains unpublished material.** It is assembled for an
 > administrator, so it holds every item regardless of visibility. The
 > directory is created `0700`. `--public` assembles it as an anonymous reader
-> instead, which is the copy that is safe to hand to somebody.
+> instead, which is the copy that is safe to hand to somebody. It needs a new
+> or empty directory, so that nothing left from an earlier export goes out with it.
 
 ### Rehearsing a restore
 

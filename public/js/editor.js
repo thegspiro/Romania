@@ -145,6 +145,52 @@
 
   if (kindSelect) kindSelect.addEventListener('change', runSearch);
 
+  // --- Requests from the panel beside the text -----------------------------
+
+  // Until the text has been clicked into there is no cursor the author chose,
+  // and a browser may report the very start.
+  var placed = false;
+  textarea.addEventListener('focus', function () {
+    placed = true;
+  });
+
+  textarea.addEventListener('editor:cite', function (event) {
+    var at = placed ? textarea.selectionEnd : textarea.value.length;
+    var pages = event.detail.pages.replace(/[[\]\n|]/g, '').trim();
+    // After a selection, never over it: a citation supports the words.
+    textarea.setSelectionRange(at, at);
+    insertAtCursor('[[cite:' + event.detail.slug + (pages === '' ? '' : '|' + pages) + ']]');
+  });
+
+  textarea.addEventListener('editor:link', function (event) {
+    var name = event.detail.text;
+    // The same spans the server skipped when it found the name, blanked so
+    // that a name already inside a reference is not matched.
+    var prose = textarea.value.replace(
+      /\[\[[^\]\n]*\]\]|```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\([^)\n]*\)/g,
+      function (match) {
+        return ' '.repeat(match.length);
+      },
+    );
+    var letter = /[\p{L}\p{N}]/u;
+    // The server says which one it meant: "York" may also stand in "New York".
+    // The text can have moved since, so it is the nearest one to that place.
+    var at = -1;
+    for (var next = prose.indexOf(name); next !== -1; next = prose.indexOf(name, next + 1)) {
+      var isWhole =
+        !letter.test(prose.charAt(next - 1)) && !letter.test(prose.charAt(next + name.length));
+      if (
+        isWhole &&
+        (at === -1 || Math.abs(next - event.detail.at) < Math.abs(at - event.detail.at))
+      ) {
+        at = next;
+      }
+    }
+    if (at === -1) return;
+    textarea.setSelectionRange(at, at + name.length);
+    insertAtCursor('[[' + event.detail.reference + '|' + name.replace(/[\]\n]/g, '') + ']]');
+  });
+
   // --- Notes in the author's own words --------------------------------------
 
   var noteButton = document.getElementById('editor-note');

@@ -306,6 +306,20 @@ rules:
   with CRLF and hands a script the same text with LF. Comparing bytes would
   report a conflict between a window and itself.
 
+**The panel beside the text reads the text, not the projections.**
+`src/content/section-material.ts` works from the editor's unsaved prose, so what
+this section cites and names comes from `parseReferences`; `mention` and
+`citation` are asked only about _other_ pieces. Three rules:
+
+- A related source always carries its reasons. Do not add one that cannot say
+  why it is there.
+- `source_link` is private working data with no visibility column, because no
+  public page reads it. It is not a `relationship`: that is a statement about
+  history, and may be published. The full private export carries the links;
+  a public one must not.
+- The panel never links a name by itself. `findUnlinkedNames` points, and the
+  operator decides whether that Ion Popescu is this one.
+
 **Search is a query, not an index.** `src/content/search.ts` spans the kinds
 that the per-kind `?q=` listings leave separate. `db/migrations/0002` records
 why there is no FULLTEXT index -- `innodb_ft_min_token_size` silently drops
@@ -775,6 +789,8 @@ the properties being asserted actually live.
 | Corpus export, portable formats             | `src/content/export.ts`             |
 | Corpus-wide search, snippets                | `src/content/search.ts`             |
 | Mappable places, geocode queueing           | `src/content/places.ts`             |
+| Panel beside the text, related sources      | `src/content/section-material.ts`   |
+| Private source links                        | `src/content/source-links.ts`       |
 | Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |
 | Line diff for the comparison view           | `src/content/diff.ts`               |

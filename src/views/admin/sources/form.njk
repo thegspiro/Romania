@@ -211,6 +211,52 @@
       </form>
     </section>
 
+    <section class="source-links">
+      <h2>People, places and events</h2>
+      <p class="hint">
+        When a chapter names one of these, this source is suggested beside your
+        text. Only you see these links.
+      </p>
+      {% if links.length == 0 %}
+        <p class="empty">Not linked to anything yet.</p>
+      {% else %}
+        <ul class="link-list">
+          {% for item in links %}
+            <li>
+              {{ item.title }}
+              <span class="muted small">{{ 'kept with this chapter' if item.kind == 'essay' else item.kind }}</span>
+              <form method="post" action="/admin/source-links/remove" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <input type="hidden" name="sourceId" value="{{ source.id }}" />
+                <input type="hidden" name="targetId" value="{{ item.id }}" />
+                <input type="hidden" name="returnTo" value="/admin/sources/{{ source.id }}/edit" />
+                <button type="submit" class="link-button" aria-label="Unlink {{ item.title }}">Unlink</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      <form method="post" action="/admin/source-links" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <input type="hidden" name="sourceId" value="{{ source.id }}" />
+        <input type="hidden" name="returnTo" value="/admin/sources/{{ source.id }}/edit" />
+        <label for="linkKind">Link to</label>
+        <select id="linkKind" name="targetKind">
+          <option value="person">Person</option>
+          <option value="organization">Organization</option>
+          <option value="place">Place</option>
+          <option value="event">Event</option>
+          <option value="essay">Chapter</option>
+        </select>
+        <label for="linkSlug" class="visually-hidden">Which one</label>
+        <input type="text" id="linkSlug" name="targetSlug" list="linkSlug-options" autocomplete="off"
+               placeholder="Start typing a name" required
+               data-slug-picker="person" data-slug-picker-kind-from="linkKind" />
+        <datalist id="linkSlug-options"></datalist>
+        <button type="submit">Link</button>
+      </form>
+    </section>
+
     <form
       method="post"
       action="/admin/sources/{{ source.id }}/delete"
@@ -224,4 +270,8 @@
       <button type="submit" class="danger">Delete this source</button>
     </form>
   {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
 {% endblock %}
