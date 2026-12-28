@@ -1,0 +1,22 @@
+{# A line-by-line comparison. Expects `hunks` from `collapseUnchanged`. #}
+<div class="diff">
+  {% for hunk in hunks %}
+    {% if hunk.skipped > 0 %}
+      <p class="diff-skip">{{ hunk.skipped }} unchanged line{{ 's' if hunk.skipped != 1 }}</p>
+    {% endif %}
+    <table class="diff-table">
+      <tbody>
+        {% for line in hunk.lines %}
+          <tr class="diff-row diff-{{ line.kind }}">
+            <td class="diff-number">{{ line.oldNumber if line.oldNumber else '' }}</td>
+            <td class="diff-number">{{ line.newNumber if line.newNumber else '' }}</td>
+            <td class="diff-marker" aria-hidden="true">
+              {%- if line.kind == 'added' %}+{% elif line.kind == 'removed' %}−{% else %} {% endif -%}
+            </td>
+            <td class="diff-text">{{ line.text }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+</div>

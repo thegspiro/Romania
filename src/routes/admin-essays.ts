@@ -5,26 +5,31 @@
  * what the operator checks is what visitors get -- including citations and
  * how a reference to something still private will appear.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { isVisibility } from '../content/visibility.js';
 import {
   ESSAY_STATUSES,
+  EssayConflictError,
   countEssayRevisions,
   createEssay,
   deleteEssay,
   findEssayById,
   findEssayRevision,
   findPreviousRevision,
+  highestRevisionNumber,
   isEssayStatus,
   listEssayRevisions,
   listEssays,
   setEssayVisibility,
   updateEssay,
   type EssayInput,
+  type EssayRecord,
+  type SaveExpectation,
 } from '../content/essays.js';
+import { discardDraft, findDraft, saveDraft } from '../content/drafts.js';
 import { collapseUnchanged, diffLines } from '../content/diff.js';
 import { renderProse } from '../content/markdown.js';
 import {
@@ -78,10 +83,26 @@ function readEssayForm(body: unknown): { input: EssayInput; errors: string[] } {
       summary: readString(body, 'summary'),
       visibility: isVisibility(visibilityRaw) ? visibilityRaw : 'private',
       noindex: readCheckbox(body, 'noindex'),
-      bodyMarkdown: readString(body, 'bodyMarkdown'),
+      // Browsers submit a textarea with CRLF. One spelling is stored, so the
+      // history compares text rather than line endings.
+      bodyMarkdown: readString(body, 'bodyMarkdown').replace(/\r\n/g, '\n'),
       status: isEssayStatus(statusRaw) ? statusRaw : 'draft',
     },
     errors,
+  };
+}
+
+/**
+ * What the submitting window was looking at, or undefined when it did not say.
+ *
+ * A form without the fields is one rendered before they existed, or a script
+ * posting the essay fields alone. It saves as it always did.
+ */
+function readExpectation(body: unknown): SaveExpectation | undefined {
+  if (readString(body, 'baseRevision') === '') return undefined;
+  return {
+    revision: readInteger(body, 'baseRevision', -1),
+    draftVersion: readInteger(body, 'draftVersion', 0),
   };
 }
 
@@ -170,13 +191,26 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
     return reply.redirect(`/admin/essays/${result.id}/edit?msg=essay_created`);
   });
 
-  admin.get('/admin/essays/:id/edit', async (request, reply) => {
-    const id = parseId(request);
-    const essay = await findEssayById(pool, id, request.viewer);
-    if (essay === null) throw notFound(`essay ${id}`);
+  /** What the editor shows: the submitted values, or the saved ones. */
+  interface EditorState {
+    values: EssayRecord | EssayInput;
+    expectation: SaveExpectation;
+    /** Set when the text shown is an autosaved copy rather than the saved one. */
+    workingCopy?: { updatedAt: Date; outdated: boolean } | undefined;
+    errors?: string[];
+    status?: number;
+  }
 
-    const targets = await resolveForRender(pool, essay.bodyMarkdown, request.viewer);
-    const references = parseReferences(essay.bodyMarkdown);
+  async function renderEditor(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    essay: EssayRecord,
+    state: EditorState,
+  ): Promise<void> {
+    const { id } = essay;
+    const body = state.values.bodyMarkdown;
+    const targets = await resolveForRender(pool, body, request.viewer);
+    const references = parseReferences(body);
 
     // Warn about references that point at nothing, and about citations to
     // sources that are still private -- both would surprise the operator
@@ -201,8 +235,11 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         action: `/admin/essays/${id}`,
         essay,
         statuses: ESSAY_STATUSES,
-        values: essay,
-        errors: [],
+        values: state.values,
+        errors: state.errors ?? [],
+        baseRevision: state.expectation.revision,
+        draftVersion: state.expectation.draftVersion,
+        workingCopy: state.workingCopy ?? null,
         unresolved: [...new Set(unresolved)],
         privateCitations: [...new Set(privateCitations)],
         placements: await listPlacementsOf(pool, id, request.viewer),
@@ -217,35 +254,62 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         issuedShareUrl: (request.query as { link?: string }).link ?? null,
         revisionCount: await countEssayRevisions(pool, id),
       },
-      { noindex: true, flash: flashFor(request) },
+      { status: state.status ?? 200, noindex: true, flash: flashFor(request) },
     );
+  }
+
+  admin.get('/admin/essays/:id/edit', async (request, reply) => {
+    const id = parseId(request);
+    const essay = await findEssayById(pool, id, request.viewer);
+    if (essay === null) throw notFound(`essay ${id}`);
+
+    const revision = await highestRevisionNumber(pool, id);
+    const draft = await findDraft(pool, id);
+
+    // Typing that was never saved as a version comes back by default. Opening
+    // on the saved text instead would look like the work had been lost.
+    if (draft !== null) {
+      return renderEditor(request, reply, essay, {
+        values: { ...essay, title: draft.title, bodyMarkdown: draft.bodyMarkdown },
+        // The copy's own base, not the newest revision: if the essay was saved
+        // elsewhere since, the save has to notice.
+        expectation: { revision: draft.baseRevision, draftVersion: draft.version },
+        workingCopy: { updatedAt: draft.updatedAt, outdated: draft.baseRevision !== revision },
+      });
+    }
+
+    return renderEditor(request, reply, essay, {
+      values: essay,
+      expectation: { revision, draftVersion: 0 },
+    });
   });
 
   admin.post('/admin/essays/:id', async (request, reply) => {
     const id = parseId(request);
     const { input, errors } = readEssayForm(request.body);
+    const expected = readExpectation(request.body);
 
     if (errors.length > 0) {
       const essay = await findEssayById(pool, id, request.viewer);
       if (essay === null) throw notFound(`essay ${id}`);
-      return renderPage(
-        config,
-        request,
-        reply,
-        'admin/essays/form',
-        {
-          mode: 'edit',
-          action: `/admin/essays/${id}`,
-          essay,
-          statuses: ESSAY_STATUSES,
-          values: input,
-          errors,
+      return renderEditor(request, reply, essay, {
+        values: input,
+        expectation: expected ?? {
+          revision: await highestRevisionNumber(pool, id),
+          draftVersion: 0,
         },
-        { status: 400, noindex: true },
-      );
+        errors,
+        status: 400,
+      });
     }
 
-    const result = await updateEssay(pool, id, input);
+    let result;
+    try {
+      result = await updateEssay(pool, id, input, undefined, expected);
+    } catch (error) {
+      if (!(error instanceof EssayConflictError) || expected === undefined) throw error;
+      return renderConflict(request, reply, id, input, expected, error.reason);
+    }
     if (result === null) throw notFound(`essay ${id}`);
 
     await recordAudit(
@@ -264,6 +328,87 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       request.log,
     );
     return reply.redirect(`/admin/essays/${id}/edit?msg=essay_updated`);
+  });
+
+  /**
+   * Both texts, side by side, when a save would have overwritten something the
+   * operator had not seen.
+   *
+   * Nothing has been written at this point. The form carries the submitted text
+   * back along with what the operator has now been shown, so saving again is
+   * accepted -- unless something changed yet again in between.
+   */
+  async function renderConflict(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    id: number,
+    input: EssayInput,
+    expected: SaveExpectation,
+    reason: EssayConflictError['reason'],
+  ): Promise<void> {
+    const essay = await findEssayById(pool, id, request.viewer);
+    if (essay === null) throw notFound(`essay ${id}`);
+    const draft = reason === 'draft_elsewhere' ? await findDraft(pool, id) : null;
+
+    const other = draft ?? essay;
+    const diff = diffLines(other.bodyMarkdown, input.bodyMarkdown);
+
+    return renderPage(
+      config,
+      request,
+      reply,
+      'admin/essays/conflict',
+      {
+        essay,
+        reason,
+        other: { title: other.title, updatedAt: other.updatedAt },
+        values: input,
+        // Only what is on this page counts as seen. If the essay was saved
+        // elsewhere AND another window holds a working copy, the second is
+        // still asked about after the first is settled.
+        baseRevision:
+          reason === 'saved_elsewhere' ? await highestRevisionNumber(pool, id) : expected.revision,
+        draftVersion: draft?.version ?? expected.draftVersion,
+        summary: diff.summary,
+        hunks: collapseUnchanged(diff.lines),
+      },
+      { status: 409, noindex: true },
+    );
+  }
+
+  // --- Working copy ----------------------------------------------------------
+
+  /** Autosave. Called by the editor every few seconds while the text changes. */
+  admin.post('/admin/essays/:id/draft', async (request, reply) => {
+    const id = parseId(request);
+    const result = await saveDraft(pool, id, {
+      title: readString(request.body, 'title').slice(0, 500),
+      bodyMarkdown: readString(request.body, 'bodyMarkdown').replace(/\r\n/g, '\n'),
+      baseRevision: Math.max(readInteger(request.body, 'baseRevision', 0), 0),
+      seenVersion: readInteger(request.body, 'draftVersion', 0),
+    });
+
+    if (result.outcome === 'not_found') throw notFound(`essay ${id}`);
+    if (result.outcome === 'stale') {
+      return reply.status(409).type('application/json').send({ saved: false, reason: 'stale' });
+    }
+    return reply.type('application/json').send({
+      saved: true,
+      version: result.version,
+      savedAt: result.updatedAt.toISOString(),
+      outdated: result.outdated,
+    });
+  });
+
+  admin.post('/admin/essays/:id/draft/discard', async (request, reply) => {
+    const id = parseId(request);
+    const essay = await findEssayById(pool, id, request.viewer);
+    if (essay === null) throw notFound(`essay ${id}`);
+
+    const discarded = await discardDraft(pool, id, readInteger(request.body, 'draftVersion', 0));
+    return reply.redirect(
+      `/admin/essays/${id}/edit?msg=${discarded ? 'draft_discarded' : 'draft_changed'}`,
+    );
   });
 
   admin.post('/admin/essays/:id/visibility', async (request, reply) => {

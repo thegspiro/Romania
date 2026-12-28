@@ -1,0 +1,65 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}Two versions — {{ essay.title }}{% endblock %}
+
+{% block adminContent %}
+  <h1>This essay changed while you were writing</h1>
+
+  <div class="flash flash-error" role="alert">
+    <p>
+      {% if reason == 'saved_elsewhere' %}
+        A newer version was saved in another window at
+        {{ other.updatedAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC.
+      {% else %}
+        Another window has unsaved typing in this essay, last kept at
+        {{ other.updatedAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC.
+      {% endif %}
+      Nothing has been replaced. Your text is below.
+    </p>
+  </div>
+
+  {% if other.title != values.title %}
+    <p>The other version is titled “{{ other.title }}”. Yours is titled “{{ values.title }}”.</p>
+  {% endif %}
+
+  <h2>What differs</h2>
+  {% if summary.identical %}
+    <p class="empty">The prose is the same; only the title differs.</p>
+  {% else %}
+    <p class="muted">
+      Lines marked + are in your text only. Lines marked − are in the other version only.
+    </p>
+    {% include "partials/diff.njk" %}
+  {% endif %}
+
+  <h2>Your text</h2>
+  <form method="post" action="/admin/essays/{{ essay.id }}" class="stacked-form">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="baseRevision" value="{{ baseRevision }}" autocomplete="off" />
+    <input type="hidden" name="draftVersion" value="{{ draftVersion }}" autocomplete="off" />
+    <input type="hidden" name="title" value="{{ values.title }}" />
+    <input type="hidden" name="titleOriginal" value="{{ values.titleOriginal }}" />
+    <input type="hidden" name="language" value="{{ values.language }}" />
+    <input type="hidden" name="summary" value="{{ values.summary }}" />
+    <input type="hidden" name="status" value="{{ values.status }}" />
+    <input type="hidden" name="visibility" value="{{ values.visibility }}" />
+    {% if values.noindex %}<input type="hidden" name="noindex" value="on" />{% endif %}
+
+    <p class="field">
+      <label for="bodyMarkdown">Copy across anything you want from the other version, then save.</label>
+      <textarea id="bodyMarkdown" name="bodyMarkdown" rows="24" spellcheck="true">{{ values.bodyMarkdown }}</textarea>
+    </p>
+
+    <div class="form-actions">
+      <button type="submit">Save my text as the newest version</button>
+      <a href="/admin/essays/{{ essay.id }}/edit">Leave my text and open the other version</a>
+    </div>
+    <p class="hint">
+      {% if reason == 'saved_elsewhere' %}
+        The other version stays in the history either way.
+      {% else %}
+        The other window’s typing was never saved as a version, so saving yours replaces it.
+      {% endif %}
+    </p>
+  </form>
+{% endblock %}

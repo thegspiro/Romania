@@ -29,6 +29,7 @@ What is built and working:
 | **Essays** — Markdown editor, reference picker, server-rendered preview   | Complete                                                                                                            |
 | **Share links** — one chapter to a supervisor, with anchored comments     | Complete (expiring, revocable, one essay each)                                                                      |
 | **Revision history** — every save recorded, compared and restorable       | Complete (append-only; restoring writes a new revision)                                                             |
+| **Autosave** — typing kept as a private working copy, conflicts shown     | Complete (one working copy per essay; nothing unsaved is ever published)                                            |
 | **People, organizations, places, events** — admin CRUD and public pages   | Complete                                                                                                            |
 | **Artifacts** — catalogue records, file upload, access-controlled serving | Complete (with a transcription, which is prose and links like any other)                                            |
 | **Inline references and backlinks** — "everywhere this person is named"   | Complete (a backlink lands on the paragraph that named the subject)                                                 |
@@ -166,6 +167,19 @@ follow the text back.
 
 Saving an unchanged form records nothing, so the list holds real edits rather
 than every time the button was pressed.
+
+### Autosave and two windows
+
+While an essay is open, its title and body are sent to the server a second or
+two after typing pauses. They are kept as a **working copy**, which is not the
+essay: no reader, search result, mention or footnote is ever built from it.
+**Save version** is what changes the essay, and it is also what adds to the
+history. If the browser closes first, the editor opens on the working copy and
+offers to discard it.
+
+Saving also checks what the window was looking at. If the essay was saved
+somewhere else in the meantime, or another window holds typing that was never
+saved, both texts are shown and nothing is replaced until you choose.
 
 ### Roles, positions and periods
 

@@ -142,6 +142,14 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
 
   essay_created: { kind: 'success', text: 'Essay created.' },
   essay_updated: { kind: 'success', text: 'Essay saved.' },
+  draft_discarded: {
+    kind: 'success',
+    text: 'Working copy discarded. This is the last saved version.',
+  },
+  draft_changed: {
+    kind: 'error',
+    text: 'The working copy changed in another window, so it was not discarded. Here it is as it stands.',
+  },
   essay_deleted: { kind: 'success', text: 'Essay deleted.' },
   comment_added: { kind: 'success', text: 'Your comment was sent to the author.' },
   share_issued: {
