@@ -38,7 +38,7 @@
         {% if page.previous %}<a href="{{ here }}?page={{ page.previous }}" rel="prev">Page before</a>{% endif %}
         {% if page.next %}<a href="{{ here }}?page={{ page.next }}" rel="next">Next page</a>{% endif %}
       </nav>
-      <form method="post" action="{{ here }}/{{ page.position }}" class="stacked-form">
+      <form method="post" action="{{ here }}/{{ page.id }}" class="stacked-form">
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
         <p class="field">
           <label for="label">Printed page number</label>
@@ -61,7 +61,7 @@
     <h2>{{ 'Add the page after this one' if page else 'Paste its first page' }}</h2>
     <form method="post" action="{{ here }}" class="stacked-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-      {% if page %}<input type="hidden" name="after" value="{{ page.position }}" />{% endif %}
+      {% if page %}<input type="hidden" name="after" value="{{ page.id }}" />{% endif %}
       <p class="field">
         <label for="newLabel">Printed page number</label>
         <input type="text" id="newLabel" name="label" value="{{ nextLabel }}" maxlength="{{ maxLabel }}" class="short-field" />

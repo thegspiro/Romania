@@ -7,6 +7,9 @@
 -- whatever the visibility of the source it belongs to, which is why it is a
 -- table of its own and not a column that a public read could pick up.
 CREATE TABLE IF NOT EXISTS source_text_page (
+  -- Names the page for good. Its position changes when one is added before it,
+  -- and a form opened before that must still save to the page it showed.
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   source_item_id  BIGINT UNSIGNED NOT NULL,
   -- Order in the source. Not the printed number, which can be missing, roman,
   -- or start at 237.
@@ -15,6 +18,7 @@ CREATE TABLE IF NOT EXISTS source_text_page (
   label           VARCHAR(40)     NULL,
   body            MEDIUMTEXT      NOT NULL,
   PRIMARY KEY (source_item_id, position),
+  UNIQUE KEY uq_source_text_page_id (id),
   CONSTRAINT fk_source_text_page_source
     FOREIGN KEY (source_item_id) REFERENCES content_item (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;

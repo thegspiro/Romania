@@ -222,6 +222,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   source_page_added: { kind: 'success', text: 'Page added. Paste the next one below.' },
   source_page_saved: { kind: 'success', text: 'Page saved.' },
   source_page_deleted: { kind: 'success', text: 'Page deleted.' },
+  source_page_gone: {
+    kind: 'error',
+    text: 'That page has been deleted since you opened it, so nothing was changed.',
+  },
   source_page_empty: { kind: 'error', text: 'That page had no text, so nothing was changed.' },
 
   manuscript_created: { kind: 'success', text: 'Manuscript created.' },

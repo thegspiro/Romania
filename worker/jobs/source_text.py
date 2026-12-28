@@ -118,6 +118,8 @@ class _Reader(HTMLParser):
         self.authors = ""
         self.page_title = ""
         self._page: dict[str, Any] | None = None
+        # Pages still open, with the depth each began at.
+        self._open: list[tuple[dict[str, Any], int]] = []
         self._text: list[str] = []
         self._sup: list[str] | None = None
         self._note = False
@@ -152,6 +154,9 @@ class _Reader(HTMLParser):
             self._page = {"id": named.get("id", ""), "label": None, "paragraphs": []}
             self._labels = []
             self.pages.append(self._page)
+            self._open.append((self._page, len(self._stack)))
+        elif tag == "section":
+            self._end_block()
         elif tag == "div" and "pn" in classes and self._page is not None:
             self._label_from = len(self._stack)
         elif tag in BLOCKS:
@@ -188,8 +193,11 @@ class _Reader(HTMLParser):
             elif closing in BLOCKS:
                 self._end_block()
             elif closing == "section":
+                # A section inside a page is part of it.
                 self._end_block()
-                self._page = None
+                if self._open and depth <= self._open[-1][1]:
+                    self._open.pop()
+                    self._page = self._open[-1][0] if self._open else None
             if closing == tag:
                 break
 
