@@ -25,7 +25,7 @@
  * contains unpublished research -- which is the point, and why the directory
  * is created 0700 and the README says so.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
@@ -96,11 +96,38 @@ async function writeUtf8(path: string, contents: string): Promise<void> {
   });
 }
 
+/** A public export was asked for in a directory that already holds something. */
+export class ExportDirectoryError extends Error {
+  constructor(directory: string) {
+    super(
+      `${directory} is not empty. A public export needs a new or empty directory, so that ` +
+        'nothing left from an earlier export goes out with it.',
+    );
+    this.name = 'ExportDirectoryError';
+  }
+}
+
+async function holdsFiles(directory: string): Promise<boolean> {
+  try {
+    return (await readdir(directory)).length > 0;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export async function exportCorpus(
   pool: Pool,
   viewer: Viewer,
   directory: string,
 ): Promise<ExportSummary> {
+  // Nothing is ever removed from a directory, so what an earlier export left
+  // there would go out with this one: private links, or an essay that has been
+  // withdrawn since.
+  if (!isAdmin(viewer) && (await holdsFiles(directory))) {
+    throw new ExportDirectoryError(directory);
+  }
+
   // 0700 because a default export holds unpublished research about named
   // people. The umask could widen a later mkdir, so every directory says it.
   await mkdir(directory, { recursive: true, mode: 0o700 });

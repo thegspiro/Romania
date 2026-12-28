@@ -173,12 +173,18 @@
       },
     );
     var letter = /[\p{L}\p{N}]/u;
-    var at = prose.indexOf(name);
-    while (
-      at !== -1 &&
-      (letter.test(prose.charAt(at - 1)) || letter.test(prose.charAt(at + name.length)))
-    ) {
-      at = prose.indexOf(name, at + 1);
+    // The server says which one it meant: "York" may also stand in "New York".
+    // The text can have moved since, so it is the nearest one to that place.
+    var at = -1;
+    for (var next = prose.indexOf(name); next !== -1; next = prose.indexOf(name, next + 1)) {
+      var isWhole =
+        !letter.test(prose.charAt(next - 1)) && !letter.test(prose.charAt(next + name.length));
+      if (
+        isWhole &&
+        (at === -1 || Math.abs(next - event.detail.at) < Math.abs(at - event.detail.at))
+      ) {
+        at = next;
+      }
     }
     if (at === -1) return;
     textarea.setSelectionRange(at, at + name.length);
