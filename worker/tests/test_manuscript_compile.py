@@ -369,6 +369,19 @@ class TestEndToEnd:
         ]
         assert printed == case["notes"]
 
+    def test_an_empty_note_is_dropped_only_where_it_is_a_note(self, tmp_path: Path) -> None:
+        stage(tmp_path, 42)
+        (tmp_path / "builds" / "42" / "document.md").write_text(
+            "One.^[] Two.^[Kept.]\n\n~~~text\nPress ^[] here.\n~~~\n\n    ^[ ] indented\n\n"
+            "Term\n\n:   Meaning.\n\n    More.^[ ]\n",
+            encoding="utf-8",
+        )
+        stored = manuscript_compile._compile(make_config(tmp_path), 42, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        assert len(re.findall(r'<li id="fn\d+">', html)) == 1
+        assert "Press ^[] here." in html
+        assert "^[ ] indented" in html
+
 
 @requires_pandoc
 class TestImages:
