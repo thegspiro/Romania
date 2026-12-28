@@ -19,7 +19,7 @@
           will show you both texts before anything is replaced.
         {% endif %}
       </p>
-      <form method="post" action="/admin/essays/{{ essay.id }}/draft/discard" class="inline-form">
+      <form method="post" action="/admin/essays/{{ essay.id }}/draft/discard" class="inline-form" data-discard-draft>
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
         <input type="hidden" name="draftVersion" value="{{ draftVersion }}" />
         <button type="submit" class="link-button">Discard it and go back to the saved version</button>

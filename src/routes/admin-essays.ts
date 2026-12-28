@@ -260,10 +260,12 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
 
   admin.get('/admin/essays/:id/edit', async (request, reply) => {
     const id = parseId(request);
+    // The number before the text. A save that lands between the two then costs
+    // a needless question later; the other way round, an old text would carry
+    // the new number and replace a version nobody was shown.
+    const revision = await highestRevisionNumber(pool, id);
     const essay = await findEssayById(pool, id, request.viewer);
     if (essay === null) throw notFound(`essay ${id}`);
-
-    const revision = await highestRevisionNumber(pool, id);
     const draft = await findDraft(pool, id);
 
     // Typing that was never saved as a version comes back by default. Opening
@@ -346,6 +348,8 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
     expected: SaveExpectation,
     reason: EssayConflictError['reason'],
   ): Promise<void> {
+    // The number before the text, as in the editor.
+    const revision = await highestRevisionNumber(pool, id);
     const essay = await findEssayById(pool, id, request.viewer);
     if (essay === null) throw notFound(`essay ${id}`);
     const draft = reason === 'draft_elsewhere' ? await findDraft(pool, id) : null;
@@ -361,13 +365,17 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
       {
         essay,
         reason,
-        other: { title: other.title, updatedAt: other.updatedAt },
+        // A working copy holds no status, so there is none to compare.
+        other: {
+          title: other.title,
+          updatedAt: other.updatedAt,
+          status: draft === null ? essay.status : input.status,
+        },
         values: input,
         // Only what is on this page counts as seen. If the essay was saved
         // elsewhere AND another window holds a working copy, the second is
         // still asked about after the first is settled.
-        baseRevision:
-          reason === 'saved_elsewhere' ? await highestRevisionNumber(pool, id) : expected.revision,
+        baseRevision: reason === 'saved_elsewhere' ? revision : expected.revision,
         draftVersion: draft?.version ?? expected.draftVersion,
         summary: diff.summary,
         hunks: collapseUnchanged(diff.lines),
