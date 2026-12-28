@@ -21,6 +21,7 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences } from './mentions.js';
+import { keepCopiedMarkNotes } from './writing-marks.js';
 import { searchableProse } from './writing-marks.js';
 
 export interface ArtifactRecord {
@@ -390,6 +391,7 @@ export async function deleteArtifact(
     );
     if (Number(referenced?.total ?? 0) > 0) return 'referenced';
 
+    await keepCopiedMarkNotes(connection, id);
     const result = await execute(
       connection,
       `DELETE FROM content_item WHERE id = ? AND kind = 'artifact'`,

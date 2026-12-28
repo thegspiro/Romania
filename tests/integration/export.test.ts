@@ -28,7 +28,7 @@ import {
 } from './helpers.js';
 import { execute, queryOne } from '../../src/db/pool.js';
 import type { RowDataPacket } from 'mysql2/promise';
-import { exportCorpus } from '../../src/content/export.js';
+import { ExportDirectoryError, exportCorpus } from '../../src/content/export.js';
 import { createEntity } from '../../src/content/entities.js';
 import { createArtifact } from '../../src/content/artifacts.js';
 import { ANONYMOUS, adminViewer, type Visibility } from '../../src/content/visibility.js';
@@ -340,6 +340,20 @@ describe.skipIf(!available)('corpus export', () => {
     // A storage key is a content hash; leaking one would point at the bytes.
     expect(everything).not.toContain('a'.repeat(64));
     expect(everything).not.toContain('A Photographed Dosar');
+  });
+
+  it('does not put a public export where something was left by another', async () => {
+    await seed();
+    await exportCorpus(harness.pool, adminViewer(harness.userId), directory);
+    const before = await readFile(join(directory, 'manifest.json'), 'utf8');
+    await expect(exportCorpus(harness.pool, ANONYMOUS, directory)).rejects.toThrow(
+      ExportDirectoryError,
+    );
+    expect(await readFile(join(directory, 'manifest.json'), 'utf8')).toBe(before);
+    // A directory that does not exist yet is as good as an empty one.
+    expect((await exportCorpus(harness.pool, ANONYMOUS, join(directory, 'new'))).audience).toBe(
+      'public',
+    );
   });
 
   it('records which audience it was assembled for', async () => {

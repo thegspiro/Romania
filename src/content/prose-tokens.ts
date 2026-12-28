@@ -13,7 +13,7 @@
  * administrator's own editor, looking at text they are writing.
  */
 import { parseMarks, withoutPrivateMarks, type MarkKind } from './marks.js';
-import { locateNotes, parseReferences, type ParsedReference } from './references.js';
+import { isBlankNote, locateNotes, parseReferences, type ParsedReference } from './references.js';
 
 export interface CitedItem {
   from: number;
@@ -82,7 +82,8 @@ export function scanProse(
     for (; noteIndex < notes.length; noteIndex += 1) {
       const note = notes[noteIndex]!;
       if (note.from >= position) return;
-      const empty = markdown.slice(note.from + 2, note.to - 1).trim() === '';
+      // A private mark is not on the page, so a note of nothing else is empty.
+      const empty = isBlankNote(withoutPrivateMarks(markdown.slice(note.from + 2, note.to - 1)));
       if (!empty) number += 1;
       tokens.push({ type: 'note', ...note, number: empty ? 0 : number });
     }
@@ -105,16 +106,17 @@ export function scanProse(
     } else if (note !== undefined && from < note.to) {
       tokens.push({ type: 'cite-in-note', from, to, slug, pages });
     } else {
-      const previous = tokens.at(-1);
+      const previous = tokens.findLast((token) => token.type !== 'note' || token.number > 0);
       if (previous?.type === 'cite' && previous.to === from) {
         previous.items.push({ from, to, slug, pages });
         previous.to = to;
       } else {
-        // A private mark between two citations is not on the page, so there
-        // the two are side by side and share a number. Here each keeps its own
-        // place, because the mark between them still has one.
+        // A private mark or an empty note between two citations is not on the
+        // page, so there the two are side by side and share a number. Here each
+        // keeps its own place, because what is between them still has one.
         const between = previous?.type === 'cite' ? prose.slice(previous.to, from) : ' ';
-        if (withoutPrivateMarks(`${between}[`) !== '[') number += 1;
+        const shown = withoutPrivateMarks(`${between}[`).replace(/\^\[\s*\]/g, '');
+        if (shown !== '[') number += 1;
         tokens.push({ type: 'cite', from, to, number, items: [{ from, to, slug, pages }] });
       }
     }
