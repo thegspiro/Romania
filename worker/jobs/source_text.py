@@ -31,6 +31,9 @@ SKIPPED = frozenset({"figure", "img", "script", "style", "nav", "svg", "template
 VOID = frozenset({"img", "br", "hr", "meta", "link", "input", "wbr", "col", "area", "source"})
 
 NOTE_NUMBER = re.compile(r"^[\s\d*†‡,]+$")
+# "200 m" or "5km", which a raised 2 or 3 makes an area or a volume.
+MEASURE = re.compile(r"\d\s?(?:[kcdm]?m)$")
+POWERS = {"2": "²", "3": "³"}
 LABEL = re.compile(r"^pages?\s+(.+)$", re.IGNORECASE)
 MAX_LABEL = 40
 
@@ -232,6 +235,8 @@ class _Reader(HTMLParser):
         self._sup = None
         if not NOTE_NUMBER.match(raised):
             self._text.append(raised)
+        elif raised.strip() in POWERS and MEASURE.search("".join(self._text)[-12:]):
+            self._text.append(POWERS[raised.strip()])
 
     def _end_block(self) -> None:
         if self._sup is not None:
