@@ -38,7 +38,7 @@ import {
   type GovernmentRecord,
   type GovernmentRecordInput,
 } from './government-records.js';
-import { listReferencesBlockingDeletion } from './mentions.js';
+import { changeItem, listReferencesBlockingDeletion, refreshItemsNaming } from './mentions.js';
 import { matchEveryWord, parseCatalogueQuery } from './search.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
@@ -470,7 +470,7 @@ async function mergeWithStored(
  * no longer matches its title exactly.
  */
 export async function updateSource(pool: Pool, id: number, input: SourceInput): Promise<boolean> {
-  return withTransaction(pool, async (connection) => {
+  return changeItem(pool, id, async (connection) => {
     const existing = await queryOne<RowDataPacket & { slug: string; visibility: Visibility }>(
       connection,
       `SELECT slug, visibility FROM content_item WHERE id = ? AND kind = 'source' FOR UPDATE`,
@@ -543,12 +543,12 @@ export async function updateSource(pool: Pool, id: number, input: SourceInput): 
  * cleared on unpublish, so the audit trail keeps the original date.
  */
 export async function setSourceVisibility(
-  db: Pool | PoolConnection,
+  pool: Pool,
   id: number,
   visibility: Visibility,
 ): Promise<boolean> {
   const result = await execute(
-    db,
+    pool,
     `UPDATE content_item
         SET visibility = ?,
             published_at = CASE
@@ -558,7 +558,9 @@ export async function setSourceVisibility(
       WHERE id = ? AND kind = 'source'`,
     [visibility, visibility, id],
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+  await refreshItemsNaming(pool, id);
+  return true;
 }
 
 /**

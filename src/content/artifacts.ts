@@ -20,7 +20,7 @@ import {
 import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
-import { rebuildReferences } from './mentions.js';
+import { changeItem, rebuildReferences, refreshItemsNaming } from './mentions.js';
 import { keepCopiedMarkNotes } from './writing-marks.js';
 import { searchableProse } from './writing-marks.js';
 
@@ -301,7 +301,7 @@ export async function updateArtifact(
   id: number,
   input: ArtifactInput,
 ): Promise<boolean> {
-  return withTransaction(pool, async (connection) => {
+  return changeItem(pool, id, async (connection) => {
     const existing = await queryOne<RowDataPacket & { id: number }>(
       connection,
       `SELECT id FROM content_item WHERE id = ? AND kind = 'artifact' FOR UPDATE`,
@@ -347,12 +347,12 @@ export async function updateArtifact(
 }
 
 export async function setArtifactVisibility(
-  db: Pool | PoolConnection,
+  pool: Pool,
   id: number,
   visibility: Visibility,
 ): Promise<boolean> {
   const result = await execute(
-    db,
+    pool,
     `UPDATE content_item
         SET visibility = ?,
             published_at = CASE
@@ -362,7 +362,9 @@ export async function setArtifactVisibility(
       WHERE id = ? AND kind = 'artifact'`,
     [visibility, visibility, id],
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+  await refreshItemsNaming(pool, id);
+  return true;
 }
 
 /** Attaches stored bytes to an artifact, replacing whatever was there. */
