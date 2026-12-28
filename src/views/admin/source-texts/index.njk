@@ -15,9 +15,13 @@
   </p>
 
   <form method="get" action="/admin/source-texts" class="filter-form" role="search">
-    <label for="q">Search every text</label>
-    <input type="search" id="q" name="q" value="{{ query }}" />
-    <button type="submit">Search</button>
+    <p class="field">
+      <label for="q">Search every text</label>
+      <input type="search" id="q" name="q" value="{{ query }}" />
+    </p>
+    <p class="field filter-submit">
+      <button type="submit">Search</button>
+    </p>
   </form>
   {% if found %}{{ results(found, query, true) }}{% endif %}
 

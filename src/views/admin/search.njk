@@ -9,25 +9,31 @@
   </div>
 
   <form method="get" action="/admin/search" class="filter-form" role="search">
-    <label for="q">Find</label>
-    <input
-      type="search"
-      id="q"
-      name="q"
-      value="{{ search }}"
-      placeholder="Words to find anywhere"
-      autofocus
-    />
+    <p class="field">
+      <label for="q">Find</label>
+      <input
+        type="search"
+        id="q"
+        name="q"
+        value="{{ search }}"
+        placeholder="Words to find anywhere"
+        autofocus
+      />
+    </p>
 
-    <label for="kind">Kind</label>
-    <select id="kind" name="kind">
-      <option value="">Everything</option>
-      {% for option in kinds %}
-        <option value="{{ option.value }}"{% if kind == option.value %} selected{% endif %}>{{ option.label }}</option>
-      {% endfor %}
-    </select>
+    <p class="field">
+      <label for="kind">Kind</label>
+      <select id="kind" name="kind">
+        <option value="">Everything</option>
+        {% for option in kinds %}
+          <option value="{{ option.value }}"{% if kind == option.value %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </p>
 
-    <button type="submit">Search</button>
+    <p class="field filter-submit">
+      <button type="submit">Search</button>
+    </p>
   </form>
 
   {% if not searched %}

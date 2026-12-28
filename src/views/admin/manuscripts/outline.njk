@@ -128,9 +128,13 @@
         <summary>Name this version of the whole manuscript</summary>
         <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/version-name" class="filter-form">
           <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <label for="version-name">Name</label>
-          <input type="text" id="version-name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
-          <button type="submit">Name it</button>
+          <p class="field">
+            <label for="version-name">Name</label>
+            <input type="text" id="version-name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
+          </p>
+          <p class="field filter-submit">
+            <button type="submit">Name it</button>
+          </p>
         </form>
         <p class="hint">
           Every piece above gets the name on its last saved version. You find it
@@ -190,7 +194,9 @@
           <option value="organizations">Your organizations: acronyms and organizations</option>
         </select>
       </label>
-      <button type="submit">Start it</button>
+      <p class="field filter-submit">
+        <button type="submit">Start it</button>
+      </p>
       <span class="hint">A private draft you edit. It does not change by itself afterwards, and a note in it names any private records it writes out.</span>
     </form>
   </section>
@@ -252,7 +258,9 @@
         {{ partSwitches(parts, switchable) }}
       </details>
 
-      <button type="submit">Compile</button>
+      <p class="field">
+        <button type="submit">Compile</button>
+      </p>
     </form>
 
     {% if builds.length > 0 %}

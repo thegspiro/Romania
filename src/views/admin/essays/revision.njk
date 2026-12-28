@@ -26,9 +26,13 @@
     {% endfor %}
     <form method="post" action="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}/name" class="filter-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-      <label for="name">{{ 'Another name' if names.length else 'Name this version' }}</label>
-      <input type="text" id="name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
-      <button type="submit">Name it</button>
+      <p class="field">
+        <label for="name">{{ 'Another name' if names.length else 'Name this version' }}</label>
+        <input type="text" id="name" name="name" required maxlength="{{ maxNameLength }}" placeholder="Sent to committee" />
+      </p>
+      <p class="field filter-submit">
+        <button type="submit">Name it</button>
+      </p>
     </form>
   </section>
 

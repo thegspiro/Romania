@@ -10,17 +10,23 @@
   </div>
 
   <form method="get" action="/admin/{{ path }}" class="filter-form" role="search">
-    <label for="q">Search</label>
-    <input type="search" id="q" name="q" value="{{ search }}" />
+    <p class="field">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ search }}" />
+    </p>
 
-    <label for="visibility">Visibility</label>
-    <select id="visibility" name="visibility">
-      <option value=""{% if visibilityFilter == '' %} selected{% endif %}>All</option>
-      <option value="public"{% if visibilityFilter == 'public' %} selected{% endif %}>Public</option>
-      <option value="private"{% if visibilityFilter == 'private' %} selected{% endif %}>Private</option>
-    </select>
+    <p class="field">
+      <label for="visibility">Visibility</label>
+      <select id="visibility" name="visibility">
+        <option value=""{% if visibilityFilter == '' %} selected{% endif %}>All</option>
+        <option value="public"{% if visibilityFilter == 'public' %} selected{% endif %}>Public</option>
+        <option value="private"{% if visibilityFilter == 'private' %} selected{% endif %}>Private</option>
+      </select>
+    </p>
 
-    <button type="submit">Filter</button>
+    <p class="field filter-submit">
+      <button type="submit">Filter</button>
+    </p>
   </form>
 
   {% if items.length == 0 %}
