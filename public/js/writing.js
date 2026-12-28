@@ -285,16 +285,21 @@
    * word processor does. Touching a paragraph gap joins the two paragraphs.
    */
   function wholeCodes(transaction) {
-    if (!transaction.docChanged || !transaction.isUserEvent('delete')) return transaction;
+    if (!transaction.docChanged) return transaction;
+    var deleting = transaction.isUserEvent('delete');
+    if (!deleting && !transaction.isUserEvent('input')) return transaction;
     var state = transaction.startState;
     var head = state.selection.main.head;
     var cuts = [];
-    var only = true;
+    // What is typed or pasted over a selection takes the place of the cut.
+    var typed = null;
     transaction.changes.iterChanges(function (from, to, _a, _b, inserted) {
-      if (inserted.length > 0) only = false;
+      if (inserted.length > 0) typed = { at: from, text: inserted };
       cuts.push({ from: from, to: to });
     });
-    if (!only) return transaction;
+    if (deleting ? typed !== null : cuts.length !== 1 || cuts[0].from === cuts[0].to) {
+      return transaction;
+    }
 
     var extra = [];
     var caret = null;
@@ -305,7 +310,7 @@
         var covers = cut.from <= token.from && cut.to >= token.to;
         if (!overlaps || covers) return;
 
-        if (token.type === 'gap') {
+        if (token.type === 'gap' && deleting) {
           extra.push({ from: token.from, to: token.to });
           if (head > token.from && head < token.to) {
             // An emptied paragraph between two others: take it away, and leave
@@ -350,12 +355,20 @@
         if (last && cut.from <= last.to) last.to = Math.max(last.to, cut.to);
         else merged.push({ from: cut.from, to: cut.to });
       });
+    if (typed) {
+      merged.forEach(function (cut) {
+        if (cut.from <= typed.at && typed.at <= cut.to && typed.text) {
+          cut.insert = typed.text;
+          typed.text = null;
+        }
+      });
+    }
     var changes = state.changes(merged);
     return [
       {
         changes: changes,
-        selection: { anchor: changes.mapPos(cuts[0].from) },
-        userEvent: 'delete',
+        selection: { anchor: changes.mapPos(cuts[0].from, typed ? 1 : -1) },
+        userEvent: deleting ? 'delete' : 'input',
         scrollIntoView: true,
       },
     ];

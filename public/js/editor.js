@@ -52,6 +52,7 @@
 
   /** `back` leaves the cursor that many characters before the end. */
   function insertAtCursor(text, back) {
+    clearOfReferences();
     var start = textarea.selectionStart;
     var end = textarea.selectionEnd;
     var value = textarea.value;
@@ -62,6 +63,31 @@
     textarea.focus();
     // Setting `value` fires nothing, and autosave listens for typing.
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /** The reference a position is inside of, if it is inside one. */
+  function referenceAround(at) {
+    var pattern = /\[\[[^\]\n]*\]\]/g;
+    var found;
+    while ((found = pattern.exec(textarea.value)) !== null && found.index < at) {
+      var end = found.index + found[0].length;
+      if (at < end) return { from: found.index, to: end };
+    }
+    return null;
+  }
+
+  /**
+   * Moves the selection off the inside of a link, whose code cannot hold
+   * another: a cursor goes after the link, a selection takes in all of it.
+   */
+  function clearOfReferences() {
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var last = referenceAround(end);
+    var first = start === end ? last : referenceAround(start);
+    if (last) end = last.to;
+    if (first) start = textarea.selectionStart === textarea.selectionEnd ? end : first.from;
+    if (first || last) textarea.setSelectionRange(start, end);
   }
 
   function cite(slug, pages) {
@@ -147,9 +173,13 @@
           askForPages(entry, item.slug);
           return;
         }
-        var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd).trim();
+        clearOfReferences();
         // A selection becomes the display text, so linking a name already in
-        // the prose reads naturally.
+        // the prose reads naturally. One already linked is linked anew.
+        var selected = textarea.value
+          .slice(textarea.selectionStart, textarea.selectionEnd)
+          .replace(/\[\[[^\]\n|]*\|?([^\]\n]*)\]\]/g, '$1')
+          .trim();
         var display = selected !== '' ? selected : item.title;
         insertAtCursor('[[' + item.reference + '|' + display.replace(/[\]\n]/g, '') + ']]');
         if (search) search.value = '';
@@ -275,6 +305,7 @@
     noteButton.addEventListener('click', function () {
       // A selection becomes the note's text, for a sentence that turned out to
       // belong at the foot of the page.
+      clearOfReferences();
       var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
       // Inside the bracket, ready to type.
       insertAtCursor('^[' + selected + ']', 1);
