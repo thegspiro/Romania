@@ -176,6 +176,22 @@ describe.skipIf(!available)('the working outline', () => {
     expect((await roles()).at(-1)).toBe('0:Appendix:appendix');
   });
 
+  it('leaves a section put in another part on purpose where it is', async () => {
+    const one = await place('One', 0);
+    await place('One a', 1);
+    const extra = await place('Extra', 1);
+    await changePiece(harness.pool, manuscript, extra.section, { role: 'appendix' });
+    const roles = async (): Promise<string[]> =>
+      (await listSections(harness.pool, manuscript, viewer)).map(
+        (section) => `${section.title}:${section.role}`,
+      );
+
+    expect(await stepBranch(harness.pool, manuscript, extra.section, 'up')).toBe('moved');
+    expect(await roles()).toEqual(['One:body', 'Extra:appendix', 'One a:body']);
+    await changePiece(harness.pool, manuscript, one.section, { role: 'back_matter' });
+    expect(await roles()).toEqual(['One:back_matter', 'Extra:appendix', 'One a:back_matter']);
+  });
+
   it('keeps the sections of a chapter that is taken out, one level up', async () => {
     await place('One', 0);
     const two = await place('Two', 0);
