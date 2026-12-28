@@ -4,10 +4,20 @@ import { pageRange, quotation } from '../../src/content/quotation.js';
 import { renderProse } from '../../src/content/markdown.js';
 import { ANONYMOUS } from '../../src/content/visibility.js';
 
+/** The text of a page: whatever stands outside its tags. */
+const outsideTags = (html: string): string =>
+  html
+    .split('<')
+    .map((part, index) => (index === 0 ? part : part.slice(part.indexOf('>') + 1)))
+    .join('');
+
 const visible = (markdown: string): string =>
-  renderProse(markdown, { targets: new Map(), viewer: ANONYMOUS })
-    .html.replace(/<sup.*?<\/sup>/gs, '')
-    .replace(/<[^>]+>/g, '')
+  outsideTags(
+    renderProse(markdown, { targets: new Map(), viewer: ANONYMOUS }).html.replace(
+      /<sup.*?<\/sup>/gs,
+      '',
+    ),
+  )
     .replace(/\[Reference withheld\]/g, '')
     .trim();
 
