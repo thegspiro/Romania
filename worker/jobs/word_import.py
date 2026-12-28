@@ -471,7 +471,7 @@ class Slots:
 
         written = ""
         position = 0
-        for start, end, make in sorted(edits, key=lambda edit: edit[0]):
+        for start, end, make in sorted(edits, key=lambda edit: edit[:2]):
             written += text[position:start] + make()
             position = end
         return written + text[position:]

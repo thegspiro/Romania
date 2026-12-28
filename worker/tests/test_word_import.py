@@ -352,6 +352,11 @@ class TestOtherQuotationMarks:
         )["pieces"]
         assert piece["body"].count("a b c") == 5
 
+    def test_a_note_right_behind_a_quotation(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(f"# One\n\n“{LONG}”[find the page number]\n", tmp_path)["pieces"]
+        assert piece["body"].count("find the page number") == 1
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote", "note"]
+
     def test_an_indented_quotation_is_known_by_them(self, tmp_path: Path) -> None:
         [piece] = proposal_of(f"# One\n\n> „{LONG}”\n", tmp_path)["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
