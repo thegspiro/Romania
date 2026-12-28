@@ -89,10 +89,12 @@
     event.preventDefault();
     var fields = { _csrf: outline.getAttribute('data-csrf'), before: place.before };
     fields.depth = String(place.depth);
-    var action = outline.getAttribute('data-action');
+    // Built from numbers, so nothing else on the page can become the address.
+    var action =
+      '/admin/manuscripts/' + Number(outline.getAttribute('data-manuscript')) + '/sections';
     var item = dragged.row.getAttribute('data-item');
     if (item) fields.itemId = item;
-    else action += '/' + dragged.row.getAttribute('data-id') + '/move';
+    else action += '/' + Number(dragged.row.getAttribute('data-id')) + '/move';
 
     var form = document.createElement('form');
     form.method = 'post';
