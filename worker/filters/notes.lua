@@ -17,6 +17,14 @@ for code = 0x2000, 0x200A do
   SPACES[code] = true
 end
 
+-- What each kind of file can print of raw markup. Markdown keeps all of it.
+local PRINTS = {
+  html = { html = true, html4 = true, html5 = true },
+  docx = { openxml = true },
+  latex = { tex = true, latex = true },
+}
+local WRITER = FORMAT:match("^html") and "html" or FORMAT:match("^%a+")
+
 local function is_empty(note)
   local empty = true
   local function keep()
@@ -24,7 +32,8 @@ local function is_empty(note)
   end
   -- Markup for another format is not printed, so a note of it says nothing.
   local function keep_raw(raw)
-    if raw.format == FORMAT or (raw.format == "tex" and FORMAT == "latex") then
+    local prints = PRINTS[WRITER]
+    if prints == nil or prints[raw.format] then
       empty = false
     end
   end
