@@ -358,7 +358,16 @@ function carryNames(
     formatCreators(parseCreators(formatCreators([name])));
   return edited.map((name) => {
     const line = formatCreators([name]);
-    const index = remaining.findIndex((candidate) => asSubmitted(candidate) === line);
+    // "Ionescu," is how the form says that a name is a surname. It prints like
+    // the stored "Ionescu", so what the form makes of each has to agree too.
+    const isSurname = (value: CslName | undefined): boolean =>
+      value?.family !== undefined && value.given === undefined;
+    const readsTheSame = (candidate: CslName): boolean =>
+      candidate.literal === undefined ||
+      isSurname(parseCreators(formatCreators([candidate]))[0]) === isSurname(name);
+    const index = remaining.findIndex(
+      (candidate) => asSubmitted(candidate) === line && readsTheSame(candidate),
+    );
     return index === -1 ? name : remaining.splice(index, 1)[0]!;
   });
 }

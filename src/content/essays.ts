@@ -25,6 +25,7 @@ import { visibilityFilter, type Viewer, type Visibility } from './visibility.js'
 import { countWords } from './markdown.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
 import { referenceHref } from './references.js';
+import { findDraft, sameProse } from './drafts.js';
 
 export const ESSAY_STATUSES = ['draft', 'in_review', 'final'] as const;
 export type EssayStatus = (typeof ESSAY_STATUSES)[number];
@@ -241,11 +242,38 @@ export async function createEssay(pool: Pool, input: EssayInput): Promise<EssayW
   });
 }
 
+/**
+ * What the saving window was looking at.
+ *
+ * Optional, and absent means "do not check": a caller that replaces the text
+ * on purpose -- restoring a revision, an import -- is not racing anybody.
+ */
+export interface SaveExpectation {
+  /** The revision the form was opened on. */
+  revision: number;
+  /** The working copy it had seen; 0 when there was none. */
+  draftVersion: number;
+}
+
+/**
+ * The essay, or its working copy, changed after the form was opened.
+ *
+ * Thrown rather than returned so the transaction rolls back and no caller can
+ * mistake it for a save.
+ */
+export class EssayConflictError extends Error {
+  constructor(readonly reason: 'saved_elsewhere' | 'draft_elsewhere') {
+    super(`essay changed since the form was opened: ${reason}`);
+    this.name = 'EssayConflictError';
+  }
+}
+
 export async function updateEssay(
   pool: Pool,
   id: number,
-  input: EssayInput,
+  submitted: EssayInput,
   provenance?: RevisionProvenance,
+  expected?: SaveExpectation,
 ): Promise<EssayWriteResult | null> {
   return withTransaction(pool, async (connection) => {
     // The lock this takes is what serialises revision numbering: two saves
@@ -262,6 +290,40 @@ export async function updateEssay(
       [id],
     );
     if (existing === null) return null;
+
+    // A browser submits a textarea with CRLF line endings and hands a script
+    // the same text with LF. The two are one text, so an untouched body keeps
+    // the bytes it already has and does not become a revision.
+    const input: EssayInput = sameProse(existing.body_markdown, submitted.bodyMarkdown)
+      ? { ...submitted, bodyMarkdown: existing.body_markdown }
+      : submitted;
+
+    if (expected !== undefined) {
+      const highest = await highestRevisionNumber(connection, id);
+      // Identical text is not a conflict: saving the same version from two
+      // windows loses nothing, and asking about it would teach the operator to
+      // click through the question.
+      const sameText =
+        existing.title === input.title.trim() &&
+        existing.body_markdown === input.bodyMarkdown &&
+        existing.status === input.status;
+      if (highest !== expected.revision && !sameText) {
+        throw new EssayConflictError('saved_elsewhere');
+      }
+      const draft = await findDraft(connection, id);
+      if (
+        draft !== null &&
+        draft.version !== expected.draftVersion &&
+        (draft.title.trim() !== input.title.trim() ||
+          !sameProse(draft.bodyMarkdown, input.bodyMarkdown))
+      ) {
+        throw new EssayConflictError('draft_elsewhere');
+      }
+      // The working copy has become the saved text. A save that made no such
+      // claim leaves it alone, so restoring an old revision never discards
+      // typing the operator has not saved.
+      await execute(connection, 'DELETE FROM essay_draft WHERE content_item_id = ?', [id]);
+    }
 
     await execute(
       connection,
@@ -422,7 +484,11 @@ function toRevisionSummary(row: RowDataPacket): EssayRevisionSummary {
   };
 }
 
-async function highestRevisionNumber(connection: PoolConnection, essayId: number): Promise<number> {
+/** The newest revision's number: what a form is opened on. 0 when there is none. */
+export async function highestRevisionNumber(
+  connection: Pool | PoolConnection,
+  essayId: number,
+): Promise<number> {
   const row = await queryOne<RowDataPacket & { highest: number | null }>(
     connection,
     'SELECT MAX(revision_number) AS highest FROM essay_revision WHERE content_item_id = ?',

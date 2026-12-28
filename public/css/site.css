@@ -1023,6 +1023,11 @@ button.danger {
   max-height: 40rem;
 }
 
+.autosave-problem {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 /* --- Manuscript outline --------------------------------------------------- */
 
 .outline-table select,

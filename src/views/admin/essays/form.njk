@@ -8,6 +8,25 @@
 
   {{ ui.errorList(errors) }}
 
+  {% if workingCopy %}
+    <div class="flash flash-info">
+      <p>
+        This is your working copy, autosaved
+        {{ workingCopy.updatedAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC. It has not
+        been saved as a version yet.
+        {% if workingCopy.outdated %}
+          The essay was saved somewhere else after you started this copy. Saving
+          will show you both texts before anything is replaced.
+        {% endif %}
+      </p>
+      <form method="post" action="/admin/essays/{{ essay.id }}/draft/discard" class="inline-form" data-discard-draft>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <input type="hidden" name="draftVersion" value="{{ draftVersion }}" />
+        <button type="submit" class="link-button">Discard it and go back to the saved version</button>
+      </form>
+    </div>
+  {% endif %}
+
   {% if unresolved and unresolved.length > 0 %}
     <div class="flash flash-error" role="alert">
       <p>These references point at nothing and will render as plain text:</p>
@@ -41,8 +60,18 @@
     </p>
   {% endif %}
 
-  <form method="post" action="{{ action }}" class="stacked-form editor-form">
+  <form
+    method="post"
+    action="{{ action }}"
+    class="stacked-form editor-form"
+    {% if mode == 'edit' %}data-autosave="/admin/essays/{{ essay.id }}/draft"{% endif %}
+  >
     <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    {% if mode == 'edit' %}
+      {# autocomplete="off": Firefox would otherwise restore a stale number on reload. #}
+      <input type="hidden" name="baseRevision" value="{{ baseRevision }}" autocomplete="off" />
+      <input type="hidden" name="draftVersion" value="{{ draftVersion }}" autocomplete="off" />
+    {% endif %}
 
     <fieldset>
       <legend>Identity</legend>
@@ -119,9 +148,10 @@
     {{ ui.visibilityFields(values) }}
 
     <div class="form-actions">
-      <button type="submit">{{ 'Save changes' if mode == 'edit' else 'Create essay' }}</button>
+      <button type="submit">{{ 'Save version' if mode == 'edit' else 'Create essay' }}</button>
       <a href="/admin/essays">Cancel</a>
       {% if mode == 'edit' %}<a href="{{ essay.href }}">View public page</a>{% endif %}
+      {% if mode == 'edit' %}<span id="autosave-status" class="muted small" role="status"></span>{% endif %}
     </div>
   </form>
 
@@ -253,4 +283,5 @@
 
 {% block scripts %}
   <script nonce="{{ nonce }}" src="/assets/js/editor.js"></script>
+  <script nonce="{{ nonce }}" src="/assets/js/autosave.js"></script>
 {% endblock %}

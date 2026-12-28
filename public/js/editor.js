@@ -53,6 +53,8 @@
     var caret = start + text.length;
     textarea.setSelectionRange(caret, caret);
     textarea.focus();
+    // Setting `value` fires nothing, and autosave listens for typing.
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   function renderResults(items) {

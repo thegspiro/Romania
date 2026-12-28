@@ -198,6 +198,29 @@ describe('carryUneditedCsl', () => {
     publisher: 'P',
   };
 
+  it('takes a comma after a single name for a surname', () => {
+    const record = { id: 'x', type: 'book', title: 'T', author: [{ literal: 'Ionescu' }] };
+    const save = (typed: string) =>
+      carryUneditedCsl({ ...record, author: parseCreators(typed) }, record).author;
+    expect(save('Ionescu,')).toEqual([{ family: 'Ionescu' }]);
+    expect(save('Ionescu')).toEqual([{ literal: 'Ionescu' }]);
+  });
+
+  it.each(['Archives,', ',Archives,', ', Archives', 'A, B, C,'])(
+    'leaves the commas an imported name already had: %s',
+    (literal) => {
+      const record = { id: 'x', type: 'book', title: 'T', author: [{ literal }] };
+      const author = parseCreators(formatCreators(record.author));
+      expect(carryUneditedCsl({ ...record, author }, record).author).toEqual([{ literal }]);
+    },
+  );
+
+  it('takes a comma out of an imported name when the author does', () => {
+    const record = { id: 'x', type: 'book', title: 'T', author: [{ literal: 'Archives,' }] };
+    const author = parseCreators('Archives');
+    expect(carryUneditedCsl({ ...record, author }, record).author).toEqual(author);
+  });
+
   it('reads every part of a name back', () => {
     expect(stored.author?.[0]).toMatchObject({ 'non-dropping-particle': 'de' });
     expect(stored.author?.[1]).toMatchObject({ suffix: 'Jr.' });

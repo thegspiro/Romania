@@ -276,6 +276,22 @@ draft text by definition, the routes are behind the admin guard and check the
 essay with `findEssayById` first, and there is no public path to one. Do not
 add a viewer parameter; it would imply there could be.
 
+**The working copy is not the essay.** The editor autosaves into `essay_draft`
+through `src/content/drafts.ts`, and nothing public reads that table. Three
+rules:
+
+- An autosave never touches `essay_detail`, `mention`, `citation` or
+  `essay_revision`. Saving keystrokes into the essay would publish half-written
+  sentences and rebuild the projections several times a minute.
+- `updateEssay` takes an optional `SaveExpectation`: the revision and the
+  working-copy version the form was opened on. Either having moved throws
+  `EssayConflictError`, and the route shows both texts. A caller that passes
+  none -- restoring a revision -- is replacing text on purpose, and leaves the
+  working copy alone rather than discarding typing nobody saved.
+- Bodies are compared with `sameProse`, because a browser submits a textarea
+  with CRLF and hands a script the same text with LF. Comparing bytes would
+  report a conflict between a window and itself.
+
 **Search is a query, not an index.** `src/content/search.ts` spans the kinds
 that the per-kind `?q=` listings leave separate. `db/migrations/0002` records
 why there is no FULLTEXT index -- `innodb_ft_min_token_size` silently drops
@@ -745,6 +761,7 @@ the properties being asserted actually live.
 | Corpus export, portable formats             | `src/content/export.ts`             |
 | Corpus-wide search, snippets                | `src/content/search.ts`             |
 | Mappable places, geocode queueing           | `src/content/places.ts`             |
+| Autosaved working copies                    | `src/content/drafts.ts`             |
 | Essay revisions, restore rules              | `src/content/essays.ts`             |
 | Line diff for the comparison view           | `src/content/diff.ts`               |
 | Outline, navigation, assembly               | `src/content/manuscripts.ts`        |
