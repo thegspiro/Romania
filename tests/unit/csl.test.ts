@@ -206,12 +206,19 @@ describe('carryUneditedCsl', () => {
     expect(save('Ionescu')).toEqual([{ literal: 'Ionescu' }]);
   });
 
-  it('leaves a comma that an imported name already ended in', () => {
+  it.each(['Archives,', ',Archives,', ', Archives', 'A, B, C,'])(
+    'leaves the commas an imported name already had: %s',
+    (literal) => {
+      const record = { id: 'x', type: 'book', title: 'T', author: [{ literal }] };
+      const author = parseCreators(formatCreators(record.author));
+      expect(carryUneditedCsl({ ...record, author }, record).author).toEqual([{ literal }]);
+    },
+  );
+
+  it('takes a comma out of an imported name when the author does', () => {
     const record = { id: 'x', type: 'book', title: 'T', author: [{ literal: 'Archives,' }] };
-    const save = (typed: string) =>
-      carryUneditedCsl({ ...record, author: parseCreators(typed) }, record).author;
-    expect(save('Archives,')).toEqual([{ literal: 'Archives,' }]);
-    expect(save('Archives')).toEqual([{ literal: 'Archives' }]);
+    const author = parseCreators('Archives');
+    expect(carryUneditedCsl({ ...record, author }, record).author).toEqual(author);
   });
 
   it('reads every part of a name back', () => {
