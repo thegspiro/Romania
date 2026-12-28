@@ -391,7 +391,7 @@ class TestEndToEnd:
 
     @pytest.mark.parametrize(
         ("fmt", "raw"),
-        [("html", "`<b>Kept</b>`{=html}"), ("markdown", "\\textsc{Kept}")],
+        [("html", "`<!-- a --><b>Kept</b><!-- b -->`{=html}"), ("markdown", "\\textsc{Kept}")],
     )
     def test_raw_markup_the_format_prints_is_kept(self, tmp_path: Path, fmt: str, raw: str) -> None:
         stage(tmp_path, 45)
