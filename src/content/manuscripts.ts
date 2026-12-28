@@ -30,7 +30,13 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
+import {
+  isBlankNote,
+  locateNotes,
+  parseReferences,
+  referenceHref,
+  targetKind,
+} from './references.js';
 import { countSourceNeeded, withoutPrivateMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import {
@@ -727,9 +733,7 @@ export function referencesToPandoc(
     // Anything between two citations, a space included, keeps them apart. An
     // empty note is not on the page or in the document, so it does not.
     const isSideBySide =
-      citable &&
-      cluster.length > 0 &&
-      (between === '' || (!inNote && /^(?:\^\[[^\S\n]*\])+$/.test(between)));
+      citable && cluster.length > 0 && (between === '' || (!inNote && isOnlyBlankNotes(between)));
     if (!isSideBySide) {
       closeCluster();
       result += between;
@@ -768,6 +772,16 @@ export function referencesToPandoc(
 
   closeCluster();
   return result + markdown.slice(cursor);
+}
+
+function isOnlyBlankNotes(text: string): boolean {
+  let length = 0;
+  for (const { start, end } of locateNotes(text)) {
+    if (!isBlankNote(text.slice(start, end))) return false;
+    // With the three characters around it.
+    length += end - start + 3;
+  }
+  return length === text.length;
 }
 
 /**
