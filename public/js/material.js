@@ -103,7 +103,7 @@
       },
       body: fields.toString(),
     }).then(function (response) {
-      if (!response.ok) throw new Error('refused');
+      if (!response.ok) throw Object.assign(new Error('refused'), { status: response.status });
       return response;
     });
   }
@@ -275,6 +275,7 @@
     if (button.hasAttribute('data-link-reference')) {
       tell('editor:link', {
         text: button.getAttribute('data-link-text'),
+        at: Number(button.getAttribute('data-link-at')),
         reference: button.getAttribute('data-link-reference'),
       });
     }
@@ -305,7 +306,11 @@
         var summary = name && panel.querySelector('[data-list="' + name + '"] > summary');
         if (summary) summary.focus();
       })
-      .catch(function () {
+      .catch(function (error) {
+        if (error.status === 409) {
+          say('That source is already on this claim. Open the claim to change what it says.');
+          return;
+        }
         say('That could not be saved. Choose an item from the list and try again.');
       });
   });

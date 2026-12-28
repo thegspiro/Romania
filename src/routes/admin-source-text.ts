@@ -6,11 +6,9 @@
  * else on their own as well. There is no public counterpart to any page here.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { RowDataPacket } from 'mysql2/promise';
 import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
-import { queryOne } from '../db/pool.js';
 import { recordAudit, type AuditAction } from '../content/audit.js';
 import { SOURCE_TYPES } from '../citations/csl.js';
 import { findSourceById, type SourceRecord } from '../content/sources.js';
@@ -85,7 +83,7 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
       reply,
       'admin/source-texts/index',
       {
-        imports: await listTextImports(pool),
+        imports: await listTextImports(pool, request.viewer),
         errors,
         maxMegabytes: MAX_TEXT_BYTES / 1024 / 1024,
         query,
@@ -156,7 +154,7 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
   }
 
   async function importFrom(request: FastifyRequest): Promise<TextImport> {
-    const found = await findTextImport(pool, parseId(request));
+    const found = await findTextImport(pool, request.viewer, parseId(request));
     if (found === null) throw notFound('source text import');
     return found;
   }
@@ -175,6 +173,7 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
 
     const outcome = await createFromTextImport(
       pool,
+      request.viewer,
       found.id,
       choice === 'existing' ? { slug } : { described },
     );
@@ -259,8 +258,8 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
       readPage(request),
       after >= 0 ? after : undefined,
     );
-    if (position === null) {
-      return reply.redirect(`/admin/sources/${source.id}/text?msg=source_page_empty`);
+    if (typeof position === 'string') {
+      return reply.redirect(`/admin/sources/${source.id}/text?msg=source_page_${position}`);
     }
     await audit(request, 'source.text', source.id, { added: position });
     return reply.redirect(
@@ -268,18 +267,21 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
     );
   });
 
-  admin.post('/admin/sources/:id/text/:position', async (request, reply) => {
+  admin.post('/admin/sources/:id/text/:page', async (request, reply) => {
     const source = await sourceFrom(request);
-    const position = parseId(request, 'position');
+    const pageId = parseId(request, 'page');
     if (readString(request.body, 'then') === 'delete') {
-      await deletePage(pool, source.id, position);
-      await audit(request, 'source.text', source.id, { removed: position });
+      await deletePage(pool, source.id, pageId);
+      await audit(request, 'source.text', source.id, { removed: pageId });
       return reply.redirect(`/admin/sources/${source.id}/text?msg=source_page_deleted`);
     }
-    const saved = await savePage(pool, source.id, position, readPage(request));
-    if (saved) await audit(request, 'source.text', source.id, { corrected: position });
+    const position = await savePage(pool, source.id, pageId, readPage(request));
+    if (typeof position === 'string') {
+      return reply.redirect(`/admin/sources/${source.id}/text?msg=source_page_${position}`);
+    }
+    await audit(request, 'source.text', source.id, { corrected: position });
     return reply.redirect(
-      `/admin/sources/${source.id}/text?page=${position}&msg=${saved ? 'source_page_saved' : 'source_page_empty'}`,
+      `/admin/sources/${source.id}/text?page=${position}&msg=source_page_saved`,
     );
   });
 
@@ -317,11 +319,7 @@ export function registerAdminSourceTextRoutes(admin: FastifyInstance, context: A
     if (!Number.isSafeInteger(sourceId) || !Number.isSafeInteger(position) || position < 0) {
       throw notFound('source page');
     }
-    const source = await queryOne<RowDataPacket & { id: number; slug: string; title: string }>(
-      pool,
-      `SELECT id, slug, title FROM content_item WHERE id = ? AND kind = 'source'`,
-      [sourceId],
-    );
+    const source = await findSourceById(pool, sourceId, request.viewer);
     const page = await findPage(pool, request.viewer, sourceId, position);
     if (source === null || page === null) throw notFound('source page');
     return renderPage(

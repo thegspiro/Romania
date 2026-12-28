@@ -31,9 +31,11 @@ import {
   countPages,
   createFromTextImport,
   deletePage,
+  savePage,
   findPage,
   findPosition,
   findTextImport,
+  listTextImports,
   readPages,
   searchTexts,
   suggestSource,
@@ -127,6 +129,10 @@ describe.skipIf(!available)('the text of sources', () => {
       await add(source, '45', SECRET);
       expect(await readPages(harness.pool, ANONYMOUS, source)).toEqual([]);
       expect(await findPage(harness.pool, ANONYMOUS, source, 1)).toBeNull();
+      const waiting = await ready({ title: 'Public Book' }, [['45', SECRET]]);
+      expect(await findTextImport(harness.pool, ANONYMOUS, waiting)).toBeNull();
+      expect(await listTextImports(harness.pool, ANONYMOUS)).toEqual([]);
+      expect(await listTextImports(harness.pool, viewer)).toHaveLength(1);
       expect(await findPosition(harness.pool, ANONYMOUS, source, '45')).toBeNull();
       expect((await searchTexts(harness.pool, ANONYMOUS, 'zeppelin')).total).toBe(0);
       expect((await countPages(harness.pool, ANONYMOUS, source)).pages).toBe(0);
@@ -159,18 +165,27 @@ describe.skipIf(!available)('the text of sources', () => {
     expect(await add(source, '1', 'One.')).toBe(1);
     expect(await add(source, '3', 'Three.')).toBe(2);
     expect(await add(source, '4', 'Four.')).toBe(3);
-    expect(await add(source, '2', 'Two.', 1)).toBe(2);
+    const idAt = async (position: number): Promise<number> =>
+      (await findPage(harness.pool, viewer, source, position))!.id;
+    const three = await idAt(2);
+    expect(await add(source, '2', 'Two.', await idAt(1))).toBe(2);
     expect(await add(source, 'cover', 'Cover.', 0)).toBe(1);
     expect(await labels(source)).toEqual(['cover', '1', '2', '3', '4']);
-    await deletePage(harness.pool, source, 3);
+    // Opened before the others were put in front of it, and still the page meant.
+    expect(await savePage(harness.pool, source, three, { label: '3', body: 'Third.' })).toBe(4);
+    expect(await findPage(harness.pool, viewer, source, 4)).toMatchObject({ body: 'Third.' });
+    const two = await idAt(3);
+    await deletePage(harness.pool, source, two);
+    expect(await savePage(harness.pool, source, two, { label: '2', body: 'Late.' })).toBe('gone');
+    expect(await add(source, '2b', 'Late.', two)).toBe('gone');
     expect(await findPage(harness.pool, viewer, source, 2)).toMatchObject({
       label: '1',
       total: 4,
       previous: 1,
       next: 4,
     });
-    expect(await add(source, 'x', '  \n ')).toBeNull();
-    expect(await add(999_999, 'x', 'Nowhere.')).toBeNull();
+    expect(await add(source, 'x', '  \n ')).toBe('empty');
+    expect(await add(999_999, 'x', 'Nowhere.')).toBe('gone');
     // A source with a text can still be deleted; the pages go with it.
     expect(await deleteSource(harness.pool, source)).toBe('deleted');
   });
@@ -244,7 +259,7 @@ describe.skipIf(!available)('the text of sources', () => {
         containerTitle: 'Winters',
       });
       expect(made.location).toContain('source_text_added');
-      const done = (await findTextImport(harness.pool, id))!;
+      const done = (await findTextImport(harness.pool, viewer, id))!;
       expect(done).toMatchObject({ state: 'imported', pages: [] });
       const source = (await findSourceById(harness.pool, done.sourceId!, viewer))!;
       expect(source).toMatchObject({
@@ -256,7 +271,9 @@ describe.skipIf(!available)('the text of sources', () => {
       expect(await labels(source.id)).toEqual(['', '45']);
 
       // Pressed twice: once is enough.
-      expect(await createFromTextImport(harness.pool, id, { described: done.described })).toEqual({
+      expect(
+        await createFromTextImport(harness.pool, viewer, id, { described: done.described }),
+      ).toEqual({
         ok: false,
         reason: 'not_ready',
       });
@@ -270,7 +287,9 @@ describe.skipIf(!available)('the text of sources', () => {
       expect(await suggestSource(harness.pool, viewer, 'Another')).toBeNull();
 
       const first = await ready(described, [['1', 'One.']]);
-      expect(await createFromTextImport(harness.pool, first, { slug: 'a-quiet-winter' })).toEqual({
+      expect(
+        await createFromTextImport(harness.pool, viewer, first, { slug: 'a-quiet-winter' }),
+      ).toEqual({
         ok: true,
         sourceId: source,
         created: false,
@@ -286,12 +305,19 @@ describe.skipIf(!available)('the text of sources', () => {
       });
       expect(refused.statusCode).toBe(400);
       expect(refused.body).toContain('already has a text');
-      expect(await createFromTextImport(harness.pool, second, { slug: 'nothing' })).toEqual({
-        ok: false,
-        reason: 'unknown_source',
-      });
-      const untitled = { ...(await findTextImport(harness.pool, second))!.described, title: ' ' };
-      expect(await createFromTextImport(harness.pool, second, { described: untitled })).toEqual({
+      expect(await createFromTextImport(harness.pool, viewer, second, { slug: 'nothing' })).toEqual(
+        {
+          ok: false,
+          reason: 'unknown_source',
+        },
+      );
+      const untitled = {
+        ...(await findTextImport(harness.pool, viewer, second))!.described,
+        title: ' ',
+      };
+      expect(
+        await createFromTextImport(harness.pool, viewer, second, { described: untitled }),
+      ).toEqual({
         ok: false,
         reason: 'untitled',
       });
@@ -304,8 +330,8 @@ describe.skipIf(!available)('the text of sources', () => {
         `Page ${n + 1}`,
       ]);
       const id = await ready(described, pages);
-      const outcome = await createFromTextImport(harness.pool, id, {
-        described: (await findTextImport(harness.pool, id))!.described,
+      const outcome = await createFromTextImport(harness.pool, viewer, id, {
+        described: (await findTextImport(harness.pool, viewer, id))!.described,
       });
       expect(outcome).toMatchObject({ ok: true, pages: 123 });
       const source = outcome.ok ? outcome.sourceId : 0;
@@ -329,9 +355,10 @@ describe.skipIf(!available)('the text of sources', () => {
     const shown = await getPage(harness, `${url}?page=1`, admin);
     expect(shown.body).toContain('value="2"');
 
-    await post('/1', { label: 'i', body: 'Corrected.' });
+    const one = `/${(await findPage(harness.pool, viewer, source, 1))!.id}`;
+    await post(one, { label: 'i', body: 'Corrected.' });
     expect(await labels(source)).toEqual(['i']);
-    expect((await post('/1', { label: 'i', body: ' ' })).location).toContain('source_page_empty');
+    expect((await post(one, { label: 'i', body: ' ' })).location).toContain('source_page_empty');
     const unknown = await getPage(harness, `${url}?label=99`, admin);
     expect(unknown.body).toContain('No page is numbered 99.');
     expect((await getPage(harness, `${url}?page=5`, admin)).statusCode).toBe(404);
@@ -342,7 +369,7 @@ describe.skipIf(!available)('the text of sources', () => {
       404,
     );
 
-    await post('/1', { then: 'delete' });
+    await post(one, { then: 'delete' });
     await post('', { label: '', body: 'Again.' });
     expect((await post('/delete', {})).location).toBe(`${url}?msg=source_text_deleted`);
     expect((await countPages(harness.pool, viewer, source)).pages).toBe(0);

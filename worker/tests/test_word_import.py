@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from worker.jobs import word_import
-from worker.jobs.word_import import UnreadableDocument, propose, read_document
+from worker.jobs.word_import import UnreadableDocument, propose, read_document, write_note
 
 pytestmark = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 
@@ -256,3 +256,67 @@ class TestJob:
         connection = FakeConnection(row)
         word_import.run(connection, None, {"importId": 4})  # type: ignore[arg-type]
         assert len(connection.statements) == 1
+
+
+class TestNothingIsLostFromNotes:
+    def test_a_list_in_a_footnote_keeps_its_items(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(
+            "# One\n\nClaim.[^1]\n\n[^1]: Sources:\n\n    - Alpha, 12\n    - Beta, *Title*, 45\n\n"
+            "    See also Gamma.\n",
+            tmp_path,
+        )["pieces"]
+        # Pandoc gives the items of a list in a footnote as plain paragraphs.
+        assert piece["body"] == "Claim.^[Sources: Alpha, 12 Beta, *Title*, 45 See also Gamma.]"
+
+    def test_a_list_read_as_a_list_keeps_its_items_too(self) -> None:
+        def words(text: str) -> list[dict[str, Any]]:
+            return [{"t": "Plain", "c": [{"t": "Str", "c": text}]}]
+
+        items = [words("Alpha"), [*words("Beta"), {"t": "BulletList", "c": [words("Inner")]}]]
+        assert write_note([*words("See:"), {"t": "BulletList", "c": items}]) == (
+            "^[See: Alpha; Beta Inner]"
+        )
+
+    def test_a_table_in_a_footnote_keeps_its_words(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(
+            "# One\n\nClaim.[^1]\n\n[^1]: Seen in\n\n    | Box | Folder |\n    |---|---|\n"
+            "    | 4 | 12 |\n",
+            tmp_path,
+        )["pieces"]
+        assert "Box; Folder 4; 12" in piece["body"]
+
+    def test_a_footnote_on_a_chapter_title_moves_to_its_first_paragraph(
+        self, tmp_path: Path
+    ) -> None:
+        proposal = proposal_of(
+            "# Chapter 1[^1]\n\nFirst.\n\nSecond.\n\n# Chapter 2[^2]\n\n## 2.1 Inner\n\nText.\n\n"
+            "[^1]: Title from a poem.\n\n[^2]: Another.\n",
+            tmp_path,
+        )
+        assert [(piece["title"], piece["body"]) for piece in proposal["pieces"]] == [
+            ("Chapter 1", "First.^[Title from a poem.]\n\nSecond."),
+            ("Chapter 2", "^[Another.]"),
+            ("2.1 Inner", "Text."),
+        ]
+        assert proposal["footnotes"] == 2
+
+
+class TestOtherQuotationMarks:
+    @pytest.mark.parametrize(("opening", "closing"), [("„", "”"), ("„", "“"), ("«", "»")])
+    def test_an_insertion_inside_is_not_a_reminder(
+        self, tmp_path: Path, opening: str, closing: str
+    ) -> None:
+        [piece] = proposal_of(
+            f"# One\n\nHe wrote {opening}{LONG} [an insertion by me] more{closing} then "
+            f"left. [Find the exact date]\n",
+            tmp_path,
+        )["pieces"]
+        assert [(slot["kind"], slot["ticked"]) for slot in piece["slots"]] == [
+            ("quote", True),
+            ("note", True),
+        ]
+        assert "[an insertion by me] more" + closing in piece["body"]
+
+    def test_an_indented_quotation_is_known_by_them(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(f"# One\n\n> „{LONG}”\n", tmp_path)["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]

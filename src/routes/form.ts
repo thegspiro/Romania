@@ -132,6 +132,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   },
   claim_unworded: { kind: 'error', text: 'A claim needs some words. Nothing was changed.' },
   claim_source_saved: { kind: 'success', text: 'Source saved with this claim.' },
+  claim_source_there: {
+    kind: 'error',
+    text: 'That source is already on this claim, so nothing was changed. Edit it where it is listed.',
+  },
   claim_source_removed: { kind: 'success', text: 'Source removed from this claim.' },
   claim_source_invalid: {
     kind: 'error',
@@ -218,6 +222,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   source_page_added: { kind: 'success', text: 'Page added. Paste the next one below.' },
   source_page_saved: { kind: 'success', text: 'Page saved.' },
   source_page_deleted: { kind: 'success', text: 'Page deleted.' },
+  source_page_gone: {
+    kind: 'error',
+    text: 'That page has been deleted since you opened it, so nothing was changed.',
+  },
   source_page_empty: { kind: 'error', text: 'That page had no text, so nothing was changed.' },
 
   manuscript_created: { kind: 'success', text: 'Manuscript created.' },

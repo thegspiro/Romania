@@ -25,7 +25,7 @@
  * contains unpublished research -- which is the point, and why the directory
  * is created 0700 and the README says so.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
@@ -41,7 +41,7 @@ import {
 } from './government-records.js';
 import { listSourcesWithText, readPages } from './source-text.js';
 import { listClaims } from './claims.js';
-import { listOpenMarks } from './writing-marks.js';
+import { listFinishedMarkNotes, listOpenMarks } from './writing-marks.js';
 import { listArtifacts } from './artifacts.js';
 import { ENTITY_KINDS, findEntityBySlug, listEntities, type EntityKind } from './entities.js';
 
@@ -100,11 +100,38 @@ async function writeUtf8(path: string, contents: string): Promise<void> {
   });
 }
 
+/** A public export was asked for in a directory that already holds something. */
+export class ExportDirectoryError extends Error {
+  constructor(directory: string) {
+    super(
+      `${directory} is not empty. A public export needs a new or empty directory, so that ` +
+        'nothing left from an earlier export goes out with it.',
+    );
+    this.name = 'ExportDirectoryError';
+  }
+}
+
+async function holdsFiles(directory: string): Promise<boolean> {
+  try {
+    return (await readdir(directory)).length > 0;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export async function exportCorpus(
   pool: Pool,
   viewer: Viewer,
   directory: string,
 ): Promise<ExportSummary> {
+  // Nothing is ever removed from a directory, so what an earlier export left
+  // there would go out with this one: private links, or an essay that has been
+  // withdrawn since.
+  if (!isAdmin(viewer) && (await holdsFiles(directory))) {
+    throw new ExportDirectoryError(directory);
+  }
+
   // 0700 because a default export holds unpublished research about named
   // people. The umask could widen a later mkdir, so every directory says it.
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -185,7 +212,14 @@ async function exportEssays(pool: Pool, viewer: Viewer, directory: string): Prom
       note: mark.note,
       after: mark.context,
     }));
-    await writeUtf8(join(target, 'marks.json'), JSON.stringify(marks, null, 2));
+    const finished = (await listFinishedMarkNotes(pool, viewer)).map((mark) => ({
+      piece: `${mark.itemKind}:${mark.slug}`,
+      mark: 'finished',
+      code: mark.code,
+      note: mark.note,
+      after: null,
+    }));
+    await writeUtf8(join(target, 'marks.json'), JSON.stringify([...marks, ...finished], null, 2));
     const claims = (await listClaims(pool, viewer)).map((claim) => ({
       claim: claim.wording,
       code: claim.code,
@@ -494,7 +528,7 @@ async function exportEntities(
 
 /** Only a private export has these files, so only its README names them. */
 const PRIVATE_ROWS =
-  '\n| `essays/marks.json`        | What is still unfinished: marks in the text and the private notes on them |' +
+  '\n| `essays/marks.json`        | What is still unfinished: marks in the text and the private notes on them, and the notes of finished ones |' +
   '\n| `essays/claims.json`       | Your claims, where each is made, and which sources agree or disagree; the code is the one after `my-claim:` in the text |' +
   '\n| `sources/texts/*.txt`      | The text of each source that has one, page by page. Mostly other authors’ published work: do not pass it on |' +
   '\n| `sources/links.json`       | Sources kept with a chapter, or linked to a person, organization, place or event; "hidden" means marked not relevant to that chapter |';

@@ -58,6 +58,10 @@ describe('quoting a passage', () => {
     expect(pageRange('198–199', '198–199')).toBe('198–199');
     expect(pageRange('198–199', '201')).toBe('198-201');
     expect(pageRange('197', '198–199')).toBe('197-199');
+    expect(pageRange('xii–xiii', 'xiv')).toBe('xii-xiv');
+    // Numbered by appendix: the dash is part of the number.
+    expect(pageRange('A-12', 'A-13')).toBe('A-12 to A-13');
+    expect(pageRange('C-12', '45')).toBe('C-12 to 45');
     expect(pageRange('', '46')).toBe('');
     expect(pageRange('', '')).toBe('');
   });
