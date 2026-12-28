@@ -390,10 +390,15 @@ jobs:
       # local package, and --strict counts a skip as a collection failure, so
       # the two cannot be combined. Auditing the requirements sidesteps that and
       # checks the more meaningful set.
+      #
+      # CVE-2026-137940 is a crash in Pillow's ImageMath divide and modulo, which
+      # nothing in worker/ uses, and no fixed Pillow existed when this was added.
+      # Remove the exception once one is released. Every other advisory, in
+      # Pillow included, still fails here.
       - name: Audit dependencies
         run: |
           python3 -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/shipped.txt
-          pip-audit --strict --requirement /tmp/shipped.txt
+          pip-audit --strict --requirement /tmp/shipped.txt --ignore-vuln CVE-2026-137940
 
   # The one job that runs docker-compose.yml, which is the file an operator
   # actually deploys. `node` tests the application against a service container,
