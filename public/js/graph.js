@@ -385,15 +385,11 @@
       centreFirst(node.connectedEdges('[relation = "mentioned"]'))
         .filter(function (edge) {
           // One sentence can name several items, and is quoted once.
-          var sentence = edge.data('source') + ':' + edge.data('context');
-          var writing = edge.source();
-          if (kind === 'essay' && (writing.same(node) || writing.data('centre') !== 'yes')) {
-            return false;
-          }
-          var wanted =
-            (writing.data('kind') !== 'essay' || writing.data('centre') === 'yes') &&
-            edge.data('context') &&
-            !quoted[sentence];
+          var sentence = edge.data('source') + ':' + (edge.data('context') || edge.data('href'));
+          var from = edge.source();
+          var quotable =
+            from.data('kind') !== 'essay' || (from.data('centre') === 'yes' && !from.same(node));
+          var wanted = quotable && edge.data('href') && !quoted[sentence];
           quoted[sentence] = true;
           return wanted;
         })
@@ -406,7 +402,8 @@
               edge.data('href'),
             ),
           );
-          return [element('q', edge.data('context')), where];
+          // A visitor gets the link without the sentence; see graph-details.ts.
+          return edge.data('context') ? [element('q', edge.data('context')), where] : [where];
         }),
     );
     if (kind === 'essay') {
