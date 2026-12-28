@@ -392,6 +392,13 @@ class TestOtherQuotationMarks:
         )["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
 
+    def test_a_german_quotation_that_breaks_off_inside_an_english_one(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(
+            f"# One\n\n“{LONG} [all three of them] „we were outside and—“ … before he left.”\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
+
     def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
         long = "a b c d e f g h"
         [piece] = proposal_of(
