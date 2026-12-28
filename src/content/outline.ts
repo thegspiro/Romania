@@ -170,31 +170,49 @@ async function writeOutline(
  */
 async function joinPart(
   connection: PoolConnection,
-  rows: readonly OutlineRow[],
+  before: readonly OutlineRow[],
+  after: readonly OutlineRow[],
   id: number,
 ): Promise<void> {
+  const parent = parentOf(after, id);
+  // Moved among the sections of one piece, it stays what the author made it.
+  if (parent === null || parent === parentOf(before, id)) return;
+  const role = await roleOf(connection, parent);
+  if (role !== null) await setRole(connection, after, id, role);
+}
+
+/** The piece another one is a section of, or null for one at the top. */
+function parentOf(rows: readonly OutlineRow[], id: number): number | null {
   const start = rows.findIndex((row) => row.id === id);
   let parent = start - 1;
   while (parent >= 0 && rows[parent]!.depth >= rows[start]!.depth) parent -= 1;
-  if (parent < 0) return;
-  const [above] = await queryRows<RowDataPacket & { role: SectionRole }>(
-    connection,
-    'SELECT role FROM manuscript_section WHERE id = ?',
-    [rows[parent]!.id],
-  );
-  if (above === undefined) return;
-  await setRole(connection, rows.slice(start, branchEnd(rows, start)), above.role);
+  return rows[parent]?.id ?? null;
 }
 
+async function roleOf(connection: PoolConnection, id: number): Promise<SectionRole | null> {
+  const [row] = await queryRows<RowDataPacket & { role: SectionRole }>(
+    connection,
+    'SELECT role FROM manuscript_section WHERE id = ?',
+    [id],
+  );
+  return row?.role ?? null;
+}
+
+/** Sections that were in the same part follow; one put elsewhere on purpose stays. */
 async function setRole(
   connection: PoolConnection,
   rows: readonly OutlineRow[],
+  id: number,
   role: SectionRole,
 ): Promise<void> {
+  const previous = await roleOf(connection, id);
+  const start = rows.findIndex((row) => row.id === id);
+  const branch = rows.slice(start, branchEnd(rows, start));
   await execute(
     connection,
-    `UPDATE manuscript_section SET role = ? WHERE id IN (${rows.map(() => '?').join(', ')})`,
-    [role, ...rows.map((row) => row.id)],
+    `UPDATE manuscript_section SET role = ?
+      WHERE role = ? AND id IN (${branch.map(() => '?').join(', ')})`,
+    [role, previous, ...branch.map((row) => row.id)],
   );
 }
 
@@ -207,18 +225,9 @@ export async function changePiece(
 ): Promise<boolean> {
   return withTransaction(pool, async (connection) => {
     const rows = await lockOutline(connection, manuscriptId);
-    const start = rows.findIndex((row) => row.id === sectionId);
-    if (start === -1) return false;
-    const [before] = await queryRows<RowDataPacket & { role: SectionRole }>(
-      connection,
-      'SELECT role FROM manuscript_section WHERE id = ?',
-      [sectionId],
-    );
-    const changed = await updateSection(connection, manuscriptId, sectionId, changes);
-    if (changed && changes.role !== undefined && changes.role !== before?.role) {
-      await setRole(connection, rows.slice(start, branchEnd(rows, start)), changes.role);
-    }
-    return changed;
+    if (!rows.some((row) => row.id === sectionId)) return false;
+    if (changes.role !== undefined) await setRole(connection, rows, sectionId, changes.role);
+    return updateSection(connection, manuscriptId, sectionId, changes);
   });
 }
 
@@ -234,7 +243,7 @@ export async function moveBranch(
     const result = placeBranch(rows, sectionId, to.before, to.depth);
     if (typeof result === 'string') return result;
     await writeOutline(connection, result);
-    await joinPart(connection, result, sectionId);
+    await joinPart(connection, rows, result, sectionId);
     return 'moved';
   });
 }
@@ -254,7 +263,7 @@ export async function stepBranch(
     const result = placeBranch(rows, sectionId, to.before, to.depth);
     if (typeof result === 'string') return result;
     await writeOutline(connection, result);
-    await joinPart(connection, result, sectionId);
+    await joinPart(connection, rows, result, sectionId);
     return 'moved';
   });
 }
@@ -273,7 +282,7 @@ export async function addPiece(
     const result = placeBranch(rows, outcome.sectionId, options.before, options.depth);
     // A place that has gone since the page was opened leaves it at the end.
     if (typeof result !== 'string') await writeOutline(connection, result);
-    await joinPart(connection, typeof result === 'string' ? rows : result, outcome.sectionId);
+    await joinPart(connection, [], typeof result === 'string' ? rows : result, outcome.sectionId);
     return outcome;
   });
 }
