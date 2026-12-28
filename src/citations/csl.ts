@@ -365,11 +365,15 @@ function carryNames(
   return edited.map((name) => {
     const line = formatCreators([name]);
     // "Ionescu," is how the form says that a name is a surname. It prints like
-    // the stored "Ionescu", so the comma alone has to count as an edit.
+    // the stored "Ionescu", so the comma alone has to count as an edit, unless
+    // it was already there: an imported name can end in one.
     const isSurname = name.family !== undefined && name.given === undefined;
+    const commaChanged = (candidate: CslName): boolean =>
+      candidate.literal !== undefined &&
+      name.given === undefined &&
+      isSurname !== /,\s*$/.test(candidate.literal);
     const index = remaining.findIndex(
-      (candidate) =>
-        asSubmitted(candidate) === line && !(isSurname && candidate.literal !== undefined),
+      (candidate) => asSubmitted(candidate) === line && !commaChanged(candidate),
     );
     return index === -1 ? name : remaining.splice(index, 1)[0]!;
   });

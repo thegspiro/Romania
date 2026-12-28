@@ -206,6 +206,14 @@ describe('carryUneditedCsl', () => {
     expect(save('Ionescu')).toEqual([{ literal: 'Ionescu' }]);
   });
 
+  it('leaves a comma that an imported name already ended in', () => {
+    const record = { id: 'x', type: 'book', title: 'T', author: [{ literal: 'Archives,' }] };
+    const save = (typed: string) =>
+      carryUneditedCsl({ ...record, author: parseCreators(typed) }, record).author;
+    expect(save('Archives,')).toEqual([{ literal: 'Archives,' }]);
+    expect(save('Archives')).toEqual([{ literal: 'Archives' }]);
+  });
+
   it('reads every part of a name back', () => {
     expect(stored.author?.[0]).toMatchObject({ 'non-dropping-particle': 'de' });
     expect(stored.author?.[1]).toMatchObject({ suffix: 'Jr.' });

@@ -67,7 +67,8 @@
 
   /** The reference a position is inside of, if it is inside one. */
   function referenceAround(at) {
-    var pattern = /\[\[[^\]\n]*\]\]/g;
+    // The kind has to follow the brackets: in "^[[[person:x]]" the first is a note's.
+    var pattern = /\[\[[a-z_-]+:[^\]\n]*\]\]/g;
     var found;
     while ((found = pattern.exec(textarea.value)) !== null && found.index < at) {
       var end = found.index + found[0].length;
@@ -191,7 +192,7 @@
         // the prose reads naturally. One already linked is linked anew.
         var selected = textarea.value
           .slice(textarea.selectionStart, textarea.selectionEnd)
-          .replace(/\[\[[^\]\n|]*\|?([^\]\n]*)\]\]/g, '$1')
+          .replace(/\[\[[a-z_-]+:[^\]\n|]*\|?([^\]\n]*)\]\]/g, '$1')
           .trim();
         var display = selected !== '' ? selected : item.title;
         insertAtCursor('[[' + item.reference + '|' + display.replace(/[\]\n]/g, '') + ']]');
