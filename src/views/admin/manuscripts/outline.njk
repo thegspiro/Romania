@@ -3,6 +3,34 @@
 
 {% block adminTitle %}{{ manuscript.title }} — outline{% endblock %}
 
+{#
+  One switch for every part, and one for each piece that is not a chapter.
+  Shown twice: as the usual choice, and as the choice for one file.
+#}
+{% macro partSwitches(parts, switchable) %}
+  <ul class="part-switches">
+    {% for part in parts %}
+      <li>
+        <label>
+          <input type="checkbox" name="part_{{ part.part }}"{% if part.isOn %} checked{% endif %} />
+          {{ part.label }}
+        </label>
+        {% if part.state == 'empty' %}<span class="muted small">nothing written yet</span>
+        {% elif part.state == 'automatic' %}<span class="muted small">made for you</span>{% endif %}
+      </li>
+    {% endfor %}
+    {% for section in switchable %}
+      <li>
+        <label>
+          <input type="checkbox" name="section_{{ section.id }}"{% if section.isOn %} checked{% endif %} />
+          {{ section.title }}
+        </label>
+        <span class="muted small">{{ section.role | replace('_', ' ') }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
 {% block adminContent %}
   <div class="page-heading">
     <h1>{{ manuscript.title }}</h1>
@@ -112,30 +140,66 @@
       <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/sections" class="filter-form">
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
 
-        <label for="itemId">Essay</label>
-        <select id="itemId" name="itemId" required>
-          {% for essay in available %}
-            <option value="{{ essay.id }}">{{ essay.title }}</option>
-          {% endfor %}
-        </select>
+        <label>
+          Essay
+          <select id="itemId" name="itemId" required>
+            {% for essay in available %}
+              <option value="{{ essay.id }}">{{ essay.title }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-        <label for="depth">Depth</label>
-        <select id="depth" name="depth">
-          {% for level in range(0, maxDepth + 1) %}
-            <option value="{{ level }}">{{ level }}</option>
-          {% endfor %}
-        </select>
+        <label>
+          Depth
+          <select id="depth" name="depth">
+            {% for level in range(0, maxDepth + 1) %}
+              <option value="{{ level }}">{{ level }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-        <label for="role">Role</label>
-        <select id="role" name="role">
-          {% for role in roles %}
-            <option value="{{ role }}">{{ role | replace('_', ' ') }}</option>
-          {% endfor %}
-        </select>
+        <label>
+          Role
+          <select id="role" name="role">
+            {% for role in roles %}
+              <option value="{{ role }}"{% if role == 'body' %} selected{% endif %}>{{ role | replace('_', ' ') }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
         <button type="submit">Add</button>
       </form>
     {% endif %}
+  </section>
+
+  <section id="parts">
+    <h2>Front and back matter</h2>
+    <p class="hint">
+      What a finished document has around the chapters. Every export starts from
+      these switches. Turning a part off keeps its text. A part with nothing in
+      it is not printed.
+    </p>
+
+    <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/parts">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      {{ partSwitches(parts, switchable) }}
+      <button type="submit">Save switches</button>
+      <a href="/admin/manuscripts/{{ manuscript.id }}/edit">Write the parts</a>
+    </form>
+
+    <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/appendix" class="filter-form">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <label>
+        Start an appendix from
+        <select id="from" name="from">
+          <option value="chronology">Your timeline: a chronology</option>
+          <option value="people">Your people: key figures</option>
+          <option value="organizations">Your organizations: acronyms and organizations</option>
+        </select>
+      </label>
+      <button type="submit">Start it</button>
+      <span class="hint">A private draft you edit. It does not change by itself afterwards, and a note in it names any private records it writes out.</span>
+    </form>
   </section>
 
   <section>
@@ -155,19 +219,44 @@
       cannot be published until those places have their sources.
     </p>
 
+    <p class="hint">
+      A <strong>reading copy</strong> is single spaced. An
+      <strong>editing copy</strong> is double spaced with line numbers, a wide
+      margin for notes, and every mark you left in the text; your notes on the
+      marks are never printed. One chapter alone comes without front matter.
+    </p>
+
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/build" class="filter-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
 
-      <label for="format">Format</label>
-      <select id="format" name="format">
-        {% for format in formats %}<option value="{{ format }}">{{ format }}</option>{% endfor %}
-      </select>
+      <label>
+        Format
+        <select id="format" name="format">
+          {% for output in outputs %}<option value="{{ output.value }}">{{ output.label }}</option>{% endfor %}
+        </select>
+      </label>
 
-      <label for="audience">Audience</label>
-      <select id="audience" name="audience">
-        <option value="admin">Administrator — everything</option>
-        <option value="public">Public — published sections only</option>
-      </select>
+      <label>
+        How much
+        <select id="chapter" name="chapter">
+          <option value="0">The whole document</option>
+          {% for section in chapters %}<option value="{{ section.id }}">Only: {{ section.title }}</option>{% endfor %}
+        </select>
+      </label>
+
+      <label>
+        Audience
+        <select id="audience" name="audience">
+          <option value="admin">Administrator — everything</option>
+          <option value="public">Public — published sections only</option>
+        </select>
+      </label>
+
+      <details class="part-choice">
+        <summary>Change the parts for this file only</summary>
+        <input type="hidden" name="choosing" value="1" />
+        {{ partSwitches(parts, switchable) }}
+      </details>
 
       <button type="submit">Compile</button>
     </form>
@@ -189,7 +278,15 @@
           {% for build in builds %}
             <tr>
               <td class="muted small">{{ build.createdAt.toISOString().slice(0, 16) | replace('T', ' ') }}</td>
-              <td>{{ build.format }}</td>
+              <td>
+                {{ build.label }}
+                {% if build.choices and build.choices.chapter %}
+                  <p class="muted small">Only {{ build.choices.chapter.title }}</p>
+                {% endif %}
+                {% if build.leftOut.length > 0 %}
+                  <p class="muted small">Without {{ build.leftOut | join(', ') }}</p>
+                {% endif %}
+              </td>
               <td>{{ build.audience }}</td>
               <td>{{ build.sectionCount }}</td>
               <td>

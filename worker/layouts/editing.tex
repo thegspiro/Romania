@@ -1,0 +1,9 @@
+% The copy its author marks up by hand: double spaced, every line numbered from
+% the top of its page, and the marks they left in the text shown.
+\usepackage[pagewise]{lineno}
+
+\AtBeginDocument{\doublespacing\linenumbers}
+\renewcommand{\dspquiet}{\nolinenumbers}
+
+\DeclareRobustCommand{\dspmarksource}[1]{{\fboxsep=1.5pt\colorbox{yellow}{#1}}}
+\DeclareRobustCommand{\dspmarkother}[1]{{\fboxsep=1.5pt\colorbox{black!12}{#1}}}

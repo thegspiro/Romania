@@ -39,7 +39,7 @@ What is built and working:
 | **Inline references and backlinks** — "everywhere this person is named"          | Complete (a backlink lands on the paragraph that named the subject)                                                 |
 | **Timeline** — chronology page, per-subject chronologies, blocks in prose        | Complete (optional times; a contested event placed by "after X, before Y")                                          |
 | **Manuscripts** — nested outline, prev/next navigation, reusable sections        | Complete                                                                                                            |
-| **Compilation** — Pandoc to PDF, DOCX, HTML, LaTeX, per audience                 | Complete                                                                                                            |
+| **Compilation** — Pandoc to PDF, DOCX, HTML, LaTeX, per audience                 | Complete (reading and editing PDFs, one chapter or the whole, front and back matter with a switch for each part)    |
 | **Relationship graph** — typed edges plus mentions, Cytoscape                    | Complete                                                                                                            |
 | **Roles and positions** — offices and periods on an edge, network by year        | Complete                                                                                                            |
 | Chicago citation rendering                                                       | Complete (CMOS 17th ed., notes and bibliography)                                                                    |
@@ -704,11 +704,34 @@ long manuscript appears a little after the page returns rather than blocking
 it. Builds are listed on the same page with their state, section count and
 word count, and a download link once they succeed.
 
+**A PDF comes in two versions.** The _reading copy_ is single spaced. The
+_editing copy_ is for marking up by hand: double spaced, every line numbered,
+a wide right margin, “Draft” and the date at the top, and every mark you left
+in the text shown. It is only ever made for you. Your notes on the marks are
+printed in neither. Any format can hold the whole document or one chapter with
+the sections under it, and a chapter alone keeps its number.
+
+**Front and back matter have switches.** The outline lists them: title page,
+copyright, committee approval page, abstract, dedication, acknowledgments,
+contents, lists of tables and figures, abbreviations, a note on translation,
+the bibliography, a vita, and every appendix or other piece in the outline that
+is not a chapter. The switches are the usual choice; _Change the parts for this
+file only_ differs once and is recorded with the file. Turning a part off keeps
+its text, and a part with nothing in it is not printed. You write them in the
+manuscript's settings, with the same citations and references as a chapter, and
+they are withheld from a public build the same way. An appendix can start from
+your timeline, people or organizations as a private draft you then edit.
+
+In a PDF the front matter is numbered in roman numerals and the first chapter
+starts at page 1. A Word file asks to update its fields when you open it: say
+yes, and the contents and lists fill in.
+
 **Build for the audience you mean.** An `admin` build contains every section
 you can see, private ones included. A `public` build is assembled as an
 anonymous reader and contains only what is already published — which is the
 one to send anybody. From this page both are downloadable only while signed
-in, and the filename records which it was (`manuscript-public-12.pdf`).
+in. The filename says what it is of, which version, and the day, such as
+`my-title-editing-copy-2027-03-01.pdf`, with `-public` in a public one.
 
 **Publishing a download is a separate press.** Next to a succeeded `public`
 build, _Publish_ makes it the file offered on the manuscript's own page at

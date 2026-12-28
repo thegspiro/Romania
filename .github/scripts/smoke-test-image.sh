@@ -65,6 +65,41 @@ PY
 # libjpeg.
 python3 -c "import PIL, pypdfium2, pymysql, bibtexparser, rispy, requests"
 
+# Both PDF versions, through the worker's own code and the real Tectonic. The
+# Python suite has no TeX and stops at the LaTeX, so this is the only place a
+# layout TeX refuses would show. Native only: under emulation it takes longer
+# than the rest of the job, and TeX input does not differ by architecture.
+if [ "$(uname -m)" = "x86_64" ]; then
+  STORAGE_ROOT=/data/files python3 - <<'PY'
+from pathlib import Path
+from types import SimpleNamespace
+
+from worker.jobs.manuscript_compile import _compile
+
+staging = Path("/data/files/builds/1")
+staging.mkdir(parents=True)
+(staging / "document.md").write_text(
+    '---\npagetitle: "Smoke"\nrunning-head: "Smoke & Test"\n---\n\n'
+    '::: {.dsp-part name="title_page"}\n:::\n\n'
+    '::: {.dsp-line .title custom-style="Title"}\nSmoke\n:::\n\n'
+    '::: {.dsp-part name="contents"}\n:::\n\n'
+    '::: {.dsp-part name="main"}\n:::\n\n'
+    "# Chapter\n\nȘtefan wrote.^[A note.] "
+    "[\\[source needed\\]]{.dsp-mark .dsp-source-needed}\n\n"
+    "| A |\n|---|\n| 1 |\n\n: Counted\n",
+    encoding="utf-8",
+)
+config = SimpleNamespace(
+    storage_backend="local", storage_root=Path("/data/files")
+)
+for layout in ("reading", "editing"):
+    stored = _compile(config, 1, "pdf", layout=layout, number_sections=True)
+    written = (Path("/data/files") / stored["storage_key"]).read_bytes()
+    assert written.startswith(b"%PDF"), layout
+    print(f"{layout} PDF: {len(written)} bytes")
+PY
+fi
+
 # copy-assets.mjs and vendor-assets.mjs run in the build stage; nothing else
 # checks their output survived COPY --from=build into the runtime image.
 test -f dist/index.js

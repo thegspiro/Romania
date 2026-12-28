@@ -26,9 +26,22 @@
 
     <fieldset>
       <legend>Front matter</legend>
-      {{ ui.area('summary', 'Description', values, 'Shown on the manuscript page, not in the compiled document.', 3) }}
-      {{ ui.area('abstractMarkdown', 'Abstract', values, 'Markdown. Included in the compiled document.', 6) }}
-      {{ ui.area('acknowledgementsMarkdown', 'Acknowledgements', values, 'Markdown.', 4) }}
+      <p class="hint">
+        All of it takes the same formatting and citations as a chapter. Leave a
+        part empty and it is not printed. The outline has a switch for each.
+      </p>
+      {{ ui.area('summary', 'Description', values, 'Shown on the manuscript page, not printed.', 3) }}
+      {{ ui.area('abstractMarkdown', 'Abstract', values, 'Shown on the manuscript page and printed.', 6) }}
+      {{ ui.area('committee', 'Committee', values, 'One member on each line, such as “Jane Roe, Chair”. Each gets a line to sign on.', 4) }}
+      {{ ui.area('dedication', 'Dedication', values, '', 2) }}
+      {{ ui.area('acknowledgementsMarkdown', 'Acknowledgments', values, '', 4) }}
+      {{ ui.area('abbreviations', 'Abbreviations', values, '', 4) }}
+      {{ ui.area('translation_note', 'Note on translation and spelling', values, '', 4) }}
+    </fieldset>
+
+    <fieldset>
+      <legend>Back matter</legend>
+      {{ ui.area('vita', 'Vita', values, 'Appendices are pieces in the outline. The bibliography makes itself.', 4) }}
     </fieldset>
 
     <fieldset>

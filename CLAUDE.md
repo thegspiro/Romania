@@ -543,6 +543,25 @@ and `tests/integration/build-assembly.test.ts` pins both halves against a real
 assembly rather than against the rewrite in isolation -- the defect was in what
 `assembleDocument` handed the rewrite, not in the rewrite itself.
 
+**Front and back matter are text like any other.** `src/content/document-parts.ts`
+holds the parts, their order and their switches; `assembleDocument` puts each
+through the same reference rewrite as a chapter, for the build's viewer. The
+abstract used to go out in Pandoc's metadata, unresolved: do not put prose
+there again. Rules:
+
+- Where a part starts is an empty marker block (`partMarker`), read by
+  `worker/filters/layout.lua`, which knows about pages and not about people. It
+  is a marker and not a wrapper so that an unclosed fence in somebody's text
+  cannot swallow the parts after it.
+- A switch never deletes text. The rows in `manuscript_part` and
+  `manuscript_section.is_on` are the usual choice; `manuscript_build.choices`
+  is what one file had. Chapters have no switch.
+- The `editing` layout prints the author's private marks. `requestBuild`
+  refuses it for a public audience, not only the route.
+- A build of one chapter cannot be published: the address is the manuscript's.
+- The Python suite has no TeX, so it reads the LaTeX. The image smoke test is
+  where both PDF layouts meet the real Tectonic.
+
 **An image in prose is resolved during assembly, not by Pandoc.** The prose
 names `/files/:id/:variant`; `resolveImages` asks `findServableFile` for the
 build's viewer and stages `images.json`, and `worker/filters/images.lua` swaps
@@ -855,6 +874,9 @@ the properties being asserted actually live.
 | Line diff for the comparison view           | `src/content/diff.ts`               |
 | Outline, navigation, assembly               | `src/content/manuscripts.ts`        |
 | Build records, staging, enqueue, publishing | `src/content/builds.ts`             |
+| Front and back matter, switches             | `src/content/document-parts.ts`     |
+| Appendices started from the records         | `src/content/appendix-drafts.ts`    |
+| Page layouts, contents, numbering           | `worker/filters/layout.lua`         |
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |

@@ -73,6 +73,20 @@ export function withoutPrivateMarks(markdown: string): string {
 }
 
 /**
+ * The text with every mark printed, for a copy its author will mark up by hand.
+ *
+ * Never for anybody else. The notes on the marks are not in the text and are
+ * not printed here either.
+ */
+export function withPrintedMarks(markdown: string): string {
+  return markdown.replace(
+    MARK,
+    (_whole, kind: MarkKind) =>
+      `[\\[${MARK_LABELS[kind].toLowerCase()}\\]]{.dsp-mark .dsp-${kind}}`,
+  );
+}
+
+/**
  * The text with marks made harmless and nothing moved.
  *
  * For snippets, which are cut by position. A source-needed mark becomes the

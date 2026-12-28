@@ -190,6 +190,27 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   section_updated: { kind: 'success', text: 'Outline updated.' },
   section_duplicate: { kind: 'error', text: 'That item is already in this manuscript.' },
   section_unknown: { kind: 'error', text: 'No such item to add.' },
+  parts_saved: { kind: 'success', text: 'Saved. Every export starts from this choice.' },
+  appendix_started: {
+    kind: 'success',
+    text: 'The appendix is at the end of the outline, private and ready to edit.',
+  },
+  appendix_no_records: {
+    kind: 'error',
+    text: 'There are no records of that kind to start from yet.',
+  },
+  build_editing_private: {
+    kind: 'error',
+    text: 'An editing copy prints your private marks, so it can only be made for you. Choose “Administrator”.',
+  },
+  build_unknown_chapter: {
+    kind: 'error',
+    text: 'That chapter is not in the outline the chosen audience can see.',
+  },
+  build_one_chapter: {
+    kind: 'error',
+    text: 'That file holds one chapter. Compile the whole document to offer it for download.',
+  },
   build_queued: {
     kind: 'success',
     text: 'Compilation queued. Refresh in a moment for the result.',

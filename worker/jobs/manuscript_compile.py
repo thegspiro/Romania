@@ -53,6 +53,16 @@ CSL_STYLE_FALLBACK = Path(__file__).resolve().parents[2] / "src" / "citations" /
     "chicago-notes-bibliography-17th-edition.csl"
 
 
+LAYOUT_FILTER = Path(__file__).resolve().parents[1] / "filters" / "layout.lua"
+LAYOUTS = Path(__file__).resolve().parents[1] / "layouts"
+
+# PDF version -> margins, and the TeX added to the base.
+PDF_LAYOUTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "reading": ("margin=1in", ("base.tex",)),
+    # The wide margin is for handwriting.
+    "editing": ("top=1in,bottom=1in,left=1in,right=2.5in", ("base.tex", "editing.tex")),
+}
+
 NOTE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "notes.lua"
 IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"
 
@@ -138,7 +148,7 @@ def run(
     build = fetch_one(
         connection,
         """
-        SELECT id, manuscript_item_id, format, audience, state
+        SELECT id, manuscript_item_id, format, layout, choices, audience, state
           FROM manuscript_build
          WHERE id = %s
         """,
@@ -151,11 +161,21 @@ def run(
     fmt = str(build["format"])
     if fmt not in FORMATS:
         raise ValueError(f"unknown build format {fmt!r}")
+    layout = str(build["layout"])
+    if layout not in PDF_LAYOUTS:
+        raise ValueError(f"unknown build layout {layout!r}")
+    choices = json.loads(build["choices"]) if build["choices"] else {}
 
     _mark_running(connection, build_id)
 
     try:
-        stored = _compile(config, build_id, fmt)
+        stored = _compile(
+            config,
+            build_id,
+            fmt,
+            layout=layout,
+            number_sections=choices.get("numberSections") is True,
+        )
     except Exception as error:  # noqa: BLE001 - recorded on the build, then re-raised
         _mark_failed(connection, build_id, str(error))
         raise
@@ -164,7 +184,33 @@ def run(
     LOGGER.info("build %s produced %s (%s bytes)", build_id, fmt, stored["byte_size"])
 
 
-def _compile(config: Config, build_id: int, fmt: str) -> dict[str, Any]:
+def _layout_arguments(fmt: str, layout: str) -> list[str]:
+    """How the pages look. What is on them was settled before they got here."""
+    if fmt == "html":
+        return [f"--include-in-header={LAYOUTS / 'page.html'}"]
+    if fmt not in ("pdf", "latex"):
+        return []
+
+    geometry, headers = PDF_LAYOUTS[layout]
+    return [
+        # A report starts each top-level heading on a new page, as a chapter.
+        "--top-level-division=chapter",
+        "--variable=documentclass=report",
+        "--variable=fontsize=12pt",
+        "--variable=papersize=letter",
+        *(f"--variable=geometry={value}" for value in geometry.split(",")),
+        *(f"--include-in-header={LAYOUTS / name}" for name in headers),
+    ]
+
+
+def _compile(
+    config: Config,
+    build_id: int,
+    fmt: str,
+    *,
+    layout: str = "reading",
+    number_sections: bool = False,
+) -> dict[str, Any]:
     writer, extension, mime_type = FORMATS[fmt]
 
     backend = create_backend(config)
@@ -205,7 +251,13 @@ def _compile(config: Config, build_id: int, fmt: str) -> dict[str, Any]:
             f"--csl={_style_path()}",
             "--resource-path",
             str(document.parent),
+            *_layout_arguments(fmt, layout),
         ]
+
+        if number_sections:
+            # The document's metadata reaches only TeX; Word and HTML are
+            # numbered by Pandoc itself.
+            command.append("--number-sections")
 
         if references.is_file() and references.stat().st_size > 2:
             command.append(f"--bibliography={references}")
@@ -220,6 +272,10 @@ def _compile(config: Config, build_id: int, fmt: str) -> dict[str, Any]:
             map_file = _prepare_images(backend, build_id, fmt, Path(workspace))
             command.append(f"--lua-filter={IMAGE_FILTER}")
             environment = {**os.environ, "DSP_IMAGE_MAP": str(map_file)}
+
+        # After the images, so that one replaced by its description is not listed
+        # as a figure.
+        command.append(f"--lua-filter={LAYOUT_FILTER}")
 
         LOGGER.info("running pandoc for build %s -> %s", build_id, fmt)
         # No shell: the argument list goes straight to execve, so nothing in a

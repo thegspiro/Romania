@@ -410,6 +410,124 @@ class TestEndToEnd:
         assert html.count('id="fnref2"') == 1
 
 
+
+@requires_pandoc
+class TestLayout:
+    """The markers `partMarker` in document-parts.ts writes, read by layout.lua.
+
+    TeX itself is not installed where these run, so they read the LaTeX that
+    would be handed to it. The smoke test compiles a real PDF in the image.
+    """
+
+    PARTS = (
+        '---\npagetitle: "T"\nrunning-head: "50% of T_1"\nnumbersections: true\n---\n\n'
+        '::: {.dsp-part name="title_page"}\n:::\n\n'
+        '::: {.dsp-line .title custom-style="Title"}\nThe *Title*\n:::\n\n'
+        '::: {.dsp-part name="committee"}\n:::\n\n'
+        '::: {.dsp-line .signature custom-style="Signature"}\nJane Roe\n:::\n\n'
+        '::: {.dsp-part name="contents"}\n:::\n\n'
+        '::: {.dsp-part name="tables"}\n:::\n\n'
+        '::: {.dsp-part name="figures"}\n:::\n\n'
+        '::: {.dsp-part name="main"}\n:::\n\n'
+        "# Opening {#sec-essay-opening}\n\nWords.[@the-hooligan-year, 4] "
+        "[\\[source needed\\]]{.dsp-mark .dsp-source-needed}\n\n"
+        "| A |\n|---|\n| 1 |\n\n: Counted things\n\n"
+        "# Later\n\nMore.\n\n"
+        '::: {.dsp-part name="appendix"}\n:::\n\n# Appendix A\n\n## Part\n\n'
+        '::: {.dsp-part name="bibliography"}\n:::\n\n# Bibliography\n\n'
+        "::: {#refs}\n:::\n\n"
+        '::: {.dsp-part name="vita"}\n:::\n\n# Vita\n\nBorn.\n'
+    )
+
+    def _render(self, root: Path, fmt: str, text: str | None = None, **options: Any) -> bytes:
+        stage(root, 60)
+        (root / "builds" / "60" / "document.md").write_text(text or self.PARTS, encoding="utf-8")
+        stored = manuscript_compile._compile(make_config(root), 60, fmt, **options)
+        return (root / stored["storage_key"]).read_bytes()
+
+    def test_front_matter_has_roman_numerals_and_chapter_one_starts_at_one(
+        self, tmp_path: Path
+    ) -> None:
+        tex = self._render(tmp_path, "latex", number_sections=True).decode("utf-8")
+        order = [
+            "\\pagenumbering{roman}",
+            "\\begin{titlepage}",
+            "\\rule{4in}{0.4pt}",
+            "\\tableofcontents",
+            "\\listoftables",
+            "\\pagenumbering{arabic}",
+            "\\chapter{Opening}",
+            "\\chapter*{Appendix A}",
+            "\\section*{Part}",
+            "\\chapter*{Bibliography}",
+            "{CSLReferences}",
+            "\\chapter*{Vita}",
+        ]
+        body = tex[tex.index("\\begin{document}") :]
+        assert [body.index(piece) for piece in order] == sorted(
+            body.index(piece) for piece in order
+        )
+        # There are no figures, so there is no list of them.
+        assert "\\listoffigures" not in body
+        assert "\\renewcommand{\\dsprunninghead}{50\\% of T\\_1}" in body
+        assert "dsp-part" not in body
+
+    def test_one_chapter_keeps_its_number(self, tmp_path: Path) -> None:
+        text = '::: {.dsp-part name="main" number="4"}\n:::\n\n# Fourth\n\nWords.\n'
+        tex = self._render(tmp_path, "latex", text, number_sections=True).decode("utf-8")
+        assert "\\setcounter{chapter}{3}" in tex
+        assert "\\pagenumbering{roman}" not in tex
+
+    def test_an_editing_copy_adds_line_numbers_and_a_wide_margin(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        reading = manuscript_compile._layout_arguments("pdf", "reading")
+        editing = manuscript_compile._layout_arguments("pdf", "editing")
+        assert not any("editing.tex" in argument for argument in reading)
+        assert any(argument.endswith("editing.tex") for argument in editing)
+        assert "--variable=geometry=right=2.5in" in editing
+        for argument in [*reading, *editing]:
+            if argument.startswith("--include-in-header="):
+                assert Path(argument.split("=", 1)[1]).is_file()
+
+    def test_a_mark_is_highlighted_by_a_command_every_version_defines(
+        self, tmp_path: Path
+    ) -> None:
+        tex = self._render(tmp_path, "latex").decode("utf-8")
+        assert "\\dspmarksource{" in tex[tex.index("\\begin{document}") :]
+        assert "\\newcommand{\\dspmarksource}" in tex
+
+    def test_word_gets_lists_it_fills_in_and_a_page_for_each_chapter(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "out.docx").write_bytes(self._render(tmp_path, "docx", number_sections=True))
+        with zipfile.ZipFile(tmp_path / "out.docx") as archive:
+            text = archive.read("word/document.xml").decode("utf-8")
+        assert 'TOC \\o "1-3"' in text
+        assert 'TOC \\h \\z \\t "Table Caption,1"' in text
+        assert "Image Caption" not in text
+        # Between every two of: title, committee, contents, tables, the two
+        # chapters, appendix, bibliography, vita.
+        assert text.count('<w:br w:type="page"/>') == 8
+
+    def test_a_web_page_and_markdown_get_a_contents_list_of_links(self, tmp_path: Path) -> None:
+        html = self._render(tmp_path, "html").decode("utf-8")
+        assert '<a href="#sec-essay-opening"' in html
+        assert "<title>T</title>" in html
+        assert html.count("Counted things") == 2
+        markdown = self._render(tmp_path, "markdown").decode("utf-8")
+        assert "[Opening](#sec-essay-opening)" in markdown
+        # Nothing about the machine that made it.
+        assert str(tmp_path) not in markdown
+
+    def test_a_document_staged_before_there_were_parts_still_compiles(
+        self, tmp_path: Path
+    ) -> None:
+        tex = self._render(tmp_path, "latex", DOCUMENT).decode("utf-8")
+        assert "\\maketitle" in tex
+        assert "\\chapter{Opening Chapter}" in tex
+
+
 @requires_pandoc
 class TestImages:
     @staticmethod

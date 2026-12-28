@@ -1,0 +1,33 @@
+% Every PDF. The editing copy adds editing.tex on top.
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% Set by layout.lua from the document's own metadata.
+\newcommand{\dsprunninghead}{}
+% Turns line numbers off for one page, where a version has them.
+\newcommand{\dspquiet}{}
+% A mark the author left in the text. Only an editing copy holds any.
+\newcommand{\dspmarksource}[1]{#1}
+\newcommand{\dspmarkother}[1]{#1}
+
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries}{\chaptertitlename\ \thechapter}{6pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+\setlength{\headheight}{16pt}
+\fancyhf{}
+\fancyhead[L]{\small\dsprunninghead}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\pagestyle{fancy}
+% The first page of a chapter uses this one.
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[L]{\small\dsprunninghead}%
+  \fancyhead[R]{\small\thepage}%
+}
+
+% Notes run through the whole document, as they do in the Word file and in the
+% short forms Chicago uses after a first citation.
+\counterwithout*{footnote}{chapter}
