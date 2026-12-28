@@ -752,13 +752,23 @@ export function referencesToPandoc(
     // but is withheld is present in the map, carrying the marker.
     const label = reference.argument ?? titles.get(key) ?? reference.slug.replace(/-/g, ' ');
     const anchor = sectionAnchors.get(key);
-    // An unmatched bracket in a title would end the note early.
-    const safe = inNote && label !== WITHHELD_IN_PANDOC ? label.replace(/[[\]]/g, '\\$&') : label;
+    const safe = inNote && label !== WITHHELD_IN_PANDOC ? escapeBrackets(label) : label;
     result += anchor === undefined ? safe : `[${safe}](#${anchor})`;
   }
 
   closeCluster();
   return result + markdown.slice(cursor);
+}
+
+/**
+ * Makes a label safe inside a note, where an unmatched bracket ends it early.
+ *
+ * A bracket that is already escaped is left alone: a second backslash would
+ * escape the first and set the bracket free again. A lone backslash at the end
+ * would do the same to whatever follows the label.
+ */
+function escapeBrackets(label: string): string {
+  return label.replace(/\\[^]|\\$|[[\]]/g, (found) => (found.length === 2 ? found : `\\${found}`));
 }
 
 const EMBEDDABLE_IMAGES: Readonly<Record<string, EmbeddedImage['extension']>> = Object.freeze({
