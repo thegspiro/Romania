@@ -21,6 +21,7 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences } from './mentions.js';
+import { searchableProse } from './writing-marks.js';
 
 export interface ArtifactRecord {
   id: number;
@@ -183,7 +184,7 @@ export async function listArtifacts(
     conditions.push(
       `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\'
         OR ad.repository_name LIKE ? ESCAPE '\\\\' OR ad.physical_location LIKE ? ESCAPE '\\\\'
-        OR ad.transcription LIKE ? ESCAPE '\\\\')`,
+        OR ${searchableProse(viewer, 'ad.transcription')} LIKE ? ESCAPE '\\\\')`,
     );
     params.push(pattern, pattern, pattern, pattern, pattern);
   }

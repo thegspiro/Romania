@@ -224,6 +224,12 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
       'This build predates the record of what went into it, so its contents cannot be ' +
       're-checked. Compile it again and publish the new build.',
   },
+  build_source_needed: {
+    kind: 'error',
+    text:
+      'This build prints “[source needed]”, so it is not ready to publish. Give those places ' +
+      'their sources, compile it again, and publish the new build.',
+  },
   build_contains_unpublished: {
     kind: 'error',
     text:

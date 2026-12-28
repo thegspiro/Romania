@@ -26,6 +26,7 @@ import { countWords } from './markdown.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
 import { referenceHref } from './references.js';
 import { findDraft, sameProse } from './drafts.js';
+import { searchableProse } from './writing-marks.js';
 
 export const ESSAY_STATUSES = ['draft', 'in_review', 'final'] as const;
 export type EssayStatus = (typeof ESSAY_STATUSES)[number];
@@ -144,7 +145,7 @@ export async function listEssays(
   if (search !== undefined && search !== '') {
     const pattern = `%${escapeLike(search)}%`;
     conditions.push(
-      `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\' OR ed.body_markdown LIKE ? ESCAPE '\\\\')`,
+      `(ci.title LIKE ? ESCAPE '\\\\' OR ci.summary LIKE ? ESCAPE '\\\\' OR ${searchableProse(viewer, 'ed.body_markdown')} LIKE ? ESCAPE '\\\\')`,
     );
     params.push(pattern, pattern, pattern);
   }

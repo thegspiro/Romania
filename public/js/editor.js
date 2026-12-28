@@ -67,9 +67,20 @@
   function cite(slug, pages) {
     var at = placed ? textarea.selectionEnd : textarea.value.length;
     var cleaned = pages.replace(/[[\]\n|]/g, '').trim();
+    var code = '[[cite:' + slug + (cleaned === '' ? '' : '|' + cleaned) + ']]';
+    var start = textarea.selectionStart;
+    if (/^\[\[source-needed:[a-z0-9]+\]\]$/.test(textarea.value.slice(start, at))) {
+      // The source a mark was waiting for takes its place. The number goes
+      // against the words, after any punctuation, as Chicago sets it.
+      while (/[ \t]/.test(textarea.value.charAt(start - 1))) start -= 1;
+      var stop = /[.,;:!?]/.test(textarea.value.charAt(at)) ? textarea.value.charAt(at) : '';
+      textarea.setSelectionRange(start, at + stop.length);
+      insertAtCursor(stop + code);
+      return;
+    }
     // After a selection, never over it: a citation supports the words.
     textarea.setSelectionRange(at, at);
-    insertAtCursor('[[cite:' + slug + (cleaned === '' ? '' : '|' + cleaned) + ']]');
+    insertAtCursor(code);
   }
 
   /** The page number, asked for where the source was chosen. */
@@ -272,6 +283,48 @@
       var selected = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
       // Inside the bracket, ready to type.
       insertAtCursor('^[' + selected + ']', 1);
+    });
+  }
+
+  // --- Marks on unfinished places -------------------------------------------
+
+  var markMenu = document.getElementById('mark-menu');
+  if (markMenu && window.crypto && window.crypto.getRandomValues) {
+    markMenu.hidden = false;
+
+    // Long enough that two marks in a dissertation never share a note.
+    var newCode = function () {
+      var letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+      return Array.from(window.crypto.getRandomValues(new Uint8Array(8)), function (value) {
+        return letters.charAt(value % letters.length);
+      }).join('');
+    };
+
+    markMenu.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-mark]');
+      if (!button) return;
+      markMenu.open = false;
+      // After the words it is about, whether they are selected or just typed.
+      var at = placed ? textarea.selectionEnd : textarea.value.length;
+      var before = textarea.value.charAt(at - 1);
+      textarea.setSelectionRange(at, at);
+      insertAtCursor(
+        (before === '' || /\s/.test(before) ? '' : ' ') +
+          '[[' +
+          button.getAttribute('data-mark') +
+          ':' +
+          newCode() +
+          ']]',
+      );
+    });
+    markMenu.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !markMenu.open) return;
+      markMenu.open = false;
+      markMenu.querySelector('summary').focus();
+      event.preventDefault();
+    });
+    document.addEventListener('click', function (event) {
+      if (!markMenu.contains(event.target)) markMenu.open = false;
     });
   }
 

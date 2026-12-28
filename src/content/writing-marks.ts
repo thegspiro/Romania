@@ -1,0 +1,168 @@
+/**
+ * The marks in the operator's texts, and their private notes.
+ *
+ * `rebuildMarks` runs inside `rebuildReferences`, so `writing_mark` is the same
+ * kind of thing as `mention`: derived from the prose in the transaction that
+ * saved it, and written by nothing else.
+ *
+ * Administrator only. A mark says what the author has not finished, and its
+ * note may say why; no public read touches either table.
+ */
+import type { RowDataPacket } from 'mysql2/promise';
+import { execute, queryRows, type Pool, type PoolConnection } from '../db/pool.js';
+import { MARK_KINDS, markContext, parseMarks, type MarkKind } from './marks.js';
+import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
+
+/** Longest note the column accepts. */
+export const MAX_MARK_NOTE = 2000;
+
+const STORED_KIND: Readonly<Record<MarkKind, string>> = Object.freeze({
+  'source-needed': 'source_needed',
+  'come-back': 'come_back',
+  're-edit': 're_edit',
+});
+
+export async function rebuildMarks(
+  connection: PoolConnection,
+  itemId: number,
+  markdown: string,
+): Promise<void> {
+  await execute(connection, 'DELETE FROM writing_mark WHERE content_item_id = ?', [itemId]);
+  const marks = parseMarks(markdown);
+  if (marks.length === 0) return;
+
+  await execute(
+    connection,
+    `INSERT INTO writing_mark (content_item_id, position, code, kind, context)
+     VALUES ${marks.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
+    marks.flatMap((mark, position) => [
+      itemId,
+      position,
+      mark.code,
+      STORED_KIND[mark.kind],
+      markContext(markdown, mark.index),
+    ]),
+  );
+
+  // A passage cut from one chapter and pasted into another brings its notes,
+  // so deleting the first chapter afterwards must not take them.
+  await execute(
+    connection,
+    `UPDATE writing_mark_note SET content_item_id = ?
+      WHERE code IN (${marks.map(() => '?').join(', ')})`,
+    [itemId, ...marks.map((mark) => mark.code)],
+  );
+}
+
+/** The notes on marks with these codes, by code. */
+export async function findMarkNotes(
+  db: Pool | PoolConnection,
+  codes: readonly string[],
+): Promise<Record<string, string>> {
+  if (codes.length === 0) return {};
+  const rows = await queryRows<RowDataPacket & { code: string; note: string }>(
+    db,
+    `SELECT code, note FROM writing_mark_note WHERE code IN (${codes.map(() => '?').join(', ')})`,
+    [...codes],
+  );
+  return Object.fromEntries(rows.map((row) => [row.code, row.note]));
+}
+
+/** Saves a note, or removes it when it is empty. */
+export async function saveMarkNote(
+  db: Pool | PoolConnection,
+  itemId: number,
+  code: string,
+  note: string,
+): Promise<void> {
+  const text = note.trim();
+  if (text === '') {
+    await execute(db, 'DELETE FROM writing_mark_note WHERE code = ?', [code]);
+    return;
+  }
+  await execute(
+    db,
+    `INSERT INTO writing_mark_note (code, content_item_id, note)
+     VALUES (?, ?, ?) AS incoming
+     ON DUPLICATE KEY UPDATE note = incoming.note, content_item_id = incoming.content_item_id`,
+    [code, itemId, text],
+  );
+}
+
+export interface OpenMark {
+  itemId: number;
+  itemKind: string;
+  slug: string;
+  title: string;
+  kind: MarkKind;
+  code: string;
+  context: string;
+  note: string | null;
+}
+
+/** Everything still marked, piece by piece, in the order it is written. */
+export async function listOpenMarks(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+  kind?: MarkKind,
+): Promise<OpenMark[]> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket>(
+    db,
+    `SELECT ci.id, ci.kind AS item_kind, ci.slug, ci.title,
+            wm.kind, wm.code, wm.context, n.note
+       FROM writing_mark wm
+       JOIN content_item ci ON ci.id = wm.content_item_id
+       LEFT JOIN writing_mark_note n ON n.code = wm.code
+      WHERE ${visible.sql}${kind === undefined ? '' : ' AND wm.kind = ?'}
+      ORDER BY ci.title ASC, ci.id ASC, wm.position ASC`,
+    [...visible.params, ...(kind === undefined ? [] : [STORED_KIND[kind]])],
+  );
+  return rows.map((row) => ({
+    itemId: Number(row.id),
+    itemKind: String(row.item_kind),
+    slug: String(row.slug),
+    title: String(row.title),
+    kind: String(row.kind).replace('_', '-') as MarkKind,
+    code: String(row.code),
+    context: String(row.context),
+    note: (row.note as string | null) ?? null,
+  }));
+}
+
+/**
+ * SQL for prose as this viewer may search it.
+ *
+ * Search reads stored text, codes included. Without this a visitor looking for
+ * "come-back" would be handed every published piece its author still means to
+ * return to. `column` is one of our own column names, never input.
+ */
+export function searchableProse(viewer: Viewer, column: string): string {
+  if (isAdmin(viewer)) return column;
+  // Rewriting is the slow path, so only text holding a mark takes it.
+  const codes = MARK_KINDS.map((kind) => `LOCATE('[[${kind}:', ${column})`).join(' + ');
+  const pattern = `\\\\[\\\\[(${MARK_KINDS.join('|')}):[a-z0-9]{1,16}\\\\]\\\\]`;
+  return `IF(${codes} > 0, REGEXP_REPLACE(${column}, '${pattern}', ' '), ${column})`;
+}
+
+export type MarkCounts = Record<MarkKind, number>;
+
+/** How many of each kind are open, over everything the viewer may see. */
+export async function countOpenMarks(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+): Promise<MarkCounts> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket & { kind: string; total: number }>(
+    db,
+    `SELECT wm.kind, COUNT(*) AS total
+       FROM writing_mark wm
+       JOIN content_item ci ON ci.id = wm.content_item_id
+      WHERE ${visible.sql}
+      GROUP BY wm.kind`,
+    visible.params,
+  );
+  const counts: MarkCounts = { 'source-needed': 0, 'come-back': 0, 're-edit': 0 };
+  for (const row of rows) counts[row.kind.replace('_', '-') as MarkKind] = Number(row.total);
+  return counts;
+}

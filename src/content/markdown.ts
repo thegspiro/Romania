@@ -20,6 +20,7 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { CslItem } from '../citations/csl.js';
+import { dropMarks, withoutPrivateMarks } from './marks.js';
 import {
   renderBibliography,
   renderNoteSequence,
@@ -461,7 +462,7 @@ export function renderProse(markdown: string, options: RenderOptions): RenderedP
     timelines: options.timelines ?? new Map(),
     blockAnchors: true,
   };
-  const html = renderer.render(markdown, env);
+  const html = renderer.render(withoutPrivateMarks(markdown), env);
 
   const footnotes = resolveNotes(env.notes ?? [], env.clusters).map((note, index) => ({
     number: index + 1,
@@ -479,7 +480,7 @@ export function renderProse(markdown: string, options: RenderOptions): RenderedP
 
 /** Renders a short Markdown fragment (an abstract, a note) with no references. */
 export function renderFragment(markdown: string): string {
-  return renderer.render(markdown, emptyEnvironment());
+  return renderer.render(withoutPrivateMarks(markdown), emptyEnvironment());
 }
 
 /**
@@ -571,7 +572,11 @@ function lineForOffset(lineStarts: readonly number[], offset: number): number {
 export function blockAnchorsFor(markdown: string, offsets: readonly number[]): (number | null)[] {
   if (offsets.length === 0) return [];
 
-  const blocks = topLevelBlocks(renderer.parse(markdown, emptyEnvironment()));
+  // The same text the page is built from, or a paragraph holding only a
+  // private mark would be counted here and not there. Marks go without moving
+  // a line, so offsets into the original still find their block.
+  const shown = withoutPrivateMarks(markdown);
+  const blocks = topLevelBlocks(renderer.parse(shown, emptyEnvironment()));
   const lineStarts = lineStartOffsets(markdown);
 
   return offsets.map((offset) => {
@@ -589,7 +594,7 @@ export function blockAnchorsFor(markdown: string, offsets: readonly number[]): (
  * References count as their display text, since that is what a reader sees.
  */
 export function countWords(markdown: string): number {
-  const prose = markdown
+  const prose = dropMarks(markdown)
     .replace(
       /\[\[[a-z_]+:[a-z0-9-]+(?:\|([^\]\n]*))?\]\]/g,
       (_raw, display?: string) => display ?? ' ',
