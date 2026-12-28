@@ -229,11 +229,20 @@ export function copyrightPage(manuscript: ManuscriptRecord, today: string): stri
   return `© ${year} ${standaloneLine(manuscript.authorName)}\n\nAll rights reserved`;
 }
 
-/** One committee member per line, each printed under a line to sign on. */
-export function committeePage(manuscript: ManuscriptRecord, body: string): string {
+/**
+ * One committee member per line, each printed under a line to sign on.
+ *
+ * `rewrite` is what every other text of the author's goes through: a line may
+ * hold a reference or a mark, and what the reader may not see is withheld.
+ */
+export function committeePage(
+  manuscript: ManuscriptRecord,
+  body: string,
+  rewrite: (line: string) => string,
+): string {
   const members = body
     .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*[-*]\s+/, '').trim())
+    .map((line) => rewrite(line.replace(/^\s*[-*]\s+/, '')).trim())
     .filter((line) => line !== '');
   return [
     styled('Title', manuscript.title),

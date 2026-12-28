@@ -22,6 +22,7 @@
   var base = form.elements.namedItem('baseRevision');
   var version = form.elements.namedItem('draftVersion');
   var csrf = form.elements.namedItem('_csrf');
+  var discardVersion = document.querySelector('form[data-discard-draft] [name="draftVersion"]');
   if (!title || !body || !base || !version || !csrf) return;
 
   var PAUSE = 1500;
@@ -35,6 +36,8 @@
   var inFlight = false;
   var dirty = false;
   var stopped = false;
+  // Set while a submit waits for the autosave already on its way.
+  var waiting = null;
 
   function say(text, isProblem) {
     if (!status) return;
@@ -76,7 +79,7 @@
 
     if (leaving !== true) say('Saving…');
 
-    fetch(url, {
+    var request = fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
       // A signed-out session answers with a redirect to the sign-in page, which
@@ -106,6 +109,7 @@
         inFlight = false;
         if (result === null) return;
         version.value = String(result.version);
+        if (discardVersion) discardVersion.value = version.value;
         if (result.outdated) {
           say(
             'Working copy saved at ' +
@@ -116,15 +120,18 @@
         } else {
           say('Working copy saved at ' + clock(result.savedAt));
         }
-        if (dirty) schedule();
+        if (dirty && waiting === null) schedule();
       })
       .catch(function () {
         inFlight = false;
         if (stopped) return;
         dirty = true;
         say('Not saved. Trying again. Keep this page open.', true);
-        pauseTimer = window.setTimeout(send, RETRY);
+        if (waiting === null) pauseTimer = window.setTimeout(send, RETRY);
       });
+    request.then(function () {
+      if (waiting !== null) waiting();
+    });
   }
 
   function changed() {
@@ -145,7 +152,27 @@
     if (dirty || inFlight) event.preventDefault();
   });
 
-  form.addEventListener('submit', function () {
+  form.addEventListener('submit', function (event) {
+    // An autosave still on its way would arrive as another window's: before
+    // this save it would be taken for unseen typing, after it for a new copy.
+    // So the save waits for it, though never for long.
+    if (inFlight) {
+      event.preventDefault();
+      if (waiting !== null) return;
+      var button = event.submitter;
+      var limit = window.setTimeout(function () {
+        waiting();
+      }, LONGEST);
+      waiting = function () {
+        window.clearTimeout(limit);
+        waiting = null;
+        inFlight = false;
+        form.requestSubmit(button);
+      };
+      clearTimers();
+      say('Saving…');
+      return;
+    }
     stopped = true;
     dirty = false;
     inFlight = false;

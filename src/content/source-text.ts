@@ -40,6 +40,8 @@ export interface TextPage {
 }
 
 export interface TextPageView extends TextPage {
+  /** Stays with the page; `position` moves when one is added before it. */
+  id: number;
   total: number;
   previous: number | null;
   next: number | null;
@@ -73,6 +75,7 @@ export async function findPage(
   if (!isAdmin(viewer)) return null;
   const row = await queryOne<
     RowDataPacket & {
+      id: number;
       position: number;
       label: string | null;
       body: string;
@@ -82,7 +85,7 @@ export async function findPage(
     }
   >(
     db,
-    `SELECT p.position, p.label, p.body,
+    `SELECT p.id, p.position, p.label, p.body,
             (SELECT COUNT(*) FROM source_text_page WHERE source_item_id = p.source_item_id) AS total,
             (SELECT MAX(position) FROM source_text_page
               WHERE source_item_id = p.source_item_id AND position < p.position) AS previous,
@@ -95,6 +98,7 @@ export async function findPage(
   );
   if (row === null || (position > 0 && Number(row.position) !== position)) return null;
   return {
+    id: Number(row.id),
     position: Number(row.position),
     label: row.label ?? '',
     body: row.body,
@@ -289,18 +293,28 @@ export function tidyPage(text: string): string {
 
 const storedLabel = (label: string): string | null => label.trim().slice(0, MAX_LABEL) || null;
 
-/**
- * Adds a page after another, or at the end. Returns its position, or null when
- * there is no such source or nothing to add.
- */
+/** Why a page was not written: nothing in it, or the page meant is not there. */
+export type PageRefusal = 'empty' | 'gone';
+
+/** Where a page stands now, or null once it has been deleted. */
+async function positionOf(db: Db, sourceId: number, pageId: number): Promise<number | null> {
+  const row = await queryOne<RowDataPacket & { position: number }>(
+    db,
+    'SELECT position FROM source_text_page WHERE source_item_id = ? AND id = ?',
+    [sourceId, pageId],
+  );
+  return row === null ? null : Number(row.position);
+}
+
+/** Adds a page after the one with id `after`, or at the end. Returns its position. */
 export async function addPage(
   pool: Pool,
   sourceId: number,
   page: { label: string; body: string },
   after?: number,
-): Promise<number | null> {
+): Promise<number | PageRefusal> {
   const body = tidyPage(page.body);
-  if (body === '') return null;
+  if (body === '') return 'empty';
   return withTransaction(pool, async (connection) => {
     // Holds the source so that two pages added at once do not take one place.
     const source = await queryOne<RowDataPacket>(
@@ -308,14 +322,16 @@ export async function addPage(
       `SELECT id FROM content_item WHERE id = ? AND kind = 'source' FOR UPDATE`,
       [sourceId],
     );
-    if (source === null) return null;
+    if (source === null) return 'gone';
+    // 0 is before the first.
+    const before = after ? await positionOf(connection, sourceId, after) : (after ?? null);
+    if (after !== undefined && before === null) return 'gone';
     const last = await queryOne<RowDataPacket & { last: number | null }>(
       connection,
       'SELECT MAX(position) AS last FROM source_text_page WHERE source_item_id = ?',
       [sourceId],
     );
-    const end = Number(last?.last ?? 0);
-    const position = Math.min(after ?? end, end) + 1;
+    const position = (before ?? Number(last?.last ?? 0)) + 1;
     await execute(
       connection,
       // Last first, or a page would land on the one after it.
@@ -332,26 +348,27 @@ export async function addPage(
   });
 }
 
+/** Corrects a page. Returns where it stands, which may have changed since it was opened. */
 export async function savePage(
   db: Db,
   sourceId: number,
-  position: number,
+  pageId: number,
   page: { label: string; body: string },
-): Promise<boolean> {
+): Promise<number | PageRefusal> {
   const body = tidyPage(page.body);
-  if (body === '') return false;
+  if (body === '') return 'empty';
   await execute(
     db,
-    'UPDATE source_text_page SET label = ?, body = ? WHERE source_item_id = ? AND position = ?',
-    [storedLabel(page.label), body, sourceId, position],
+    'UPDATE source_text_page SET label = ?, body = ? WHERE source_item_id = ? AND id = ?',
+    [storedLabel(page.label), body, sourceId, pageId],
   );
-  return true;
+  return (await positionOf(db, sourceId, pageId)) ?? 'gone';
 }
 
-export async function deletePage(db: Db, sourceId: number, position: number): Promise<void> {
-  await execute(db, 'DELETE FROM source_text_page WHERE source_item_id = ? AND position = ?', [
+export async function deletePage(db: Db, sourceId: number, pageId: number): Promise<void> {
+  await execute(db, 'DELETE FROM source_text_page WHERE source_item_id = ? AND id = ?', [
     sourceId,
-    position,
+    pageId,
   ]);
 }
 
@@ -420,7 +437,8 @@ function toSummary(row: RowDataPacket): TextImportSummary {
   };
 }
 
-export async function listTextImports(db: Db): Promise<TextImportSummary[]> {
+export async function listTextImports(db: Db, viewer: Viewer): Promise<TextImportSummary[]> {
+  if (!isAdmin(viewer)) return [];
   const rows = await queryRows<RowDataPacket>(
     db,
     `SELECT ${SUMMARY} FROM source_text_import ORDER BY id DESC LIMIT 200`,
@@ -428,7 +446,12 @@ export async function listTextImports(db: Db): Promise<TextImportSummary[]> {
   return rows.map(toSummary);
 }
 
-export async function findTextImport(db: Db, id: number): Promise<TextImport | null> {
+export async function findTextImport(
+  db: Db,
+  viewer: Viewer,
+  id: number,
+): Promise<TextImport | null> {
+  if (!isAdmin(viewer)) return null;
   const row = await queryOne<RowDataPacket>(
     db,
     `SELECT ${SUMMARY}, proposal FROM source_text_import WHERE id = ?`,
@@ -525,6 +548,7 @@ export type TextImportOutcome =
  */
 export async function createFromTextImport(
   pool: Pool,
+  viewer: Viewer,
   id: number,
   choice: { slug: string } | { described: Described },
 ): Promise<TextImportOutcome> {
@@ -535,7 +559,7 @@ export async function createFromTextImport(
       `SELECT id FROM source_text_import WHERE id = ? AND state = 'ready' FOR UPDATE`,
       [id],
     );
-    const found = row === null ? null : await findTextImport(connection, id);
+    const found = row === null ? null : await findTextImport(connection, viewer, id);
     if (found === null) return { ok: false, reason: 'not_ready' };
 
     let sourceId: number;

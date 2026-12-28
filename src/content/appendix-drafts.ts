@@ -10,12 +10,16 @@
  * page and a compiled document withholds what its reader may not see, exactly
  * as it does for a chapter.
  */
+import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, withTransaction, type Pool, type PoolConnection } from '../db/pool.js';
 import { createEssayIn } from './essays.js';
 import { addSectionIn } from './manuscripts.js';
+import { resolveTargets } from './mentions.js';
+import { parseReferences } from './references.js';
 import { listTimeline } from './timeline.js';
-import { visibilityFilter, type Viewer } from './visibility.js';
+import { ANONYMOUS, canView, visibilityFilter, type Viewer } from './visibility.js';
+import { MAX_MARK_NOTE, saveMarkNote } from './writing-marks.js';
 
 export const APPENDIX_STARTS = ['chronology', 'people', 'organizations'] as const;
 export type AppendixStart = (typeof APPENDIX_STARTS)[number];
@@ -94,6 +98,28 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+/** The names in these lines whose records no visitor may see. */
+async function privateNames(db: Pool | PoolConnection, markdown: string): Promise<string[]> {
+  const targets = await resolveTargets(db, parseReferences(markdown));
+  return [...targets.values()]
+    .filter((target) => !canView(ANONYMOUS, target.visibility))
+    .map((target) => target.title);
+}
+
+/**
+ * What the private note on a new appendix says.
+ *
+ * A reference withholds itself, but the dates and summaries beside it are the
+ * author's own words from here on, and nothing would hold those back.
+ */
+function warning(names: readonly string[]): string {
+  const note =
+    'Before you publish this appendix: it writes out what the records say about people, ' +
+    `events or places that are still private (${names.length}). Publishing it publishes that. ` +
+    `They are: ${names.join('; ')}`;
+  return note.length > MAX_MARK_NOTE ? `${note.slice(0, MAX_MARK_NOTE - 1)}\u2026` : note;
+}
+
 export type AppendixOutcome = { ok: true; essayId: number } | { ok: false; reason: 'no_records' };
 
 /** Creates the piece, private, and adds it to the end of the outline. */
@@ -110,6 +136,10 @@ export async function startAppendix(
         : await agents(connection, start === 'people' ? 'person' : 'organization', viewer);
     if (lines.length === 0) return { ok: false, reason: 'no_records' };
 
+    const names = await privateNames(connection, lines.join('\n'));
+    const code = randomBytes(5).toString('hex');
+    if (names.length > 0) lines[0] += ` [[come-back:${code}]]`;
+
     const essay = await createEssayIn(connection, {
       title: TITLES[start],
       titleOriginal: '',
@@ -120,6 +150,7 @@ export async function startAppendix(
       bodyMarkdown: lines.join('\n'),
       status: 'draft',
     });
+    if (names.length > 0) await saveMarkNote(connection, essay.id, code, warning(names));
     await addSectionIn(connection, manuscriptId, essay.id, { depth: 0, role: 'appendix' });
     return { ok: true, essayId: essay.id };
   });

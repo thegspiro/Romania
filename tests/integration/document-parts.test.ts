@@ -4,6 +4,7 @@
  * abstract that names a private person would disclose them in every copy.
  */
 import { readFile, rm } from 'node:fs/promises';
+import { listOpenMarks } from '../../src/content/writing-marks.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RowDataPacket } from 'mysql2/promise';
 import {
@@ -146,12 +147,20 @@ describe.skipIf(!available)('front and back matter', () => {
     const { id } = await dissertation({
       abstractMarkdown: text,
       acknowledgementsMarkdown: text,
-      partTexts: { dedication: text, abbreviations: text, translation_note: text, vita: text },
+      partTexts: {
+        committee: `${text} [[come-back:abc12345]]`,
+        dedication: text,
+        abbreviations: text,
+        translation_note: text,
+        vita: text,
+      },
     });
 
     const asPublic = await assemble(id, ANONYMOUS);
-    expect(JSON.stringify(asPublic.markdown)).not.toMatch(/maria-doe|Maria Doe|secret-file/);
-    expect(asPublic.markdown.match(/Open Name/g)).toHaveLength(6);
+    expect(JSON.stringify(asPublic.markdown)).not.toMatch(
+      /maria-doe|Maria Doe|secret-file|abc12345/,
+    );
+    expect(asPublic.markdown.match(/Open Name/g)).toHaveLength(7);
     // Its title is in the file, so unpublishing it has to stop a download.
     expect(asPublic.itemIds).toContain(open);
     expect(asPublic.itemIds).not.toContain(secret);
@@ -237,6 +246,26 @@ describe.skipIf(!available)('front and back matter', () => {
     // A section under a chapter is not one, and nor is somebody else's.
     await expect(assemble(id, admin, { chapterId: under })).rejects.toThrow('no such chapter');
     await expect(assemble(id, admin, { chapterId: 999999 })).rejects.toThrow('no such chapter');
+  });
+
+  it('keeps the sections of a chapter the audience cannot see out of the one before', async () => {
+    const { id, second, appendix } = await dissertation();
+    const place = async (title: string, visibility: 'public' | 'private', depth: number) => {
+      const essay = await makeEssay(harness.pool, title, visibility, 'Text.');
+      const role = title.startsWith('Appendix') ? 'appendix' : 'body';
+      await addSection(harness.pool, id, essay.id, { depth, role });
+    };
+    await place('Hidden Chapter', 'private', 0);
+    await place('Open Section', 'public', 1);
+    await place('Appendix Hidden', 'private', 0);
+    await place('Appendix Open Section', 'public', 1);
+
+    const one = await assemble(id, ANONYMOUS, { chapterId: second });
+    expect(one.markdown).toContain('Second Chapter');
+    expect(one.markdown).not.toContain('Open Section');
+    const without = await assemble(id, ANONYMOUS, { sectionsOff: new Set([appendix]) });
+    expect(without.markdown).not.toContain('Appendix A Detail');
+    expect(without.markdown).toContain('Appendix Open Section');
   });
 
   it('does not say whether a chapter the audience cannot see exists', async () => {
@@ -377,6 +406,11 @@ describe.skipIf(!available)('front and back matter', () => {
         [person],
       );
       expect(mention).not.toBeNull();
+      // Its details are the author's words now, so the piece says so to them.
+      const [mark] = await listOpenMarks(harness.pool, admin);
+      expect(mark).toMatchObject({ itemId: last.itemId, kind: 'come-back' });
+      expect(mark!.note).toContain('still private (2)');
+      expect(mark!.note).toContain('Ana Popescu');
       expect((await assemble(id, ANONYMOUS)).markdown).not.toContain('Key Figures');
     });
 

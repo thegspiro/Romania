@@ -316,16 +316,21 @@
    * word processor does. Touching a paragraph gap joins the two paragraphs.
    */
   function wholeCodes(transaction) {
-    if (!transaction.docChanged || !transaction.isUserEvent('delete')) return transaction;
+    if (!transaction.docChanged) return transaction;
+    var deleting = transaction.isUserEvent('delete');
+    if (!deleting && !transaction.isUserEvent('input')) return transaction;
     var state = transaction.startState;
     var head = state.selection.main.head;
     var cuts = [];
-    var only = true;
+    // What is typed or pasted over a selection takes the place of the cut.
+    var typed = null;
     transaction.changes.iterChanges(function (from, to, _a, _b, inserted) {
-      if (inserted.length > 0) only = false;
+      if (inserted.length > 0) typed = { at: from, text: inserted };
       cuts.push({ from: from, to: to });
     });
-    if (!only) return transaction;
+    if (deleting ? typed !== null : cuts.length !== 1 || cuts[0].from === cuts[0].to) {
+      return transaction;
+    }
 
     var extra = [];
     var caret = null;
@@ -336,7 +341,7 @@
         var covers = cut.from <= token.from && cut.to >= token.to;
         if (!overlaps || covers) return;
 
-        if (token.type === 'gap') {
+        if (token.type === 'gap' && deleting) {
           extra.push({ from: token.from, to: token.to });
           if (head > token.from && head < token.to) {
             // An emptied paragraph between two others: take it away, and leave
@@ -381,12 +386,20 @@
         if (last && cut.from <= last.to) last.to = Math.max(last.to, cut.to);
         else merged.push({ from: cut.from, to: cut.to });
       });
+    if (typed) {
+      merged.forEach(function (cut) {
+        if (cut.from <= typed.at && typed.at <= cut.to && typed.text) {
+          cut.insert = typed.text;
+          typed.text = null;
+        }
+      });
+    }
     var changes = state.changes(merged);
     return [
       {
         changes: changes,
-        selection: { anchor: changes.mapPos(cuts[0].from) },
-        userEvent: 'delete',
+        selection: { anchor: changes.mapPos(cuts[0].from, typed ? 1 : -1) },
+        userEvent: deleting ? 'delete' : 'input',
         scrollIntoView: true,
       },
     ];
@@ -859,9 +872,18 @@
     highlight();
   }
 
+  /** Footnote `number`, with every source in it. */
   function footnote(number) {
-    return view.state.field(page).tokens.find(function (token) {
+    var parts = view.state.field(page).tokens.filter(function (token) {
       return (token.type === 'cite' || token.type === 'note') && token.number === number;
+    });
+    if (parts.length < 2) return parts[0];
+    // A private mark between two citations keeps them apart in the text. They
+    // are still one note on the page.
+    return Object.assign({}, parts[0], {
+      items: parts.flatMap(function (token) {
+        return token.items || [];
+      }),
     });
   }
 
@@ -1005,10 +1027,11 @@
     });
   }
 
-  function findMark(code) {
-    return openMarkTokens().find(function (token) {
+  /** A copied passage carries its mark's code, so `copy` says which one. */
+  function findMark(code, copy) {
+    return openMarkTokens().filter(function (token) {
       return token.code === code;
-    });
+    })[copy || 0];
   }
 
   function saveNote(code, note) {
@@ -1074,10 +1097,13 @@
       return;
     }
     var text = view.state.doc.toString();
+    var copies = {};
     var marks = openMarkTokens().map(function (token) {
+      copies[token.code] = (copies[token.code] || 0) + 1;
       return {
         kind: token.kind,
         code: token.code,
+        copy: copies[token.code] - 1,
         context: kit.markContext(text, token.from),
         note: markNotes[token.code] || '',
       };
@@ -1128,7 +1154,7 @@
       if (item.kind === 'source-needed') {
         actions.appendChild(
           markAction('Choose a source', about, function () {
-            var token = findMark(item.code);
+            var token = findMark(item.code, item.copy);
             if (!token) return;
             view.dispatch({
               selection: { anchor: token.from, head: token.to },
@@ -1142,7 +1168,7 @@
       }
       actions.appendChild(
         markAction('Go to', about, function () {
-          var token = findMark(item.code);
+          var token = findMark(item.code, item.copy);
           if (!token) return;
           view.dispatch({
             effects: kit.EditorView.scrollIntoView(token.from, { y: 'center' }),
@@ -1153,7 +1179,7 @@
       );
       actions.appendChild(
         markAction('Done', about, function () {
-          var token = findMark(item.code);
+          var token = findMark(item.code, item.copy);
           if (token) removeMark(token);
         }),
       );

@@ -57,12 +57,17 @@ function singleQuotes(text: string): string {
     .replace(/"/g, '’');
 }
 
+/** Two whole numbers of one kind, Arabic or Roman. */
+const FACING = /^(?=\d+\s*[-–]\s*\d+$|[ivxlcdm]+\s*[-–]\s*[ivxlcdm]+$)(\w+)\s*[-–]\s*(\w+)$/i;
+
 /** "45", or "45-46" for a passage that runs over the page. */
 export function pageRange(first: string, last: string): string {
   if (first === '' || last === '') return '';
   if (first === last) return first;
   // A scan of two facing pages is one page here, labelled "198–199".
-  const from = first.split(/[-–]/)[0]!.trim();
-  const to = last.split(/[-–]/).at(-1)!.trim();
-  return `${from}-${to}`;
+  // "A-12" is one number with a dash in it.
+  const from = FACING.exec(first)?.[1] ?? first;
+  const to = FACING.exec(last)?.[2] ?? last;
+  // Another plain dash would leave nobody able to say where the range is.
+  return `${from}${/[-–]/.test(from + to) ? ' to ' : '-'}${to}`;
 }

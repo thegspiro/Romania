@@ -198,6 +198,14 @@ describe('carryUneditedCsl', () => {
     publisher: 'P',
   };
 
+  it('takes a comma after a single name for a surname', () => {
+    const record = { id: 'x', type: 'book', title: 'T', author: [{ literal: 'Ionescu' }] };
+    const save = (typed: string) =>
+      carryUneditedCsl({ ...record, author: parseCreators(typed) }, record).author;
+    expect(save('Ionescu,')).toEqual([{ family: 'Ionescu' }]);
+    expect(save('Ionescu')).toEqual([{ literal: 'Ionescu' }]);
+  });
+
   it('reads every part of a name back', () => {
     expect(stored.author?.[0]).toMatchObject({ 'non-dropping-particle': 'de' });
     expect(stored.author?.[1]).toMatchObject({ suffix: 'Jr.' });

@@ -93,7 +93,9 @@ export async function runFinalCheck(
 ): Promise<FinalCheck> {
   if (!isAdmin(viewer)) throw new TypeError('The final check is for the author only.');
 
-  const sections = printedSections(await listSections(db, manuscript.id, viewer));
+  // The author's own outline has every section, so it is also its own shape.
+  const outline = await listSections(db, manuscript.id, viewer);
+  const sections = printedSections(outline, outline);
   const bodies = await readBodies(
     db,
     sections.map((section) => section.itemId),
