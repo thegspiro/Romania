@@ -15,7 +15,11 @@ import {
 } from './helpers.js';
 import { execute, queryOne } from '../../src/db/pool.js';
 import { findSourceById, listSources } from '../../src/content/sources.js';
-import { adminViewer } from '../../src/content/visibility.js';
+import { searchAllEntities } from '../../src/content/entities.js';
+import { listUsesOfSource } from '../../src/content/mentions.js';
+import { searchCorpus } from '../../src/content/search.js';
+import { adminViewer, ANONYMOUS } from '../../src/content/visibility.js';
+import { makeEntity, makeEssay } from './fixtures.js';
 
 const available = await databaseAvailable();
 
@@ -228,6 +232,90 @@ describe.skipIf(!available)('sources', () => {
     ).toBe(1);
   });
 
+  describe('finding a source by its citation', () => {
+    const viewer = (): ReturnType<typeof adminViewer> => adminViewer(harness.userId);
+
+    async function found(search: string): Promise<string[]> {
+      return (await listSources(harness.pool, viewer(), { search })).items.map((s) => s.title);
+    }
+
+    beforeEach(async () => {
+      await create({
+        title: 'Communist Terror in Romania',
+        authors: 'Deletant, Dennis',
+        issued: '1999',
+        doi: '10.1000/terror.1999',
+      });
+      await create({
+        title: 'Stalinism for All Seasons',
+        authors: 'Tismăneanu, Vladimir',
+        editors: 'Popescu, Ana',
+        issued: '2003-12-01',
+        note: 'Borrowed from a colleague',
+      });
+    });
+
+    it('matches authors, editors, years and DOIs in the list, the search and the picker', async () => {
+      const cases: [string, string][] = [
+        ['Deletant', 'Communist Terror in Romania'],
+        ['Deletant, Dennis', 'Communist Terror in Romania'],
+        ['1999 deletant', 'Communist Terror in Romania'],
+        ['terror deletant', 'Communist Terror in Romania'],
+        ['https://doi.org/10.1000/terror.1999', 'Communist Terror in Romania'],
+        ['tismaneanu', 'Stalinism for All Seasons'],
+        ['popescu', 'Stalinism for All Seasons'],
+        ['2003', 'Stalinism for All Seasons'],
+      ];
+      for (const [query, title] of cases) {
+        expect(await found(query), query).toEqual([title]);
+
+        const corpus = await searchCorpus(harness.pool, viewer(), query);
+        expect(corpus.approximate, query).toBe(false);
+        expect(
+          corpus.hits.map((hit) => hit.title),
+          query,
+        ).toEqual([title]);
+
+        const picked = await searchAllEntities(harness.pool, viewer(), query, ['source']);
+        expect(
+          picked.map((item) => item.title),
+          query,
+        ).toEqual([title]);
+      }
+    });
+
+    it('needs every word to match, and does not read a field name as a name', async () => {
+      expect(await found('deletant 2003')).toEqual([]);
+      expect(await found('family')).toEqual([]);
+      // The month of a date is not its year.
+      expect(await found('12')).toEqual([]);
+    });
+
+    it('does not offer a neighbouring year as a near miss', async () => {
+      expect((await searchCorpus(harness.pool, viewer(), '1998')).hits).toEqual([]);
+    });
+
+    it('says who wrote a match, since that may be what matched', async () => {
+      const [hit] = (await searchCorpus(harness.pool, viewer(), 'deletant')).hits;
+      expect(hit?.byline).toBe('Deletant, 1999');
+      const [picked] = await searchAllEntities(harness.pool, viewer(), 'deletant', ['source']);
+      expect(picked?.byline).toBe('Deletant, 1999');
+      const page = await getPage(harness, '/admin/search?q=deletant', admin);
+      expect(page.body).toContain('Deletant, 1999');
+    });
+
+    it('tells a visitor nothing about a private source or a private note', async () => {
+      expect((await listSources(harness.pool, ANONYMOUS, { search: 'deletant' })).total).toBe(0);
+      await create({
+        title: 'A Published Book',
+        visibility: 'public',
+        note: 'Lent by an informant',
+      });
+      expect((await listSources(harness.pool, ANONYMOUS, { search: 'informant' })).total).toBe(0);
+      expect((await listSources(harness.pool, ANONYMOUS, { search: 'published' })).total).toBe(1);
+    });
+  });
+
   it('deletes a source that nothing cites', async () => {
     const id = await create({ title: 'Disposable' });
     const editPage = await getPage(harness, `/admin/sources/${id}/edit`, admin);
@@ -263,6 +351,71 @@ describe.skipIf(!available)('sources', () => {
     expect(
       await findSourceById(harness.pool, sourceId, adminViewer(harness.userId)),
     ).not.toBeNull();
+  });
+
+  it('refuses to delete a source the text links to, and says where', async () => {
+    const sourceId = await create({ title: 'Linked Source' });
+    await makeEssay(harness.pool, 'A Chapter', 'private', 'See [[source:linked-source]].');
+
+    const edit = `/admin/sources/${sourceId}/edit`;
+    const { csrf } = await getPage(harness, edit, admin);
+    const result = await postForm(harness, `/admin/sources/${sourceId}/delete`, admin, {
+      _csrf: csrf,
+    });
+    expect(result.statusCode).toBe(302);
+    expect(result.location).toBe(`${edit}?msg=source_cited`);
+
+    const page = await getPage(harness, `${edit}?msg=source_cited`, admin);
+    expect(page.body).toContain('it was not deleted');
+    expect(page.body).toContain('href="/essays/a-chapter#p1"');
+    expect(page.body).toContain('linked, not cited');
+  });
+
+  it('lists each place a source is used, with a link that opens', async () => {
+    const id = await create({ title: 'Used Source', visibility: 'public' });
+    const cite = (page: string): string => `Text[[cite:used-source${page}]].`;
+    await makeEssay(
+      harness.pool,
+      'Chapter One',
+      'public',
+      `No source here.\n\n${cite('|45-47')}\n\n${cite('')} And [[source:used-source|the book]].`,
+    );
+    await makeEntity(harness.pool, 'person', 'Ana Popescu', 'public', {
+      biography: `Born in Iași.\n\n${cite('|f. 12')}`,
+    });
+    await makeEssay(harness.pool, 'Hidden Chapter', 'private', cite('|99'));
+
+    const uses = await listUsesOfSource(harness.pool, { id, slug: 'used-source' }, ANONYMOUS);
+    expect(uses.map((use) => [use.title, use.places])).toEqual([
+      [
+        'Ana Popescu',
+        [{ locator: 'f. 12', cited: true, blockIndex: 2, href: '/people/ana-popescu#p2' }],
+      ],
+      [
+        'Chapter One',
+        [
+          { locator: '45-47', cited: true, blockIndex: 2, href: '/essays/chapter-one#p2' },
+          { locator: null, cited: true, blockIndex: 3, href: '/essays/chapter-one#p3' },
+          { locator: null, cited: false, blockIndex: 3, href: '/essays/chapter-one#p3' },
+        ],
+      ],
+    ]);
+
+    const visitor = await harness.app.inject({ method: 'GET', url: '/sources/used-source' });
+    expect(visitor.body).toContain('cites 45-47');
+    expect(visitor.body).not.toContain('Hidden Chapter');
+    expect(visitor.body).not.toContain('hidden-chapter');
+
+    // Every address in the list is a page, and the paragraph is on it.
+    for (const { href } of uses.flatMap((use) => use.places)) {
+      const [path, anchor] = href.split('#');
+      const page = await harness.app.inject({ method: 'GET', url: path! });
+      expect(page.statusCode, href).toBe(200);
+      expect(page.body, href).toContain(`id="${anchor!}"`);
+    }
+
+    const editor = await getPage(harness, `/admin/sources/${id}/edit`, admin);
+    expect(editor.body).toContain('Hidden Chapter');
   });
 
   it('shows only citing items the viewer may see', async () => {

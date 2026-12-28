@@ -1,0 +1,36 @@
+{#
+  Where a source is used, and at which paragraph.
+
+  `uses` is already visibility-filtered by `listUsesOfSource`, so a private
+  essay never reaches this template for a visitor.
+#}
+<section class="cited-by">
+  <h2>Cited by</h2>
+  {% if uses.length == 0 %}
+    <p class="empty">Not cited anywhere yet.</p>
+  {% else %}
+    <ul class="mention-list">
+      {% for item in uses %}
+        <li>
+          <a href="{{ item.href }}">{{ item.title }}</a>
+          <span class="muted small">{{ item.kind }}</span>
+          {% if isAdmin and item.visibility != 'public' %}
+            <span class="badge badge-private">Private</span>
+          {% endif %}
+          {% if item.places.length > 0 %}
+            <ul class="cited-places">
+              {% for place in item.places %}
+                <li>
+                  <a href="{{ place.href }}">{% if place.blockIndex %}Paragraph {{ place.blockIndex }}{% else %}In the text{% endif %}</a>
+                  <span class="muted">
+                    {%- if not place.cited %}linked, not cited{% elif place.locator %}cites {{ place.locator }}{% else %}cited without a page{% endif -%}
+                  </span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>

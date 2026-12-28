@@ -100,6 +100,10 @@ mention is exactly as visible as the item whose prose contains it.
 Backlink reads filter on the **citing** item. A private essay naming a public
 person must not surface on that person's public page.
 
+`listUsesOfSource` is the "Cited by" list. The projections say which items use a
+source; the paragraphs are read from the prose when asked, through
+`blockAnchorsFor`, so `citation` needs no anchor column.
+
 A `mention` also records `block_index`: which top-level block of the citing
 prose the reference sat in, so a backlink lands on the paragraph rather than
 the top of the page. It is part of the same projection — computed by
@@ -456,6 +460,12 @@ terms shorter than three characters, and `utf8mb4_0900_ai_ci` already makes
   result and the page says so. Near-misses presented as matches are how the
   wrong person ends up in a footnote, so that flag is not decoration -- do not
   drop it, and do not let the fallback run when the strict pass had hits.
+
+**What finds a source is one list.** `src/content/source-search.ts` names the
+authors, years and identifiers inside `csl_json`, and the source list, the
+corpus search and the editor's picker all read it. Its JSON is collated like the
+text columns, or accents would matter there and nowhere else. The CSL `note` is
+not on it: that field is private, and a search is a way to read it.
 
 Snippets are returned as `{ text, match }` segments rather than markup, so
 highlighting never needs `| safe`.

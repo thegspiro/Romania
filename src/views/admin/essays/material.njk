@@ -121,7 +121,7 @@
             <input type="hidden" name="returnTo" value="/admin/essays/{{ essay.id }}/edit" />
             <label>Source
               <input type="text" name="sourceSlug" list="claim-sources-{{ claim.code }}" autocomplete="off"
-                     placeholder="Start typing its title" required data-slug-picker="source" />
+                     placeholder="Title, author or year" required data-slug-picker="source" />
             </label>
             <datalist id="claim-sources-{{ claim.code }}"></datalist>
             <label>Position

@@ -63,7 +63,7 @@
         <p class="field">
           <label for="sourceSlug">Source</label>
           <input type="text" id="sourceSlug" name="sourceSlug" value="{{ slug }}" list="sourceSlug-options"
-                 autocomplete="off" placeholder="Start typing its title" data-slug-picker="source" />
+                 autocomplete="off" placeholder="Title, author or year" data-slug-picker="source" />
           <datalist id="sourceSlug-options"></datalist>
           {% if suggested %}<span class="hint">“{{ suggested.title }}” has the same title. Check that it is the same work.</span>{% endif %}
         </p>

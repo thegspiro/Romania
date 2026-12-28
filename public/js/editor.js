@@ -175,7 +175,10 @@
 
       var meta = document.createElement('span');
       meta.className = 'reference-meta';
-      meta.textContent = item.kind + (item.visibility === 'public' ? '' : ' · private');
+      meta.textContent =
+        item.kind +
+        (item.byline ? ' · ' + item.byline : '') +
+        (item.visibility === 'public' ? '' : ' · private');
 
       button.appendChild(title);
       button.appendChild(meta);
@@ -663,7 +666,10 @@
             // The value is the slug, because that is what the field stores.
             option.value = item.slug;
             // textContent, not markup: titles are author-supplied data.
-            option.label = item.title + (item.visibility === 'public' ? '' : ' · private');
+            option.label =
+              item.title +
+              (item.byline ? ' · ' + item.byline : '') +
+              (item.visibility === 'public' ? '' : ' · private');
             datalist.appendChild(option);
           });
         })

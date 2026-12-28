@@ -23,7 +23,13 @@ import {
   type Pool,
   type PoolConnection,
 } from '../db/pool.js';
-import { ANONYMOUS, canView, visibilityFilter, type Viewer } from './visibility.js';
+import {
+  ANONYMOUS,
+  canView,
+  visibilityFilter,
+  type Viewer,
+  type Visibility,
+} from './visibility.js';
 import { blockAnchorsFor, WITHHELD_LABEL } from './markdown.js';
 import { rebuildClaimPlaces } from './claims.js';
 import { rebuildMarks } from './writing-marks.js';
@@ -365,6 +371,98 @@ export async function listMentionsFrom(
     occurrences: Number(row.occurrences),
     blockIndex: null,
   }));
+}
+
+/** One place in an item's prose where a source is used. */
+export interface SourceUsePlace {
+  /** The page or folio given, or null when none was. */
+  locator: string | null;
+  /** False for a link to the source's own page, which is not a footnote. */
+  cited: boolean;
+  blockIndex: number | null;
+  href: string;
+}
+
+export interface SourceUse {
+  id: number;
+  kind: string;
+  slug: string;
+  title: string;
+  visibility: Visibility;
+  href: string;
+  places: SourceUsePlace[];
+}
+
+/**
+ * Every item that cites or links to a source, and where in it.
+ *
+ * Restricted to what the viewer may see, on the *citing* item: a private essay
+ * citing a public source must not appear on that source's public page.
+ *
+ * The projections say which items; the paragraphs are read from the prose, in
+ * the numbering the page itself uses. An item whose prose no longer names the
+ * source is still listed, with no places, because its row still holds.
+ */
+export async function listUsesOfSource(
+  db: Pool | PoolConnection,
+  source: { id: number; slug: string },
+  viewer: Viewer,
+): Promise<SourceUse[]> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const proseColumns = PROSE_SOURCES.map(({ table, column }) => `${table}.${column}`);
+  const rows = await queryRows<
+    RowDataPacket & {
+      id: number;
+      kind: string;
+      slug: string;
+      title: string;
+      visibility: Visibility;
+      prose: string | null;
+    }
+  >(
+    db,
+    `SELECT ci.id, ci.kind, ci.slug, ci.title, ci.visibility,
+            COALESCE(${proseColumns.join(', ')}) AS prose
+       FROM content_item ci
+       ${PROSE_SOURCES.map(
+         ({ table }) => `LEFT JOIN ${table} ON ${table}.content_item_id = ci.id`,
+       ).join('\n       ')}
+      WHERE ci.id IN (SELECT citing_item_id FROM citation WHERE source_item_id = ?
+                       UNION
+                      SELECT from_item_id FROM mention WHERE to_item_id = ?)
+        AND ${visible.sql}
+      ORDER BY ci.title ASC, ci.id ASC`,
+    [source.id, source.id, ...visible.params],
+  );
+
+  return rows.map((row) => {
+    const prose = row.prose ?? '';
+    const references = parseReferences(prose).filter(
+      (reference) => targetKind(reference.kind) === 'source' && reference.slug === source.slug,
+    );
+    const anchors = blockAnchorsFor(
+      prose,
+      references.map((reference) => reference.index),
+    );
+    return {
+      id: row.id,
+      kind: row.kind,
+      slug: row.slug,
+      title: row.title,
+      visibility: row.visibility,
+      href: referenceHref(row.kind, row.slug),
+      places: references.map((reference, position) => {
+        const cited = reference.kind === 'cite';
+        const blockIndex = anchors[position] ?? null;
+        return {
+          locator: cited ? (reference.argument ?? null) : null,
+          cited,
+          blockIndex,
+          href: backlinkHref(row.kind, row.slug, blockIndex),
+        };
+      }),
+    };
+  });
 }
 
 /**

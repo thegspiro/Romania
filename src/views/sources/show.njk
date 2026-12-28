@@ -107,18 +107,8 @@
       </dl>
     </section>
 
-    {% if citedBy.length > 0 %}
-      <section>
-        <h2>Cited by</h2>
-        <ul class="item-list">
-          {% for item in citedBy %}
-            <li>
-              <a href="/{{ item.kind }}s/{{ item.slug }}">{{ item.title }}</a>
-              {% if item.locator %}<span class="muted">({{ item.locator }})</span>{% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
+    {% if uses.length > 0 %}
+      {% include "partials/cited-by.njk" %}
     {% endif %}
 
     {% if isAdmin %}

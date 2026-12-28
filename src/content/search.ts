@@ -45,6 +45,8 @@ import {
 import { maskMarks } from './marks.js';
 import { resolveTargets } from './mentions.js';
 import { GOVERNMENT_SEARCH_COLUMNS } from './government-records.js';
+import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
+import { sourceCitationColumns } from './source-search.js';
 import { isAdmin, visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { searchableProse } from './writing-marks.js';
 
@@ -87,6 +89,8 @@ export interface SearchHit {
   kind: SearchKind;
   slug: string;
   title: string;
+  /** Who wrote a source and when, or null for any other kind. */
+  byline: string | null;
   visibility: Visibility;
   /**
    * 4 = the title is exactly the query, 3 = the title contains every word,
@@ -124,6 +128,12 @@ const MAX_WORDS = 8;
 const MAX_WORD_LENGTH = 100;
 const SNIPPET_LENGTH = 260;
 
+function tidyWord(word: string): string {
+  return word
+    .replace(/[,;]+$/, '')
+    .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:)(?=10\.)/i, '');
+}
+
 /**
  * Splits a raw query into the terms that must all appear.
  *
@@ -140,6 +150,9 @@ const SNIPPET_LENGTH = 260;
  * An unterminated quote is treated as if closed at the end of the input,
  * because the alternative is a search box that silently does nothing while
  * the operator is still typing.
+ *
+ * A bare word loses a comma at its end, so "Deletant, Dennis" finds the author,
+ * and a pasted DOI loses the web address in front of it.
  */
 export function parseSearchQuery(raw: string): string[] {
   const terms: string[] = [];
@@ -148,7 +161,7 @@ export function parseSearchQuery(raw: string): string[] {
   for (const match of raw.trim().matchAll(pattern)) {
     const quoted = match[1];
     const bare = match[2];
-    const term = (quoted ?? bare ?? '').trim();
+    const term = (quoted ?? tidyWord(bare ?? '')).trim();
     if (term === '') continue;
     terms.push(term.length > MAX_WORD_LENGTH ? term.slice(0, MAX_WORD_LENGTH) : term);
   }
@@ -185,10 +198,11 @@ export function escapeLike(term: string): string {
  * still misses, and that is the honest limit of doing this without an index:
  * good enough to rescue a misremembered ending, not a substitute for a real
  * engine. Anything shorter than four characters is left alone, because a
- * two-character prefix matches most of the corpus.
+ * two-character prefix matches most of the corpus. So is a number: 1989 is not
+ * a misspelling of 1984.
  */
 export function relaxTerm(term: string): string | null {
-  if (term.length < 4) return null;
+  if (term.length < 4 || /^\d+$/.test(term)) return null;
   const keep = Math.max(3, Math.ceil(term.length * 0.7));
   if (keep >= term.length) return null;
   return term.slice(0, keep);
@@ -268,6 +282,7 @@ const SOURCES: Readonly<Record<SearchKind, KindSource>> = Object.freeze({
       'd.archive_location',
       'd.call_number',
       'd.notes',
+      ...sourceCitationColumns('d'),
       ...GOVERNMENT_SEARCH_COLUMNS.map((column) => `g.${column}`),
     ],
     proseColumn: null,
@@ -519,6 +534,7 @@ async function attachSnippets(
   words: readonly string[],
 ): Promise<SearchHit[]> {
   const prose = await readProse(db, rows);
+  const bylines = await readBylines(db, rows);
 
   // One resolution for the whole page: every reference in every snippet
   // source, looked up together.
@@ -548,12 +564,38 @@ async function attachSnippets(
       kind,
       slug: row.slug,
       title: row.title,
+      byline: bylines.get(Number(row.id)) ?? null,
       visibility: row.visibility as Visibility,
       weight: Number(row.weight),
       snippet: snippet === null || snippet.segments.length === 0 ? null : snippet,
       updatedAt: row.updated_at,
     };
   });
+}
+
+/** The author and year of each source on the page, since either may be what matched. */
+async function readBylines(
+  db: Pool | PoolConnection,
+  rows: readonly HitRow[],
+): Promise<Map<number, string>> {
+  const ids = rows.filter((row) => row.kind === 'source').map((row) => Number(row.id));
+  if (ids.length === 0) return new Map();
+  const found = await queryRows<
+    RowDataPacket & { content_item_id: number; csl_json: unknown; issued_year: number | null }
+  >(
+    db,
+    `SELECT content_item_id, csl_json, issued_year FROM source_detail
+      WHERE content_item_id IN (${ids.map(() => '?').join(', ')})`,
+    ids,
+  );
+  return new Map(
+    found
+      .map((row): [number, string] => [
+        Number(row.content_item_id),
+        sourceByline(parseStoredCslItem(row.csl_json), row.issued_year),
+      ])
+      .filter(([, byline]) => byline !== ''),
+  );
 }
 
 async function readProse(

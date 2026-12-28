@@ -118,11 +118,11 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   },
   source_cited: {
     kind: 'error',
-    text: 'That source is still cited by other items, so it was not deleted. Remove the citations first.',
+    text: 'This source is still cited or linked in your text, so it was not deleted. “Cited by” below lists each place.',
   },
   source_claimed: {
     kind: 'error',
-    text: 'That source is recorded on one of your claims, so it was not deleted. Remove it from the claim first.',
+    text: 'This source is recorded on one of your claims, so it was not deleted. Remove it from the claim first; “Your claims” below lists them.',
   },
   claim_saved: { kind: 'success', text: 'Claim saved.' },
   claim_deleted: { kind: 'success', text: 'Claim deleted.' },

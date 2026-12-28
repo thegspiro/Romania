@@ -10,7 +10,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { notFound } from '../http/errors.js';
-import { findSourceBySlug, listCitingItems, listSources } from '../content/sources.js';
+import { listUsesOfSource } from '../content/mentions.js';
+import { findSourceBySlug, listSources } from '../content/sources.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
 import { naraLocation } from '../content/government-records.js';
 import { creatorSummary, sourceTypeLabel } from '../citations/csl.js';
@@ -67,7 +68,7 @@ export function registerPublicRoutes(app: FastifyInstance, context: AppContext):
     // src/http/errors.ts.
     if (source === null) throw notFound(`source ${slug}`);
 
-    const citedBy = await listCitingItems(pool, source.id, request.viewer);
+    const uses = await listUsesOfSource(pool, source, request.viewer);
 
     return renderPage(
       config,
@@ -80,7 +81,7 @@ export function registerPublicRoutes(app: FastifyInstance, context: AppContext):
         bibliographyEntry: renderBibliographyEntry(source.citableCsl),
         note: renderNote(source.citableCsl),
         naraLocation: source.government === null ? null : naraLocation(source.government),
-        citedBy,
+        uses,
         canonicalUrl: `${config.PUBLIC_BASE_URL}/sources/${encodeURIComponent(source.slug)}`,
       },
       { noindex: source.noindex || source.visibility !== 'public' },
