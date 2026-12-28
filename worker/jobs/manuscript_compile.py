@@ -63,6 +63,7 @@ PDF_LAYOUTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "editing": ("top=1in,bottom=1in,left=1in,right=2.5in", ("base.tex", "editing.tex")),
 }
 
+NOTE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "notes.lua"
 IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"
 
 # Formats that carry the pictures themselves. A .tex or .md file is text and
@@ -244,6 +245,8 @@ def _compile(
             f"--to={writer}",
             f"--output={output}",
             "--standalone",
+            # Before the citations are numbered.
+            f"--lua-filter={NOTE_FILTER}",
             "--citeproc",
             f"--csl={_style_path()}",
             "--resource-path",
