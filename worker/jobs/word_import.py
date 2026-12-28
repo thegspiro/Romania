@@ -389,7 +389,8 @@ CITED_AFTER = re.compile(
 CURLY_MARKS = re.compile(r"[„“”«»]")
 # What an opening mark follows, looking past the asterisks of any emphasis.
 BEFORE_OPENING = re.compile(r"(?:^|[\s(\[„“«‘—–-])\**$")
-AFTER_CLOSING = re.compile(r"\**(?:$|[\s.,;:!?)\]" + HELD + "])")
+# Not three dots: “... and then” begins in the middle of a sentence.
+AFTER_CLOSING = re.compile(r"\**(?!\s?\.\s?\.)(?:$|[\s.,;:!?)\]" + HELD + "])")
 ANYTHING = re.compile(r".+", re.DOTALL)
 
 
