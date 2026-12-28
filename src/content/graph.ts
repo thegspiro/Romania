@@ -328,6 +328,48 @@ export async function buildGraph(
   return { centre: centre.id, year, nodes: [...nodes.values()], edges: kept, truncated };
 }
 
+/**
+ * What one piece of writing covers: the items it names, the ones that name it,
+ * and how those are connected to each other.
+ *
+ * The second hop is walked for its edges only. An item the text does not name
+ * is not part of what the text covers, however well connected it is.
+ */
+export async function buildWritingGraph(
+  db: Pool | PoolConnection,
+  essay: { id: number; slug: string; title: string },
+  viewer: Viewer,
+): Promise<Graph> {
+  const walked = await buildGraph(db, { ...essay, kind: 'essay' }, viewer, 2);
+  const nodes = walked.nodes.filter((node) => node.distance <= 1);
+  const covered = new Set(nodes.map((node) => node.id));
+  return {
+    ...walked,
+    nodes,
+    edges: walked.edges.filter((edge) => covered.has(edge.source) && covered.has(edge.target)),
+    // Running out of room on the second hop leaves nothing out of this graph.
+    truncated: walked.truncated && nodes.length >= MAX_NODES,
+  };
+}
+
+/** The recorded relationships in a graph as text, for a page without the drawing. */
+export function statedRelationships(graph: Graph): ConnectionHop[] {
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  return graph.edges
+    .filter((edge) => edge.relation === 'asserted')
+    .flatMap((edge) => {
+      const from = nodes.get(edge.source);
+      const to = nodes.get(edge.target);
+      return from === undefined || to === undefined
+        ? []
+        : [{ from, to, label: edge.display, relation: edge.relation }];
+    })
+    .sort(
+      (left, right) =>
+        byText(left.from.title, right.from.title) || byText(left.to.title, right.to.title),
+    );
+}
+
 // --- Two hops out ----------------------------------------------------------
 
 /**

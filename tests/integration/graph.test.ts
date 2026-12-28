@@ -1053,6 +1053,102 @@ describe.skipIf(!available)('relational browsing', () => {
     });
   });
 
+  describe('the graph of a chapter', () => {
+    /** A chapter naming two connected people, one of whom knows a third. */
+    async function chapter(visibility: 'public' | 'private' = 'public'): Promise<void> {
+      const ids: number[] = [];
+      for (const name of ['Person One', 'Person Two', 'Person Three']) {
+        ids.push(
+          await makeEntity(harness.pool, 'person', name, 'public', {
+            biography: name === 'Person One' ? 'Born.[[cite:their-book]]' : '',
+          }),
+        );
+      }
+      for (const [from, to] of [
+        [ids[0]!, ids[1]!],
+        [ids[1]!, ids[2]!],
+      ] as const) {
+        await createRelationship(harness.pool, {
+          fromItemId: from,
+          toItemId: to,
+          predicateId: associatedWith,
+          note: '',
+          visibility,
+        });
+      }
+    }
+
+    const prose = 'First.\n\n[[person:person-one]] met [[person:person-two]].[[cite:my-book|7]]';
+
+    it('draws what the text names, how that is connected, and what it cites', async () => {
+      await makeSource(harness.pool, 'My Book', 'public');
+      await makeSource(harness.pool, 'Their Book', 'public');
+      await chapter();
+      await makeEssay(harness.pool, 'Chapter One', 'public', prose);
+
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/essays/chapter-one.json',
+      });
+      expect(response.statusCode).toBe(200);
+      const graph = response.json<DescribedGraph>();
+      // Neither the third person nor the other book is in the text.
+      expect(graph.nodes.map((node) => node.title).sort()).toEqual([
+        'Chapter One',
+        'My Book',
+        'Person One',
+        'Person Two',
+      ]);
+      // The other book is still named as the first person's own source.
+      expect(graph.nodes.find((node) => node.title === 'Person One')?.otherSources).toEqual([
+        { label: 'Ionescu, 1998: Their Book', href: '/sources/their-book', pages: [] },
+      ]);
+      expect(graph.edges.filter((edge) => edge.relation === 'asserted')).toHaveLength(1);
+      expect(graph.edges.find((edge) => edge.relation === 'cited')?.pages).toEqual(['7']);
+      expect(graph.edges.find((edge) => edge.relation === 'mentioned')?.href).toBe(
+        '/essays/chapter-one#p2',
+      );
+
+      const page = await harness.app.inject({ method: 'GET', url: '/essays/chapter-one' });
+      expect(page.body).toContain('data-graph-url="/graph/essays/chapter-one.json"');
+      expect(page.body).toContain('Relationships between them (1)');
+      expect(page.body).not.toContain('Network in year');
+      expect(page.body).not.toContain('Person Three');
+    });
+
+    it('keeps a private relationship and a private person from a visitor', async () => {
+      await makeSource(harness.pool, 'My Book', 'private');
+      await makeSource(harness.pool, 'Their Book', 'private');
+      await chapter('private');
+      await makeEntity(harness.pool, 'person', 'Hidden Person', 'private');
+      await makeEssay(
+        harness.pool,
+        'Chapter One',
+        'public',
+        `${prose} And [[person:hidden-person|somebody]].`,
+      );
+
+      for (const url of ['/graph/essays/chapter-one.json', '/essays/chapter-one']) {
+        const response = await harness.app.inject({ method: 'GET', url });
+        expect(response.statusCode).toBe(200);
+        expect(response.body).not.toMatch(/hidden.person|(my|their).book|Associated with/i);
+      }
+    });
+
+    it('answers 404 for a private chapter, and leaves the section off an empty one', async () => {
+      await makeEssay(harness.pool, 'Closed Chapter', 'private', 'Nothing.');
+      await makeEssay(harness.pool, 'Plain Chapter', 'public', 'Nothing.');
+
+      const closed = await harness.app.inject({
+        method: 'GET',
+        url: '/graph/essays/closed-chapter.json',
+      });
+      expect(closed.statusCode).toBe(404);
+      const plain = await harness.app.inject({ method: 'GET', url: '/essays/plain-chapter' });
+      expect(plain.body).not.toContain('relationship-graph');
+    });
+  });
+
   describe('the graph endpoint', () => {
     it('serves JSON for a public entity and 404s a private one', async () => {
       await makeEntity(harness.pool, 'person', 'Ion Antonescu', 'public');

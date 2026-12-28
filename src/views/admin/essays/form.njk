@@ -57,6 +57,8 @@
     <p class="muted">
       <a href="/admin/essays/{{ essay.id }}/revisions">History</a>
       — {{ revisionCount }} revision{{ 's' if revisionCount != 1 }}
+      · <a href="{{ essay.href }}#connections">Graph</a>
+      <span class="small">of the last saved version</span>
     </p>
   {% endif %}
 

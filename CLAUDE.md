@@ -157,7 +157,9 @@ each item. Nothing walks on through a source: everybody in one book would be
 joined by it, and "Connected through" would fill with them. It starts from nodes
 that are already filtered and applies the filter again to both ends of every
 read. `/graph/...json` serves the described graph, and the page lists the same
-sources as text for a reader without the script.
+sources as text for a reader without the script. A chapter's graph is
+`buildWritingGraph`: what the text names, with the second hop walked only for
+the edges between them.
 
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
