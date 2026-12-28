@@ -525,6 +525,24 @@ export function locateTimelineBlocks(markdown: string): TimelineBlockLocation[] 
   return blocks;
 }
 
+/** Where each block of code is, from the tokenizer, for text that must stay as typed. */
+export function codeBlockRanges(markdown: string): { start: number; end: number }[] {
+  const starts = [0];
+  for (let at = markdown.indexOf('\n'); at !== -1; at = markdown.indexOf('\n', at + 1)) {
+    starts.push(at + 1);
+  }
+  return renderer.parse(markdown, emptyEnvironment()).flatMap((token) =>
+    (token.type === 'fence' || token.type === 'code_block') && token.map !== null
+      ? [
+          {
+            start: starts[token.map[0]] ?? markdown.length,
+            end: starts[token.map[1]] ?? markdown.length,
+          },
+        ]
+      : [],
+  );
+}
+
 /**
  * The address of every image in a body, in document order.
  *
