@@ -13,6 +13,7 @@ installed, so check the output before believing a green run covered it.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import zipfile
 from dataclasses import replace
@@ -28,6 +29,12 @@ from worker.jobs.manuscript_compile import FORMATS, CompileError
 
 PANDOC = shutil.which("pandoc")
 requires_pandoc = pytest.mark.skipif(PANDOC is None, reason="pandoc is not installed")
+
+NOTE_CASES: dict[str, Any] = json.loads(
+    (Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "written-notes.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 DOCUMENT = """---
 title: "A Dissertation on Romania"
@@ -342,6 +349,25 @@ class TestEndToEnd:
         assert "see also 47" in notes
         assert "f. 12" in notes
         assert ": three." in body
+
+    @pytest.mark.parametrize("case", NOTE_CASES["cases"], ids=lambda case: case["name"])
+    def test_footnotes_read_as_they_do_on_the_web_page(
+        self, tmp_path: Path, case: dict[str, Any]
+    ) -> None:
+        # The web side of the same file is tests/unit/written-notes.test.ts.
+        stage(tmp_path, 41)
+        staging = tmp_path / "builds" / "41"
+        (staging / "references.json").write_text(
+            json.dumps(NOTE_CASES["references"]), encoding="utf-8"
+        )
+        (staging / "document.md").write_text(case["pandoc"] + "\n", encoding="utf-8")
+        stored = manuscript_compile._compile(make_config(tmp_path), 41, "html")
+        html = (tmp_path / stored["storage_key"]).read_text(encoding="utf-8")
+        printed = [
+            " ".join(re.sub(r"<[^>]+>", "", note).replace("↩︎", "").split())
+            for note in re.findall(r'<li id="fn\d+">(.*?)</li>', html, re.DOTALL)
+        ]
+        assert printed == case["notes"]
 
 
 @requires_pandoc

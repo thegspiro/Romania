@@ -292,13 +292,18 @@ describe.skipIf(!available)('sources', () => {
       cslType: 'book',
       authors: 'Ionescu, Maria',
       publisher: 'Humanitas',
+      publisherPlace: 'Bucharest',
       issued: '1998',
       visibility: 'public',
     });
 
     const response = await harness.app.inject({ method: 'GET', url: '/sources/the-hooligan-year' });
-    expect(response.body).toContain('Ionescu, Maria. <i>The Hooligan Year</i>. Humanitas, 1998.');
-    expect(response.body).toContain('Maria Ionescu, <i>The Hooligan Year</i> (Humanitas, 1998).');
+    expect(response.body).toContain(
+      'Ionescu, Maria. <i>The Hooligan Year</i>. Bucharest: Humanitas, 1998.',
+    );
+    expect(response.body).toContain(
+      'Maria Ionescu, <i>The Hooligan Year</i> (Bucharest: Humanitas, 1998).',
+    );
   });
 
   it('escapes a hostile title in the rendered page', async () => {

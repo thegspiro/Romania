@@ -61,7 +61,7 @@ visibility, tagging, search and the relationship graph are implemented once.
 > reconsider the design — that is the seam this model exists to protect.
 
 **Citations.** Sources are stored as CSL-JSON and rendered by citeproc against
-a vendored CSL style. **Never hand-write Chicago formatting.** Chicago has
+a vendored CSL style, the 17th edition of Chicago. **Never hand-write Chicago formatting.** Chicago has
 hundreds of edge cases; the style file already handles them.
 
 **Job queue.** A MySQL table claimed with `FOR UPDATE SKIP LOCKED`. No Redis.
@@ -74,6 +74,21 @@ Enqueue in the same transaction as the data that caused the job.
 [[person:ion-antonescu|Antonescu]]   a mention  -> link on the web, plain text in print
 [[cite:hooligan-year|45-47]]         a citation -> footnote on the web and in print
 ```
+
+A third form is a footnote in the author's own words, in Pandoc's own syntax:
+
+```
+^[See also [[cite:hooligan-year|45]].]       a note -> footnote everywhere
+```
+
+`noteEnd` in `references.ts` is the one definition of where a note ends; the
+renderer, the Pandoc rewrite and the snippets all call it. Written notes and
+citations share one numbering, a repeated citation takes Chicago's short form
+on the page as it does in print, and citations written side by side are one
+note. The page renders through citeproc-js and the document through Pandoc, so
+`tests/fixtures/written-notes.json` holds what **both** must print and both
+suites read it. Change how either renders a note and that file is where to
+start.
 
 `mention` and `citation` rows are **projections of the prose**, rebuilt
 wholesale by `rebuildReferences` in the same transaction as the save that

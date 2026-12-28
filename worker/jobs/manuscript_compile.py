@@ -48,9 +48,9 @@ FORMATS: dict[str, tuple[str, str, str]] = {
 # Vendored with the application, so citations render identically here and on
 # the web pages.
 CSL_STYLE = Path(__file__).resolve().parents[2] / "dist" / "citations" / "styles" / \
-    "chicago-notes-bibliography.csl"
+    "chicago-notes-bibliography-17th-edition.csl"
 CSL_STYLE_FALLBACK = Path(__file__).resolve().parents[2] / "src" / "citations" / "styles" / \
-    "chicago-notes-bibliography.csl"
+    "chicago-notes-bibliography-17th-edition.csl"
 
 
 IMAGE_FILTER = Path(__file__).resolve().parents[1] / "filters" / "images.lua"

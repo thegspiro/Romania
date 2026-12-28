@@ -23,6 +23,13 @@ declare module 'citeproc' {
     'author-only'?: boolean;
   }
 
+  /** A citation in place: its items, and the footnote it stands in. */
+  export interface Citation {
+    citationID: string;
+    citationItems: CitationItem[];
+    properties: { noteIndex: number };
+  }
+
   export interface Sys {
     retrieveLocale(language: string): string;
     retrieveItem(id: string): CslJsonItem;
@@ -47,6 +54,15 @@ declare module 'citeproc' {
     makeBibliography(): [BibliographyMeta, string[]] | false;
     /** Renders one citation cluster, e.g. the text of a footnote. */
     makeCitationCluster(items: CitationItem[]): string;
+    /**
+     * Processes every citation of a document in order, so later ones take the
+     * short form. Returns `[citationID, noteIndex, rendered]` per citation.
+     */
+    rebuildProcessorState(
+      citations: Citation[],
+      format: 'html' | 'text' | 'rtf',
+      uncited: string[],
+    ): [string, number, string][];
     opt: { development_extensions: Record<string, boolean> };
   }
 

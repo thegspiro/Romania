@@ -6,11 +6,16 @@ works offline and produces byte-identical output across deployments.
 
 | File | Upstream | License |
 | --- | --- | --- |
-| `chicago-notes-bibliography.csl` | [citation-style-language/styles](https://github.com/citation-style-language/styles) | CC BY-SA 3.0 |
+| `chicago-notes-bibliography-17th-edition.csl` | [citation-style-language/styles](https://github.com/citation-style-language/styles) | CC BY-SA 3.0 |
 | `locales-en-US.xml` | [citation-style-language/locales](https://github.com/citation-style-language/locales) | CC BY-SA 3.0 |
 
-The style currently vendored is **Chicago Manual of Style, 18th edition (notes
-and bibliography)**.
+The style currently vendored is **Chicago Manual of Style, 17th edition (notes
+and bibliography)**, the edition the dissertation follows. To move to the 18th,
+vendor upstream's `chicago-notes-bibliography.csl` instead and change the name
+in `src/citations/render.ts` and `worker/jobs/manuscript_compile.py` together:
+the web pages and the compiled documents must render through one style. The
+most visible difference is that the 17th gives a book's place of publication
+and the 18th does not.
 
 ## Updating
 
@@ -18,8 +23,8 @@ Do not hand-edit these files. Replace them from upstream:
 
 ```sh
 cd src/citations/styles
-curl -sSfL -o chicago-notes-bibliography.csl \
-  https://raw.githubusercontent.com/citation-style-language/styles/master/chicago-notes-bibliography.csl
+curl -sSfL -o chicago-notes-bibliography-17th-edition.csl \
+  https://raw.githubusercontent.com/citation-style-language/styles/master/chicago-notes-bibliography-17th-edition.csl
 curl -sSfL -o locales-en-US.xml \
   https://raw.githubusercontent.com/citation-style-language/locales/master/locales-en-US.xml
 ```

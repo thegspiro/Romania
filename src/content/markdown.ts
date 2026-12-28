@@ -20,8 +20,18 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { CslItem } from '../citations/csl.js';
-import { renderBibliography, renderNote } from '../citations/render.js';
-import { isReferenceKind, referenceHref, referenceKey, type ReferenceKind } from './references.js';
+import {
+  renderBibliography,
+  renderNoteSequence,
+  type CitationCluster,
+} from '../citations/render.js';
+import {
+  isReferenceKind,
+  noteEnd,
+  referenceHref,
+  referenceKey,
+  type ReferenceKind,
+} from './references.js';
 import {
   TIMELINE_BLOCK_INFO,
   parseTimelineDirective,
@@ -60,7 +70,10 @@ export interface RenderOptions {
 
 export interface RenderedFootnote {
   number: number;
-  /** Chicago note HTML, already sanitised by the citation renderer. */
+  /**
+   * The note's HTML. Citations in it come from the citation renderer, already
+   * sanitised; the author's own words come from markdown-it with HTML off.
+   */
   html: string;
 }
 
@@ -79,8 +92,18 @@ interface ReferenceMeta {
 
 interface RenderEnvironment {
   targets: Map<string, ReferenceTarget>;
-  /** Citations in first-appearance order, one entry per marker. */
-  citations: { slug: string; locator: string | undefined; csl: CslItem | undefined }[];
+  /**
+   * The footnotes so far, holding a placeholder where each citation goes.
+   *
+   * What a citation says depends on the ones before it, so it is filled in
+   * once the whole text has been read. Null when there is nowhere to put a
+   * footnote; a written note is then shown in parentheses where it stands.
+   */
+  notes: string[] | null;
+  /** Every citation, in order. A placeholder names its position in here. */
+  clusters: { items: { csl: CslItem; locator: string | undefined }[]; note: number }[];
+  /** Set while a written note's own text is being rendered. */
+  insideNote: boolean;
   timelines: ReadonlyMap<string, readonly TimelineEntry[]>;
   /**
    * Whether to put an id on each top-level block.
@@ -92,7 +115,53 @@ interface RenderEnvironment {
 }
 
 function emptyEnvironment(): RenderEnvironment {
-  return { targets: new Map(), citations: [], timelines: new Map(), blockAnchors: false };
+  return {
+    targets: new Map(),
+    notes: null,
+    clusters: [],
+    insideNote: false,
+    timelines: new Map(),
+    blockAnchors: false,
+  };
+}
+
+/**
+ * Stands for a citation until the whole text has been read.
+ *
+ * NUL cannot come from the prose: markdown-it replaces it before parsing.
+ */
+const PLACEHOLDER_MARK = '\u0000';
+const CITATION_PLACEHOLDER = new RegExp(`${PLACEHOLDER_MARK}(\\d+)${PLACEHOLDER_MARK}([.,]?)`, 'g');
+
+function citationPlaceholder(index: number): string {
+  return `${PLACEHOLDER_MARK}${index}${PLACEHOLDER_MARK}`;
+}
+
+function noteMarker(number: number): string {
+  return (
+    `<sup class="footnote-ref">` +
+    `<a href="#fn-${number}" id="fnref-${number}">${number}</a>` +
+    `</sup>`
+  );
+}
+
+/** Fills in the citations, now that their order is known. */
+function resolveNotes(notes: readonly string[], clusters: readonly CitationCluster[]): string[] {
+  const rendered = renderNoteSequence(clusters);
+
+  return notes.map((template) =>
+    template.replace(CITATION_PLACEHOLDER, (_match, index: string, next: string, at: number) => {
+      const html = rendered[Number(index)] ?? '';
+      const isLast = at + _match.length === template.length;
+      if (isLast && next === '') return html;
+
+      // Mid-sentence, the citation gives up the full stop that ends a note and
+      // takes the author's punctuation. A quoted title keeps a stop or a comma
+      // inside its closing mark, as American usage has it.
+      const bare = html.replace(/\.((?:<\/[a-z]+>|”)*)$/, '$1');
+      return next !== '' && bare.endsWith('”') ? `${bare.slice(0, -1)}${next}”` : bare + next;
+    }),
+  );
 }
 
 /**
@@ -173,13 +242,28 @@ function referencePlugin(md: MarkdownIt): void {
         return `<span class="reference-withheld">[${escape(WITHHELD_LABEL)}]</span>`;
       }
 
-      env.citations.push({ slug: meta.slug, locator: meta.argument, csl: target.csl });
-      const number = env.citations.length;
-      return (
-        `<sup class="footnote-ref">` +
-        `<a href="#fn-${number}" id="fnref-${number}">${number}</a>` +
-        `</sup>`
-      );
+      // Nowhere to put a footnote. Unreachable today -- a fragment resolves no
+      // targets -- but a citation must not vanish silently if that changes.
+      if (env.notes === null) return escape(token?.content ?? '');
+
+      const item = { csl: target.csl, locator: meta.argument };
+
+      // Citations written directly against each other are one note, as they are
+      // in the compiled document: two adjacent numbers would read as "12".
+      const cluster = env.clusters.at(-1);
+      if (cluster !== undefined && followsCitation(tokens, index, env)) {
+        cluster.items.push(item);
+        return '';
+      }
+
+      const placeholder = citationPlaceholder(env.clusters.length);
+      if (env.insideNote) {
+        env.clusters.push({ items: [item], note: env.notes.length + 1 });
+        return placeholder;
+      }
+      env.notes.push(placeholder);
+      env.clusters.push({ items: [item], note: env.notes.length });
+      return noteMarker(env.notes.length);
     }
 
     // A mention. What the prose itself said, which is often not the target's
@@ -222,6 +306,62 @@ function referencePlugin(md: MarkdownIt): void {
       `<a class="reference reference-${escape(target.kind)}" ` +
       `href="${escape(referenceHref(target.kind, target.slug))}">${escape(label)}</a>`
     );
+  };
+}
+
+/** Whether the token before this one is a citation that produced a note. */
+function followsCitation(tokens: readonly Token[], index: number, env: RenderEnvironment): boolean {
+  const previous = tokens[index - 1];
+  if (previous?.type !== 'reference') return false;
+  const meta = previous.meta as ReferenceMeta | undefined;
+  if (meta?.kind !== 'cite') return false;
+  const target = env.targets.get(referenceKey(meta.kind, meta.slug));
+  return target !== undefined && target.visible && target.csl !== undefined;
+}
+
+/**
+ * Inline rule recognising `^[a note in the author's own words]`.
+ *
+ * Pandoc's own syntax, so the compiled document needs no rewriting and the
+ * text stays readable in any other editor. The note's content is parsed as
+ * inline Markdown, so references in it resolve, link and are withheld by
+ * exactly the rules that govern the sentence it hangs from.
+ */
+function writtenNotePlugin(md: MarkdownIt): void {
+  let nested = false;
+
+  md.inline.ruler.before('link', 'written_note', (state, silent) => {
+    if (nested || state.src.charCodeAt(state.pos) !== 0x5e) return false;
+    const end = noteEnd(state.src, state.pos);
+    if (end === -1 || end >= state.posMax) return false;
+
+    if (!silent) {
+      const token = state.push('written_note', '', 0);
+      token.content = state.src.slice(state.pos + 2, end);
+      nested = true;
+      try {
+        // The full chain rather than the inline rules alone, so quotation
+        // marks and dashes are set in a note as they are in the text.
+        token.children = md.parseInline(token.content, state.env)[0]?.children ?? [];
+      } finally {
+        nested = false;
+      }
+    }
+
+    state.pos = end + 1;
+    return true;
+  });
+
+  md.renderer.rules.written_note = (tokens, index, options, environment) => {
+    const children = tokens[index]?.children ?? [];
+    const env = environment as RenderEnvironment;
+    if (env.notes === null) return ` (${md.renderer.renderInline(children, options, env)})`;
+
+    env.insideNote = true;
+    const text = md.renderer.renderInline(children, options, env);
+    env.insideNote = false;
+    env.notes.push(text);
+    return noteMarker(env.notes.length);
   };
 }
 
@@ -297,6 +437,7 @@ function createRenderer(): MarkdownIt {
   });
 
   md.use(referencePlugin);
+  md.use(writtenNotePlugin);
   md.use(timelinePlugin);
   // Pushed last so it sees the final token stream.
   md.use(blockAnchorPlugin);
@@ -314,26 +455,23 @@ const renderer = createRenderer();
 export function renderProse(markdown: string, options: RenderOptions): RenderedProse {
   const env: RenderEnvironment = {
     targets: options.targets,
-    citations: [],
+    notes: [],
+    clusters: [],
+    insideNote: false,
     timelines: options.timelines ?? new Map(),
     blockAnchors: true,
   };
   const html = renderer.render(markdown, env);
 
-  const footnotes = env.citations.map((citation, index) => ({
+  const footnotes = resolveNotes(env.notes ?? [], env.clusters).map((note, index) => ({
     number: index + 1,
-    html:
-      citation.csl === undefined
-        ? WITHHELD_LABEL
-        : renderNote(citation.csl, { locator: citation.locator, label: 'page' }),
+    html: note,
   }));
 
   // One bibliography entry per distinct source, ordered by the style's rules.
   const distinct = new Map<string, CslItem>();
-  for (const citation of env.citations) {
-    if (citation.csl !== undefined && !distinct.has(citation.slug)) {
-      distinct.set(citation.slug, citation.csl);
-    }
+  for (const { csl } of env.clusters.flatMap((cluster) => cluster.items)) {
+    distinct.set(csl.id, csl);
   }
 
   return { html, footnotes, bibliography: renderBibliography([...distinct.values()]) };

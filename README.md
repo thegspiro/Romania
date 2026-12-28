@@ -38,7 +38,7 @@ What is built and working:
 | **Compilation** — Pandoc to PDF, DOCX, HTML, LaTeX, per audience          | Complete                                                                                                            |
 | **Relationship graph** — typed edges plus mentions, Cytoscape             | Complete                                                                                                            |
 | **Roles and positions** — offices and periods on an edge, network by year | Complete                                                                                                            |
-| Chicago citation rendering                                                | Complete (CMOS 18th ed., notes and bibliography)                                                                    |
+| Chicago citation rendering                                                | Complete (CMOS 17th ed., notes and bibliography)                                                                    |
 | Authentication — password + passkey, recovery codes                       | Complete                                                                                                            |
 | Public/private enforcement                                                | Complete and tested                                                                                                 |
 | Background worker — derivatives, bibliography import, geocoding, backups  | Complete                                                                                                            |
@@ -111,7 +111,12 @@ writes is readable and stays meaningful in any other Markdown editor:
 [[person:ion-antonescu|Antonescu]]     a mention  → link on the web, plain text in print
 [[place:iasi]]                         a mention  → display defaults to the target's title
 [[cite:hooligan-year|45-47]]           a citation → footnote on the web and in print
+^[See also [[cite:hooligan-year|9]].]  a note     → footnote in your own words
 ```
+
+Citations and written notes share one numbering. The first citation of a work
+gives the full Chicago note and later ones the short form, on the page and in
+the compiled document alike.
 
 A chronology can be embedded the same way, as a fenced block. It is resolved
 for the reader asking, so it can never list an event they could not already

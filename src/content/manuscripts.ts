@@ -30,7 +30,7 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { parseReferences, referenceHref, targetKind } from './references.js';
+import { locateNotes, parseReferences, referenceHref, targetKind } from './references.js';
 import { resolveTargets } from './mentions.js';
 import {
   countWords,
@@ -672,6 +672,10 @@ const PANDOC_SEPARATOR = '<!-- -->';
  * note, where two adjacent numbers would read as "12". For the same reason a
  * citation is separated from any bracket that touches it.
  *
+ * A note in the author's own words is already Pandoc's syntax, `^[...]`, and
+ * passes through. A citation inside one is written `@{key} [45]` rather than
+ * `[@key, 45]`, which Pandoc would wrap in parentheses mid-sentence.
+ *
  * `titles` and `citableSlugs` are both **already filtered for the build's
  * viewer** by `assembleDocument`; this function makes no visibility decision
  * of its own and must not be given an unfiltered map. A compiled file holds
@@ -687,13 +691,27 @@ export function referencesToPandoc(
   const references = parseReferences(markdown);
   if (references.length === 0) return markdown;
 
+  const notes = locateNotes(markdown);
+  const isInNote = (index: number): boolean =>
+    notes.some((note) => index >= note.start && index < note.end);
+
   let result = '';
   let cursor = 0;
+  let inNote = false;
   // Citations gathered so far for the footnote being built.
   let cluster: string[] = [];
 
   const closeCluster = (): void => {
     if (cluster.length === 0) return;
+    if (inNote) {
+      // `word@key` is an address rather than a citation, and a bracket after
+      // the key would be read as its page.
+      if (/[\p{L}\p{N}]$/u.test(result)) result += PANDOC_SEPARATOR;
+      result += cluster.join('; ');
+      if (/^\s*\[/.test(markdown.slice(cursor, cursor + 50))) result += PANDOC_SEPARATOR;
+      cluster = [];
+      return;
+    }
     if (result.endsWith(']')) result += PANDOC_SEPARATOR;
     result += `[${cluster.join('; ')}]`;
     if (/^[[({:]/.test(markdown.slice(cursor, cursor + 1))) result += PANDOC_SEPARATOR;
@@ -707,6 +725,7 @@ export function referencesToPandoc(
 
     result += markdown.slice(cursor, reference.index);
     cursor = reference.index + reference.raw.length;
+    inNote = isInNote(reference.index);
 
     if (reference.kind === 'cite') {
       // A source the viewer may not see is absent from the bibliography, so a
@@ -717,10 +736,11 @@ export function referencesToPandoc(
         continue;
       }
       // Pandoc citation keys accept our slug charset unchanged.
+      const locator = reference.argument === undefined ? null : pandocLocator(reference.argument);
       cluster.push(
-        reference.argument === undefined
-          ? `@${reference.slug}`
-          : `@${reference.slug}, ${pandocLocator(reference.argument)}`,
+        inNote
+          ? `@{${reference.slug}}${locator === null ? '' : ` [${locator}]`}`
+          : `@${reference.slug}${locator === null ? '' : `, ${locator}`}`,
       );
       continue;
     }
@@ -732,7 +752,9 @@ export function referencesToPandoc(
     // but is withheld is present in the map, carrying the marker.
     const label = reference.argument ?? titles.get(key) ?? reference.slug.replace(/-/g, ' ');
     const anchor = sectionAnchors.get(key);
-    result += anchor === undefined ? label : `[${label}](#${anchor})`;
+    // An unmatched bracket in a title would end the note early.
+    const safe = inNote && label !== WITHHELD_IN_PANDOC ? label.replace(/[[\]]/g, '\\$&') : label;
+    result += anchor === undefined ? safe : `[${safe}](#${anchor})`;
   }
 
   closeCluster();

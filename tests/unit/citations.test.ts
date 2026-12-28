@@ -54,17 +54,19 @@ const archivalDocument: CslItem = {
 describe('Chicago notes-bibliography rendering', () => {
   it('renders a book bibliography entry', () => {
     expect(renderBibliographyEntry(book)).toBe(
-      'Ionescu, Maria. <i>The Hooligan Year</i>. Humanitas, 1998.',
+      'Ionescu, Maria. <i>The Hooligan Year</i>. Bucharest: Humanitas, 1998.',
     );
   });
 
   it('renders a book footnote', () => {
-    expect(renderNote(book)).toBe('Maria Ionescu, <i>The Hooligan Year</i> (Humanitas, 1998).');
+    expect(renderNote(book)).toBe(
+      'Maria Ionescu, <i>The Hooligan Year</i> (Bucharest: Humanitas, 1998).',
+    );
   });
 
   it('includes a page locator in the footnote', () => {
     expect(renderNote(book, { locator: '45', label: 'page' })).toBe(
-      'Maria Ionescu, <i>The Hooligan Year</i> (Humanitas, 1998), 45.',
+      'Maria Ionescu, <i>The Hooligan Year</i> (Bucharest: Humanitas, 1998), 45.',
     );
   });
 
