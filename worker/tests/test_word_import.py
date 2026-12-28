@@ -324,6 +324,39 @@ class TestOtherQuotationMarks:
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
         assert "and on”\ue0000\ue001, then" in piece["body"]
 
+    def test_a_german_quotation_inside_an_english_one(self, tmp_path: Path) -> None:
+        inner = "„they left before dawn as the roads were unsafe“"
+        later = "“the clerk wrote down every single word”"
+        note = f"[Then check whether {later} is right]"
+        [piece] = proposal_of(
+            f"# One\n\n“She said {inner} and then went” and {later}. {note}\n\n"
+            f"“He read {inner} and resumed.” {note}\n",
+            tmp_path,
+        )["pieces"]
+        assert [slot["kind"] for slot in piece["slots"]] == [
+            "quote",
+            "quote",
+            "note",
+            "quote",
+            "note",
+        ]
+        assert "then went”\ue0000\ue001 and" in piece["body"]
+        assert "every single word”\ue0001\ue001." in piece["body"]
+        # Whatever is made of the slots, no word is there twice.
+        assert piece["body"].count("the clerk wrote") == 3
+
+    def test_marks_that_do_not_pair_up_never_copy_text(self, tmp_path: Path) -> None:
+        long = "a b c d e f g h"
+        [piece] = proposal_of(
+            f"# One\n\n„{long} [to do “{long} later on] {long}” and “{long} „{long}.\n", tmp_path
+        )["pieces"]
+        assert piece["body"].count("a b c") == 5
+
+    def test_a_note_right_behind_a_quotation(self, tmp_path: Path) -> None:
+        [piece] = proposal_of(f"# One\n\n“{LONG}”[find the page number]\n", tmp_path)["pieces"]
+        assert piece["body"].count("find the page number") == 1
+        assert [slot["kind"] for slot in piece["slots"]] == ["quote", "note"]
+
     def test_an_indented_quotation_is_known_by_them(self, tmp_path: Path) -> None:
         [piece] = proposal_of(f"# One\n\n> „{LONG}”\n", tmp_path)["pieces"]
         assert [slot["kind"] for slot in piece["slots"]] == ["quote"]
