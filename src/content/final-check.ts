@@ -27,7 +27,7 @@ import {
 } from './quotation-check.js';
 import { parseReferences, targetKind, type ParsedReference } from './references.js';
 import { countPages, readPages } from './source-text.js';
-import { isAdmin, type Viewer } from './visibility.js';
+import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 
 /** Where something was found: a piece of the outline, or a part of the document. */
 export interface Place {
@@ -115,7 +115,7 @@ export async function runFinalCheck(
   const references = texts.flatMap(({ body }) => parseReferences(body));
   const [targets, cited] = await Promise.all([
     resolveTargets(db, references),
-    readCitedSources(db, references),
+    readCitedSources(db, viewer, references),
   ]);
 
   const check: FinalCheck = {
@@ -232,20 +232,23 @@ async function readBodies(
 /** By slug. What a footnote prints, so a government record's fields count. */
 async function readCitedSources(
   db: Pool | PoolConnection,
+  viewer: Viewer,
   references: readonly ParsedReference[],
 ): Promise<Map<string, CitedSource>> {
   const slugs = [
     ...new Set(references.filter(({ kind }) => kind === 'cite').map(({ slug }) => slug)),
   ];
   if (slugs.length === 0) return new Map();
+  const visible = visibilityFilter(viewer, 'ci');
   const rows = await queryRows<RowDataPacket>(
     db,
     `SELECT ci.id, ci.slug, ci.title, sd.csl_json, ${governmentSelectColumns('gr')}
        FROM content_item ci
        JOIN source_detail sd ON sd.content_item_id = ci.id
        LEFT JOIN source_government_record gr ON gr.content_item_id = ci.id
-      WHERE ci.kind = 'source' AND ci.slug IN (${slugs.map(() => '?').join(', ')})`,
-    slugs,
+      WHERE ci.kind = 'source' AND ${visible.sql}
+        AND ci.slug IN (${slugs.map(() => '?').join(', ')})`,
+    [...visible.params, ...slugs],
   );
   return new Map(
     rows.map((row) => {
