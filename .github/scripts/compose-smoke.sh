@@ -156,11 +156,11 @@ grep -q 'already queued' /tmp/backup2.out \
 ok "enqueue-backup queues one job and refuses to stack a second"
 
 # --- the site actually answers ----------------------------------------------
-code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8080/)"
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:1989/)"
 [ "$code" = "200" ] || die "the public site answered $code"
 ok "the public site answers 200 on the published port"
 
-curl -fsS --max-time 10 http://127.0.0.1:8080/robots.txt | grep -q 'Disallow: /' \
+curl -fsS --max-time 10 http://127.0.0.1:1989/robots.txt | grep -q 'Disallow: /' \
   || die "robots.txt does not disallow crawling with ALLOW_SEARCH_INDEXING=false"
 ok "robots.txt disallows everything by default"
 
@@ -199,8 +199,8 @@ host_ip="$(docker network inspect bridge \
 [ -n "$host_ip" ] \
   || die "could not find a non-loopback address of this host to test the binding from"
 
-if curl -s -o /dev/null --max-time 5 "http://${host_ip}:8080/"; then
-  die "the site answered on ${host_ip}:8080 -- the port reaches beyond loopback"
+if curl -s -o /dev/null --max-time 5 "http://${host_ip}:1989/"; then
+  die "the site answered on ${host_ip}:1989 -- the port reaches beyond loopback"
 fi
 ok "the published port refuses a non-loopback client"
 

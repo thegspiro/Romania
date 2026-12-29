@@ -966,7 +966,7 @@ cp .env.example .env
 npm run build
 npm run migrate
 npm run admin -- create-admin
-npm run dev               # http://localhost:8080
+npm run dev               # http://localhost:1989
 ```
 
 `.env.example` is the **production** template, so four values need changing for

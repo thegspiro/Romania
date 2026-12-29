@@ -11,7 +11,7 @@
   <ReadMe>https://github.com/thegspiro/Romania/blob/main/docs/unraid.md</ReadMe>
   <TemplateURL>https://raw.githubusercontent.com/thegspiro/Romania/main/unraid/dissertation-web.xml</TemplateURL>
   <Category>Productivity:</Category>
-  <WebUI>http://[IP]:[PORT:8080]</WebUI>
+  <WebUI>http://[IP]:[PORT:1989]</WebUI>
   <!-- The entrypoint selects the role from its first argument. One image, two
        containers: this one serves, dissertation-worker does background work. -->
   <PostArgs>web</PostArgs>
@@ -27,7 +27,7 @@ THIS IS THREE PARTS, NOT ONE CONTAINER.
 
 Both containers MUST have the same host path mounted at /data/files. The web app writes an assembled manuscript there and the worker reads it back; if the two paths differ, compilation silently produces nothing.
 
-HTTPS IS NOT OPTIONAL. Passkeys are the primary way in, and browsers refuse WebAuthn outside a secure context. Put this behind SWAG, Nginx Proxy Manager or a Cloudflare Tunnel and reach it by hostname. The port below exists so you can confirm the container starts; signing in over plain http://IP:8080 will not work. Set TRUST_PROXY to true once a proxy is in front, and leave it false until then - without a proxy, trusting the forwarded headers lets a client spoof its own address and defeat login throttling.
+HTTPS IS NOT OPTIONAL. Passkeys are the primary way in, and browsers refuse WebAuthn outside a secure context. Put this behind SWAG, Nginx Proxy Manager or a Cloudflare Tunnel and reach it by hostname. The port below exists so you can confirm the container starts; signing in over plain http://IP:1989 will not work. Set TRUST_PROXY to true once a proxy is in front, and leave it false until then - without a proxy, trusting the forwarded headers lets a client spoof its own address and defeat login throttling.
 
 FILE OWNERSHIP. The image runs as uid 1000 and does not support PUID/PGID - the uid is fixed when the image is built. Unraid shares are owned by nobody:users (99:100), so before first start:
 
@@ -46,7 +46,7 @@ DOCKER COMPOSE IS THE ALTERNATIVE, AND OFTEN THE SIMPLER ONE. The repository shi
 
 Search engines are blocked by default, because research that has been crawled and archived cannot be un-crawled. Turn ALLOW_SEARCH_INDEXING on only when the public pages are ready to be indexed.
   </Overview>
-  <Config Name="WebUI Port" Target="8080" Default="8080" Mode="tcp" Description="HTTP port. Put a reverse proxy in front of this; passkeys need HTTPS." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="WebUI Port" Target="1989" Default="1989" Mode="tcp" Description="HTTP port. Put a reverse proxy in front of this; passkeys need HTTPS." Type="Port" Display="always" Required="true" Mask="false">1989</Config>
   <Config Name="Files" Target="/data/files" Default="/mnt/user/appdata/dissertation/files" Mode="rw" Description="Uploads and derivatives, addressed by content hash. MUST be the same host path the worker uses. chown to 1000:1000." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dissertation/files</Config>
   <Config Name="Backups" Target="/data/backups" Default="/mnt/user/backups/dissertation" Mode="rw" Description="Database dumps and file archives. Point this at a share the host itself backs up." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/backups/dissertation</Config>
   <Config Name="Public base URL" Target="PUBLIC_BASE_URL" Default="https://dissertation.example.org" Description="The address visitors actually type, including https://. Used to build absolute URLs and validate redirects." Type="Variable" Display="always" Required="true" Mask="false"></Config>

@@ -15,8 +15,8 @@ function env(
     NODE_ENV: 'test',
     DB_PASSWORD: 'secret',
     WEBAUTHN_RP_ID: 'localhost',
-    WEBAUTHN_ORIGIN: 'http://localhost:8080',
-    PUBLIC_BASE_URL: 'http://localhost:8080',
+    WEBAUTHN_ORIGIN: 'http://localhost:1989',
+    PUBLIC_BASE_URL: 'http://localhost:1989',
     ...overrides,
   };
 }
@@ -24,8 +24,8 @@ function env(
 describe('loadConfig', () => {
   it('loads a valid configuration and derives session values', () => {
     const config = loadConfig(env());
-    expect(config.HTTP_PORT).toBe(8080);
-    expect(config.WEBAUTHN_ORIGINS).toEqual(['http://localhost:8080']);
+    expect(config.HTTP_PORT).toBe(1989);
+    expect(config.WEBAUTHN_ORIGINS).toEqual(['http://localhost:1989']);
     expect(config.sessionTtlMs).toBe(720 * 60 * 60 * 1000);
   });
 
@@ -48,7 +48,7 @@ describe('loadConfig', () => {
       // Substitution is on the head of the path only, so the index still
       // points at the item they wrote -- here the second of two.
       expect(() =>
-        loadConfig(env({ WEBAUTHN_ORIGIN: 'http://localhost:8080,not-an-origin' })),
+        loadConfig(env({ WEBAUTHN_ORIGIN: 'http://localhost:1989,not-an-origin' })),
       ).toThrow(/WEBAUTHN_ORIGIN\.1:/);
     });
 
@@ -93,7 +93,7 @@ describe('loadConfig', () => {
     // A browser compares the RP ID against the origin's effective domain; a
     // URL here fails every ceremony with an opaque error.
     expect(() => loadConfig(env({ WEBAUTHN_RP_ID: 'https://example.org' }))).toThrow(ConfigError);
-    expect(() => loadConfig(env({ WEBAUTHN_RP_ID: 'example.org:8080' }))).toThrow(ConfigError);
+    expect(() => loadConfig(env({ WEBAUTHN_RP_ID: 'example.org:1989' }))).toThrow(ConfigError);
   });
 
   it('rejects an origin that does not match the RP ID', () => {
@@ -234,7 +234,7 @@ describe('loadConfig', () => {
   });
 
   it('rejects a base URL with a path', () => {
-    expect(() => loadConfig(env({ PUBLIC_BASE_URL: 'http://localhost:8080/app' }))).toThrow(
+    expect(() => loadConfig(env({ PUBLIC_BASE_URL: 'http://localhost:1989/app' }))).toThrow(
       ConfigError,
     );
   });
@@ -247,7 +247,11 @@ describe('loadConfig', () => {
   });
 
   it('treats whitespace-only values as unset', () => {
-    expect(loadConfig(env({ HTTP_PORT: '   ' })).HTTP_PORT).toBe(8080);
+    expect(loadConfig(env({ HTTP_PORT: '   ' })).HTTP_PORT).toBe(1989);
+  });
+
+  it('still honours the port an older .env names', () => {
+    expect(loadConfig(env({ HTTP_PORT: '8080' })).HTTP_PORT).toBe(8080);
   });
 
   it('defaults indexing to off', () => {

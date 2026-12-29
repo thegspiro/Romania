@@ -214,12 +214,12 @@ It prompts for a username and a password, then prints ten recovery codes.
 
 ## 6. Point the proxy at it
 
-The web container publishes on `127.0.0.1:8080`, so it is not reachable from
+The web container publishes on `127.0.0.1:1989`, so it is not reachable from
 the network except through your proxy. That binding is deliberate: published on
 `0.0.0.0` the application would be reachable over plain HTTP, where the session
 cookie is readable in transit.
 
-Forward your domain to `127.0.0.1:8080` and make sure the proxy sets:
+Forward your domain to `127.0.0.1:1989` and make sure the proxy sets:
 
 - `X-Forwarded-Proto` — otherwise the application believes it is on HTTP and
   the `__Host-` session cookie will not be issued.

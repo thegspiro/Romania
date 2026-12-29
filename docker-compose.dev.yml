@@ -16,11 +16,11 @@ services:
       # over plain HTTP there -- but only for the exact host "localhost".
       SESSION_SECURE_COOKIES: 'false'
       WEBAUTHN_RP_ID: localhost
-      WEBAUTHN_ORIGIN: http://localhost:8080
-      PUBLIC_BASE_URL: http://localhost:8080
+      WEBAUTHN_ORIGIN: http://localhost:1989
+      PUBLIC_BASE_URL: http://localhost:1989
       ALLOW_SEARCH_INDEXING: 'false'
     ports:
-      - '8080:8080'
+      - '1989:1989'
 
   worker:
     environment:
