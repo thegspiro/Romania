@@ -36,33 +36,41 @@
   {% endif %}
 
   <form method="get" action="/admin/sources" class="filter-form" role="search">
-    <label for="q">Search</label>
-    <input type="search" id="q" name="q" value="{{ search }}" placeholder="Title, author, year, DOI, archive, CREST or FOIA number" />
+    <p class="field">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ search }}" placeholder="Title, author, year, DOI, archive, CREST or FOIA number" />
+    </p>
 
-    <label for="visibility">Visibility</label>
-    <select id="visibility" name="visibility">
-      <option value=""{% if visibilityFilter == '' %} selected{% endif %}>All</option>
-      <option value="public"{% if visibilityFilter == 'public' %} selected{% endif %}>Public</option>
-      <option value="private"{% if visibilityFilter == 'private' %} selected{% endif %}>Private</option>
-    </select>
+    <p class="field">
+      <label for="visibility">Visibility</label>
+      <select id="visibility" name="visibility">
+        <option value=""{% if visibilityFilter == '' %} selected{% endif %}>All</option>
+        <option value="public"{% if visibilityFilter == 'public' %} selected{% endif %}>Public</option>
+        <option value="private"{% if visibilityFilter == 'private' %} selected{% endif %}>Private</option>
+      </select>
+    </p>
 
     {# Government-record facets: offered only once some record carries a value. #}
     {% macro facet(name, label, options, current) %}
       {% if options.length > 0 %}
-        <label for="{{ name }}">{{ label }}</label>
-        <select id="{{ name }}" name="{{ name }}">
-          <option value=""{% if current == '' %} selected{% endif %}>All</option>
-          {% for option in options %}
-            <option value="{{ option }}"{% if current == option %} selected{% endif %}>{{ option }}</option>
-          {% endfor %}
-        </select>
+        <p class="field">
+          <label for="{{ name }}">{{ label }}</label>
+          <select id="{{ name }}" name="{{ name }}">
+            <option value=""{% if current == '' %} selected{% endif %}>All</option>
+            {% for option in options %}
+              <option value="{{ option }}"{% if current == option %} selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+        </p>
       {% endif %}
     {% endmacro %}
     {{ facet('agency', 'Agency', facets.agencies, filters.agency) }}
     {{ facet('classification', 'Classification', facets.classifications, filters.classification) }}
     {{ facet('collection', 'Release collection', facets.collections, filters.collection) }}
 
-    <button type="submit">Filter</button>
+    <p class="field filter-submit">
+      <button type="submit">Filter</button>
+    </p>
   </form>
 
   {% if sources.length == 0 %}

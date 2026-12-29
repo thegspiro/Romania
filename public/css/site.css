@@ -549,8 +549,7 @@ button.danger {
   margin-bottom: 2rem;
 }
 
-.search-form,
-.filter-form {
+.search-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -558,14 +557,11 @@ button.danger {
   margin: 1.5rem 0;
 }
 
-.search-form label,
-.filter-form label {
+.search-form label {
   margin: 0;
 }
 
-.search-form input,
-.filter-form input,
-.filter-form select {
+.search-form input {
   width: auto;
   min-width: 12rem;
 }
@@ -954,6 +950,18 @@ button.danger {
   background: #fff;
 }
 
+.graph-connections {
+  columns: 20rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.graph-connections li {
+  break-inside: avoid;
+  padding: 0.15rem 0;
+}
+
 /* --- Editor --------------------------------------------------------------- */
 
 .editor-toolbar {
@@ -1070,11 +1078,8 @@ button.danger {
   font-weight: normal;
 }
 
-.filter-form .part-switches input {
-  min-width: 0;
-}
-
 .filter-form label select {
+  margin-top: 0.25rem;
   display: block;
   width: 100%;
 }
@@ -1589,14 +1594,33 @@ button.danger {
     0.5rem 0 0 var(--accent-soft);
 }
 
+/* Each cell is one `.field`: a label, its control, and any hint under it. A
+   label and an input left as siblings become two cells and drift apart. */
 .filter-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0 1rem;
-  align-items: end;
-  margin-bottom: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+  margin: 1.5rem 0;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--rule);
+}
+
+.filter-form .field {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Level with the controls beside it: down by one label's height. */
+.filter-form .filter-submit {
+  padding-top: calc(0.875rem * 1.6 + 0.25rem);
+}
+
+/* One column: the button is under the last control, not beside it. */
+@media (max-width: 32rem) {
+  .filter-form .filter-submit {
+    padding-top: 0;
+  }
 }
 
 /* --- Search results ------------------------------------------------------ */
