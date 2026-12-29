@@ -11,7 +11,7 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
-import { makeArtifact, makeEssay } from './fixtures.js';
+import { makeArtifact, makeEntity, makeEssay } from './fixtures.js';
 
 const available = await databaseAvailable();
 
@@ -54,6 +54,27 @@ describe.skipIf(!available)('page details', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('class="admin-body"');
     expect(page.body).toContain('href="/admin/security"');
+  });
+
+  it('leads a visitor from the menu to the published organizations', async () => {
+    await makeEntity(harness.pool, 'organization', 'A public ministry', 'public');
+    await makeEntity(harness.pool, 'organization', 'A private bureau', 'private');
+
+    const home = await getPage(harness, '/', new Map());
+    expect(home.body).toContain('<a href="/organizations">Organizations</a>');
+
+    const list = await getPage(harness, '/organizations', new Map());
+    expect(list.statusCode).toBe(200);
+    expect(list.body).toContain('<a href="/organizations" aria-current="page">');
+    expect(list.body).toContain('href="/organizations/a-public-ministry"');
+    expect(list.body).not.toContain('A private bureau');
+    expect(list.body).not.toContain('a-private-bureau');
+
+    const page = await getPage(harness, '/organizations/a-public-ministry', new Map());
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('A public ministry');
+    const hidden = await getPage(harness, '/organizations/a-private-bureau', new Map());
+    expect(hidden.statusCode).toBe(404);
   });
 
   it('prints the provenance heading only over a provenance', async () => {
