@@ -132,11 +132,20 @@ walk in `src/content/markdown.ts`; do not add a second.
   discloses it without ever naming it.
 
 Prose may embed a chronology as a fenced ```timeline block, resolved by
-`resolveTimelines` before rendering — the same shape as `resolveForRender`, so
-the published page, the admin preview and a compiled document agree. For
-Pandoc, `timelinesToPandoc` turns the block into ordinary Markdown in
-TypeScript, with the build's `Viewer` already applied; the worker never learns
-the syntax exists.
+`resolveTimelineBlocks` before rendering (`resolveProse` asks for it together
+with the references), so the published page, the admin preview and a compiled
+document agree. For Pandoc, `timelinesToPandoc` turns the block into ordinary
+Markdown in TypeScript, with the build's `Viewer` already applied; the worker
+never learns the syntax exists.
+
+A block prints the footnotes of each event's own account, as one footnote on its
+line. `combinedFootnote` makes it, as Markdown with its references still in it,
+so the page and the document withhold and number it like any other text. What
+such a block prints is counted wherever the text's own notes are: the
+bibliography, `manuscript_build_item`, `[source needed]`, the final check, and
+the numbers on the writing screen, which cannot see it and is told by the
+preview (`timelineNotes`).
+
 **A relationship edge may carry an office and a period.** `role_title`,
 `start_date`, `end_date` and `date_precision` live on `relationship`, not on
 either endpoint, because an office is a property of the connection. Two posts

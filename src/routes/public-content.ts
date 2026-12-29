@@ -36,7 +36,7 @@ import {
 import { describeGraph, findGraphSources } from '../content/graph-details.js';
 import { isAdmin } from '../content/visibility.js';
 import { renderProse, renderFragment } from '../content/markdown.js';
-import { resolveForRender, resolveTimelines } from '../content/render-context.js';
+import { resolveForRender, resolveProse } from '../content/render-context.js';
 import {
   findTimelineEntry,
   groupEntries,
@@ -96,9 +96,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
       const rendered =
         typeof body === 'string' && body.trim() !== ''
           ? renderProse(body, {
-              targets: await resolveForRender(pool, body, request.viewer),
+              ...(await resolveProse(pool, body, request.viewer)),
               viewer: request.viewer,
-              timelines: await resolveTimelines(pool, body, request.viewer),
             })
           : null;
 
@@ -211,11 +210,9 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
     const essay = await findEssayBySlug(pool, slug, request.viewer);
     if (essay === null) throw notFound(`essay ${slug}`);
 
-    const targets = await resolveForRender(pool, essay.bodyMarkdown, request.viewer);
     const rendered = renderProse(essay.bodyMarkdown, {
-      targets,
+      ...(await resolveProse(pool, essay.bodyMarkdown, request.viewer)),
       viewer: request.viewer,
-      timelines: await resolveTimelines(pool, essay.bodyMarkdown, request.viewer),
     });
 
     // Where this piece sits in the whole, when it is part of one.

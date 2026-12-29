@@ -84,6 +84,8 @@ export interface RenderedProse {
   footnotes: RenderedFootnote[];
   /** Chicago bibliography entries for every source cited, in style order. */
   bibliography: string[];
+  /** How many footnotes each timeline block added, in document order. */
+  timelineNotes: number[];
 }
 
 interface ReferenceMeta {
@@ -107,6 +109,7 @@ interface RenderEnvironment {
   /** Set while a written note's own text is being rendered. */
   insideNote: boolean;
   timelines: ReadonlyMap<string, readonly TimelineEntry[]>;
+  timelineNotes: number[];
   /**
    * Whether to put an id on each top-level block.
    *
@@ -123,6 +126,7 @@ function emptyEnvironment(): RenderEnvironment {
     clusters: [],
     insideNote: false,
     timelines: new Map(),
+    timelineNotes: [],
     blockAnchors: false,
   };
 }
@@ -383,6 +387,16 @@ function writtenNotePlugin(md: MarkdownIt): void {
  * An absence has to be indistinguishable from never having existed.
  */
 function timelinePlugin(md: MarkdownIt): void {
+  // Rendered like a sentence of this text, so it takes the next number, is
+  // shortened after a citation above it, and withholds what this viewer may
+  // not see.
+  const entryFootnote = (entry: TimelineEntry, env: RenderEnvironment): string => {
+    if (env.notes === null || entry.footnote === undefined) return '';
+    const html = md.renderInline(withoutPrivateMarks(entry.footnote), env);
+    // A number stands against the word before it; "[Reference withheld]" does not.
+    return html === '' || html.startsWith('<sup') ? html : ` ${html}`;
+  };
+
   const fallback = md.renderer.rules.fence;
 
   md.renderer.rules.fence = (tokens, index, options, environment, self) => {
@@ -404,13 +418,7 @@ function timelinePlugin(md: MarkdownIt): void {
     const heading =
       directive.title === null ? '' : `<h3 class="timeline-title">${escape(directive.title)}</h3>`;
 
-    if (entries.length === 0) {
-      return (
-        `<div class="timeline"${id === null ? '' : ` id="${escape(id)}"`}>${heading}` +
-        `<p class="empty">No events to show here.</p></div>`
-      );
-    }
-
+    const notesBefore = env.notes?.length ?? 0;
     const items = entries
       .map((entry) => {
         const place =
@@ -419,10 +427,19 @@ function timelinePlugin(md: MarkdownIt): void {
             : ` <span class="timeline-place">${escape(entry.place.title)}</span>`;
         return (
           `<li><span class="timeline-date">${escape(entry.dateLabel)}</span> ` +
-          `<a href="${escape(entry.href)}">${escape(entry.title)}</a>${place}</li>`
+          `<a href="${escape(entry.href)}">${escape(entry.title)}</a>${place}` +
+          `${entryFootnote(entry, env)}</li>`
         );
       })
       .join('');
+    env.timelineNotes.push((env.notes?.length ?? 0) - notesBefore);
+
+    if (entries.length === 0) {
+      return (
+        `<div class="timeline"${id === null ? '' : ` id="${escape(id)}"`}>${heading}` +
+        `<p class="empty">No events to show here.</p></div>`
+      );
+    }
 
     return (
       `<div class="timeline"${id === null ? '' : ` id="${escape(id)}"`}>${heading}` +
@@ -463,6 +480,7 @@ export function renderProse(markdown: string, options: RenderOptions): RenderedP
     clusters: [],
     insideNote: false,
     timelines: options.timelines ?? new Map(),
+    timelineNotes: [],
     blockAnchors: true,
   };
   const html = renderer.render(withoutPrivateMarks(markdown), env);
@@ -478,12 +496,52 @@ export function renderProse(markdown: string, options: RenderOptions): RenderedP
     distinct.set(csl.id, csl);
   }
 
-  return { html, footnotes, bibliography: renderBibliography([...distinct.values()]) };
+  return {
+    html,
+    footnotes,
+    bibliography: renderBibliography([...distinct.values()]),
+    timelineNotes: env.timelineNotes,
+  };
 }
 
 /** Renders a short Markdown fragment (an abstract, a note) with no references. */
 export function renderFragment(markdown: string): string {
   return renderer.render(withoutPrivateMarks(markdown), emptyEnvironment());
+}
+
+/**
+ * Every footnote of a text as one footnote, or '' when it has none.
+ *
+ * For a line that stands for the whole text, such as an event in a timeline:
+ * several numbers side by side would read as one. A note in the author's own
+ * words is kept whole, because "disputed by" is part of what a citation in it
+ * says. The same source and page is given once.
+ */
+export function combinedFootnote(markdown: string): string {
+  const pieces: { text: string; isWritten: boolean }[] = [];
+  const cited = new Set<string>();
+
+  for (const token of renderer.parse(markdown, emptyEnvironment())) {
+    for (const child of token.children ?? []) {
+      if (child.type === 'written_note') {
+        const text = child.content.replace(/\s+/g, ' ').trim();
+        if (!isBlankNote(withoutPrivateMarks(text))) pieces.push({ text, isWritten: true });
+        continue;
+      }
+      if (child.type !== 'reference' || (child.meta as ReferenceMeta).kind !== 'cite') continue;
+      if (cited.has(child.content)) continue;
+      cited.add(child.content);
+      const previous = pieces.at(-1);
+      if (previous?.isWritten === false) previous.text += child.content;
+      else pieces.push({ text: child.content, isWritten: false });
+    }
+  }
+
+  if (!pieces.some((piece) => piece.isWritten)) return pieces.map((piece) => piece.text).join('');
+  const sentences = pieces.map(({ text }) =>
+    /[.!?][”"’')\]*_]*$/.test(text) && !text.endsWith(']]') ? text : `${text}.`,
+  );
+  return `^[${sentences.join(' ')}]`;
 }
 
 /**

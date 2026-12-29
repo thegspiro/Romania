@@ -1,5 +1,5 @@
 {
-  "_comment": "Read by tests/unit/written-notes.test.ts and worker/tests/test_manuscript_compile.py. `markdown` is what the author wrote, `pandoc` is what the compiler is handed, and `notes` is what both the web page and the compiled document must print.",
+  "_comment": "Read by tests/unit/written-notes.test.ts and worker/tests/test_manuscript_compile.py. `markdown` is what the author wrote, `pandoc` is what the compiler is handed, and `notes` is what both the web page and the compiled document must print. `accounts`, where there are any, are the accounts of the events a timeline in `markdown` lists.",
   "references": [
     {
       "id": "hooligan-year",
@@ -136,6 +136,22 @@
       "markdown": "A.[[cite:hooligan-year|1]]^[] B.^[ ] C.[[cite:hooligan-year|2]]",
       "pandoc": "A.[@hooligan-year, 1]^[] B.^[ ] C.[@hooligan-year, 2]",
       "notes": ["Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1.", "Ionescu, 2."]
+    },
+    {
+      "name": "a timeline prints the footnotes of its events",
+      "markdown": "One.[[cite:hooligan-year|1]]\n\n```timeline\nfrom: 1940\n```\n\nTwo.[[cite:peasant-revolt|9]]",
+      "accounts": [
+        "It began.[[cite:hooligan-year|45]] It spread.[[cite:peasant-revolt|513]] It ended.[[cite:hooligan-year|45]]",
+        "Nothing is cited here.",
+        "Some say so.^[Disputed by [[cite:peasant-revolt|520]]] So does she.[[cite:hooligan-year|7]]"
+      ],
+      "pandoc": "One.[@hooligan-year, 1]\n\n- **1941** — Event 1 [@hooligan-year, 45; @peasant-revolt, 513]\n- **1941** — Event 2\n- **1941** — Event 3^[Disputed by @{peasant-revolt} [520]. @{hooligan-year} [7].]\n\nTwo.[@peasant-revolt, 9]",
+      "notes": [
+        "Maria Ionescu, The Hooligan Year (Bucharest: Humanitas, 1998), 1.",
+        "Ionescu, 45; Andrei Popescu, “Peasant Revolt and the State,” Slavic Review 57, no. 3 (1998): 513.",
+        "Disputed by Popescu, “Peasant Revolt and the State,” 520. Ionescu, The Hooligan Year, 7.",
+        "Popescu, “Peasant Revolt and the State,” 9."
+      ]
     }
   ]
 }

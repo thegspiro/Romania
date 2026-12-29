@@ -35,9 +35,9 @@
 
   // --- What the server knows and the text does not ---------------------------
 
-  // Titles for links written without wording, and cited sources that do not
-  // exist. Both arrive with the footnotes. `editing` is ours: whether marks
-  // are spelled out or kept small.
+  // Titles for links written without wording, cited sources that do not exist,
+  // and how many footnotes each timeline adds. All arrive with the footnotes.
+  // `editing` is ours: whether marks are spelled out or kept small.
   var setKnown = kit.StateEffect.define();
 
   // --- Widgets ---------------------------------------------------------------
@@ -84,7 +84,7 @@
   // --- From text to page -----------------------------------------------------
 
   function build(state, known) {
-    var tokens = kit.scanProse(state.doc.toString(), known.missing);
+    var tokens = kit.scanProse(state.doc.toString(), known.missing, known.timelineNotes);
     return dress(state, tokens, known);
   }
 
@@ -278,7 +278,12 @@
 
   var page = kit.StateField.define({
     create: function (state) {
-      return build(state, { titles: {}, missing: new Set(), editing: false });
+      return build(state, {
+        titles: {},
+        missing: new Set(),
+        timelineNotes: [],
+        editing: false,
+      });
     },
     update: function (value, transaction) {
       var known = value.known;
@@ -830,6 +835,7 @@
           effects: setKnown.of({
             titles: result.titles || {},
             missing: new Set(result.missing || []),
+            timelineNotes: result.timelineNotes || [],
           }),
         });
         knownNotes(result.markNotes || {});
@@ -866,7 +872,8 @@
       var row = document.createElement('div');
       row.className = 'note-row';
       row.appendChild(text);
-      row.appendChild(edit);
+      // A timeline's footnotes are written in the accounts of its events.
+      if (footnote(note.number)) row.appendChild(edit);
       item.appendChild(row);
       notesList.appendChild(item);
     });

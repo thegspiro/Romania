@@ -416,15 +416,24 @@ describe.skipIf(!available)('front and back matter', () => {
 
     it('lists events in order with their places', async () => {
       const { id } = await dissertation();
-      const event = (title: string, startDate: string) =>
-        makeEntity(harness.pool, 'event', title, 'private', { startDate, startPrecision: 'day' });
+      await makeSource(harness.pool, 'A Source', 'private');
+      const event = (title: string, startDate: string, bodyMarkdown = '') =>
+        makeEntity(harness.pool, 'event', title, 'private', {
+          startDate,
+          startPrecision: 'day',
+          bodyMarkdown,
+        });
       await event('Second Event', '1989-12-20');
-      await event('First Event', '1989-12-16');
+      await event('First Event', '1989-12-16', 'It began.[[cite:a-source|4]] Then more.');
       await start(id, 'chronology');
       const last = (await listSections(harness.pool, id, admin)).at(-1)!;
       const { bodyMarkdown } = (await findEssayById(harness.pool, last.itemId, admin))!;
       expect(bodyMarkdown.split('\n')).toHaveLength(2);
       expect(bodyMarkdown).toMatch(/1989.*First Event[^]*1989.*Second Event/);
+      expect(bodyMarkdown.split('\n')[0]).toContain('[[cite:a-source|4]]');
+      // A citation withholds itself, so only the two events are warned about.
+      const [mark] = await listOpenMarks(harness.pool, admin);
+      expect(mark!.note).toContain('still private (2)');
     });
   });
 });

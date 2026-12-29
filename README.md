@@ -134,6 +134,9 @@ to: 1944
 ```
 ````
 
+Each event is listed with one footnote holding the citations and notes written in
+its own account, so a chronology says where its facts come from.
+
 References are keyed to the **slug**, not to a database id, so they survive a
 title being corrected and remain readable outside the application.
 
