@@ -14,30 +14,99 @@ import {
   governmentRecordFromRow,
   governmentSelectColumns,
 } from './government-records.js';
-import { parseTimelineDirectives, type ReferenceTarget } from './markdown.js';
+import { combinedFootnote, parseTimelineDirectives, type ReferenceTarget } from './markdown.js';
 import { parseReferences } from './references.js';
 import { resolveTargets } from './mentions.js';
-import { resolveTimelineDirectives, type TimelineEntry } from './timeline.js';
-import { isAdmin, type Viewer } from './visibility.js';
+import {
+  resolveTimelineDirectives,
+  type TimelineDirective,
+  type TimelineEntry,
+} from './timeline.js';
+import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 
 /**
- * The entries every timeline block in a body should show, for this viewer.
+ * The entries of each timeline block, with the footnotes of each event's own
+ * account.
  *
- * Separate from `resolveForRender` rather than folded into it: a caller that
- * only needs references keeps the query it always made, and this one is skipped
- * entirely when the body contains no block. Like `resolveForRender`, it exists
- * so the published page, the admin preview and the compiled document all
- * resolve the same way -- a preview that showed an event the published page
- * withholds would be worse than no preview.
+ * The published page, the admin preview and the compiled document all resolve
+ * a block here: a preview that showed an event the published page withholds
+ * would be worse than no preview. Without a block there is no query.
  */
-export async function resolveTimelines(
+export async function resolveTimelineBlocks(
+  db: Pool | PoolConnection,
+  directives: readonly TimelineDirective[],
+  viewer: Viewer,
+): Promise<Map<string, TimelineEntry[]>> {
+  const blocks = await resolveTimelineDirectives(db, directives, viewer);
+  const footnotes = await findEventFootnotes(
+    db,
+    [...blocks.values()].flatMap((entries) => entries.map((entry) => entry.id)),
+    viewer,
+  );
+  return new Map(
+    [...blocks].map(([key, entries]) => [
+      key,
+      entries.map((entry) => ({ ...entry, footnote: footnotes.get(entry.id) ?? '' })),
+    ]),
+  );
+}
+
+/**
+ * What the account of each event gives as its sources, as one footnote.
+ *
+ * It is prose with references still in it: whoever prints it resolves them for
+ * its own reader, like any other text.
+ */
+export async function findEventFootnotes(
+  db: Pool | PoolConnection,
+  eventIds: readonly number[],
+  viewer: Viewer,
+): Promise<Map<number, string>> {
+  const ids = [...new Set(eventIds)];
+  if (ids.length === 0) return new Map();
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket & { id: number; body_markdown: string }>(
+    db,
+    `SELECT ci.id, d.body_markdown
+       FROM content_item ci
+       JOIN event_detail d ON d.content_item_id = ci.id
+      WHERE ${visible.sql} AND d.body_markdown IS NOT NULL
+        AND ci.id IN (${ids.map(() => '?').join(', ')})`,
+    [...visible.params, ...ids],
+  );
+  return new Map(
+    rows
+      .map((row): [number, string] => [Number(row.id), combinedFootnote(String(row.body_markdown))])
+      .filter(([, footnote]) => footnote !== ''),
+  );
+}
+
+/** The footnotes a set of timeline blocks will print, for reading what they cite. */
+export function timelineFootnotes(
+  timelines: ReadonlyMap<string, readonly TimelineEntry[]>,
+): string[] {
+  return [...timelines.values()].flatMap((entries) =>
+    entries.flatMap((entry) => (entry.footnote ? [entry.footnote] : [])),
+  );
+}
+
+/**
+ * Everything `renderProse` needs to know about a body, for one viewer.
+ *
+ * The timelines come first because their footnotes name sources that the body
+ * itself does not.
+ */
+export async function resolveProse(
   db: Pool | PoolConnection,
   markdown: string,
   viewer: Viewer,
-): Promise<Map<string, TimelineEntry[]>> {
-  const directives = parseTimelineDirectives(markdown);
-  if (directives.length === 0) return new Map();
-  return resolveTimelineDirectives(db, directives, viewer);
+): Promise<{
+  targets: Map<string, ReferenceTarget>;
+  timelines: Map<string, TimelineEntry[]>;
+}> {
+  const timelines = await resolveTimelineBlocks(db, parseTimelineDirectives(markdown), viewer);
+  const texts = [markdown, ...timelineFootnotes(timelines)];
+  return { targets: await resolveForRender(db, texts.join('\n\n'), viewer), timelines };
 }
 
 export async function resolveForRender(

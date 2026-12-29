@@ -46,6 +46,7 @@ export type ProseToken =
   | { type: 'block'; from: number; to: number };
 
 const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1[^\n]*$|(?![\s\S]))/gm;
+const TIMELINE = /^[`~]+[ \t]*timeline[ \t]*\n/i;
 const CODE_SPAN = /`[^`\n]+`/g;
 const HEADING = /^(#{1,6})[ \t]+(?=\S)[^\n]*$/gm;
 const QUOTE = /^>[ \t]?[^\n]*$/gm;
@@ -61,16 +62,21 @@ const blank = (text: string, filler: string): string => text.replace(/[^\n]/g, f
  *
  * `missing` holds the slugs of cited sources that do not exist. Only the
  * server knows those, and it does not number them, so neither may this.
+ * `timelineNotes` holds how many footnotes each timeline block prints, in order,
+ * which is as unknowable here: they are written in the accounts of its events.
  */
 export function scanProse(
   markdown: string,
   missing: ReadonlySet<string> = new Set(),
+  timelineNotes: readonly number[] = [],
 ): ProseToken[] {
   const tokens: ProseToken[] = [];
+  const timelines: number[] = [];
 
   // Code is literal: nothing in it is a reference, a note or a heading.
   let prose = markdown.replace(FENCE, (block, _fence: string, at: number) => {
     tokens.push({ type: 'block', from: at, to: at + block.length });
+    if (TIMELINE.test(block)) timelines.push(at);
     return blank(block, ' ');
   });
   prose = prose.replace(CODE_SPAN, (span) => blank(span, ' '));
@@ -80,15 +86,26 @@ export function scanProse(
   let number = 0;
   let noteIndex = 0;
 
+  let timelineIndex = 0;
+
+  const passTimelinesUntil = (position: number): void => {
+    while ((timelines[timelineIndex] ?? Infinity) < position) {
+      number += timelineNotes[timelineIndex] ?? 0;
+      timelineIndex += 1;
+    }
+  };
+
   const openNotesUntil = (position: number): void => {
     for (; noteIndex < notes.length; noteIndex += 1) {
       const note = notes[noteIndex]!;
-      if (note.from >= position) return;
+      if (note.from >= position) break;
+      passTimelinesUntil(note.from);
       // A private mark is not on the page, so a note of nothing else is empty.
       const empty = isBlankNote(withoutPrivateMarks(markdown.slice(note.from + 2, note.to - 1)));
       if (!empty) number += 1;
       tokens.push({ type: 'note', ...note, number: empty ? 0 : number });
     }
+    passTimelinesUntil(position);
   };
 
   for (const reference of references) {

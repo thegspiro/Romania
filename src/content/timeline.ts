@@ -572,6 +572,12 @@ export interface TimelineEntry {
    * its own date, or when no visible bound places it.
    */
   bounds: EventBounds | null;
+  /**
+   * The footnotes of the event's own account as one footnote, in Markdown.
+   * Only a timeline block in prose has somewhere to print it, so only
+   * `resolveTimelineBlocks` fills it in.
+   */
+  footnote?: string;
 }
 
 const EVENT_COLUMNS = `

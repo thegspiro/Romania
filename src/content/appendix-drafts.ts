@@ -16,6 +16,7 @@ import { queryRows, withTransaction, type Pool, type PoolConnection } from '../d
 import { createEssayIn } from './essays.js';
 import { addSectionIn } from './manuscripts.js';
 import { resolveTargets } from './mentions.js';
+import { findEventFootnotes } from './render-context.js';
 import { parseReferences } from './references.js';
 import { listTimeline } from './timeline.js';
 import { ANONYMOUS, canView, visibilityFilter, type Viewer } from './visibility.js';
@@ -43,6 +44,11 @@ async function chronology(db: Pool | PoolConnection, viewer: Viewer): Promise<st
   const lines: string[] = [];
   for (;;) {
     const page = await listTimeline(db, viewer, { limit: 200, offset: lines.length });
+    const footnotes = await findEventFootnotes(
+      db,
+      page.items.map((entry) => entry.id),
+      viewer,
+    );
     for (const entry of page.items) {
       const place =
         entry.place === null
@@ -50,7 +56,7 @@ async function chronology(db: Pool | PoolConnection, viewer: Viewer): Promise<st
           : `, ${reference('place', entry.place.href.split('/').pop()!, entry.place.title)}`;
       const summary = entry.summary === null ? '' : `. ${oneLine(entry.summary)}`;
       lines.push(
-        `- **${entry.dateLabel}**: ${reference('event', entry.slug, entry.title)}${place}${summary}`,
+        `- **${entry.dateLabel}**: ${reference('event', entry.slug, entry.title)}${place}${summary}${footnotes.get(entry.id) ?? ''}`,
       );
     }
     if (page.items.length === 0 || lines.length >= page.total) return lines;
@@ -100,7 +106,9 @@ function oneLine(value: string): string {
 
 /** The names in these lines whose records no visitor may see. */
 async function privateNames(db: Pool | PoolConnection, markdown: string): Promise<string[]> {
-  const targets = await resolveTargets(db, parseReferences(markdown));
+  // A private source stays withheld in a published piece, so citing it is safe.
+  const named = parseReferences(markdown).filter((reference) => reference.kind !== 'cite');
+  const targets = await resolveTargets(db, named);
   return [...targets.values()]
     .filter((target) => !canView(ANONYMOUS, target.visibility))
     .map((target) => target.title);

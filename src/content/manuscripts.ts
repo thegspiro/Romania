@@ -58,7 +58,8 @@ import {
   parseTimelineDirectives,
   WITHHELD_LABEL,
 } from './markdown.js';
-import { resolveTimelineDirectives, timelineDirectiveKey, type TimelineEntry } from './timeline.js';
+import { resolveTimelineBlocks, timelineFootnotes } from './render-context.js';
+import { timelineDirectiveKey, type TimelineEntry } from './timeline.js';
 import { findServableFile } from '../files/repository.js';
 
 export const SECTION_ROLES = ['front_matter', 'body', 'appendix', 'back_matter'] as const;
@@ -1057,7 +1058,11 @@ export function timelinesToPandoc(
     } else {
       for (const entry of entries) {
         const place = entry.place === null ? '' : ` (${entry.place.title})`;
-        replacement.push(`- **${entry.dateLabel}** — ${entry.title}${place}`);
+        // Pandoc takes the space before a citation away, and needs it when the
+        // title ends in a bracket. Before a written note it would be printed.
+        const footnote = entry.footnote ?? '';
+        const space = footnote.startsWith('[[') ? ' ' : '';
+        replacement.push(`- **${entry.dateLabel}** — ${entry.title}${place}${space}${footnote}`);
       }
     }
 
@@ -1125,7 +1130,18 @@ export async function assembleDocument(
   // without display text must print the subject's name, not a de-hyphenated
   // slug. Resolved in one query across all bodies.
   const texts = [...bodies.values(), ...partTexts.values()];
-  const allReferences = texts.flatMap((body) => parseReferences(body));
+
+  // Timeline blocks resolve against the SAME viewer the sections were selected
+  // with, so a public build's chronologies can hold nothing a public reader
+  // could not already have read. They come before the references, because the
+  // footnotes of their events are printed in the document too.
+  const timelineEntries = await resolveTimelineBlocks(
+    db,
+    texts.flatMap((body) => parseTimelineDirectives(body)),
+    viewer,
+  );
+  const eventFootnotes = timelineFootnotes(timelineEntries);
+  const allReferences = [...texts, ...eventFootnotes].flatMap((body) => parseReferences(body));
   const resolved = await resolveTargets(db, allReferences);
 
   // Filtered for this build's viewer, which for a public build is ANONYMOUS.
@@ -1158,15 +1174,6 @@ export async function assembleDocument(
     // reintroduce a title the marker just withheld.
     titles.set(`${section.kind}:${section.slug}`, section.title);
   }
-
-  // Timeline blocks resolve against the SAME viewer the sections were selected
-  // with, so a public build's chronologies can hold nothing a public reader
-  // could not already have read.
-  const timelineEntries = await resolveTimelineDirectives(
-    db,
-    texts.flatMap((body) => parseTimelineDirectives(body)),
-    viewer,
-  );
 
   // A chronology prints each event's title and date, its place's title, and
   // the anchors an undated event is placed by -- whose dates also decided
@@ -1222,11 +1229,11 @@ export async function assembleDocument(
     viewer,
   );
 
-  // Timelines first: a block becomes ordinary Markdown, which the reference
-  // rewrite then walks like any other prose.
+  // Timelines first: a block becomes ordinary Markdown, whose marks and
+  // references are then treated like those of any other prose.
   const toPandoc = (written: string, topHeading: number): string =>
     referencesToPandoc(
-      timelinesToPandoc(fitHeadings(readable(written), topHeading), timelineEntries),
+      fitHeadings(readable(timelinesToPandoc(written, timelineEntries)), topHeading),
       anchors,
       titles,
       citableSlugs,
@@ -1295,7 +1302,10 @@ export async function assembleDocument(
     images,
     sectionCount: sections.length,
     wordCount: [...bodies.values()].reduce((total, body) => total + countWords(body), 0),
-    sourceNeededCount: texts.reduce((total, body) => total + countSourceNeeded(body), 0),
+    sourceNeededCount: [...texts, ...eventFootnotes].reduce(
+      (total, body) => total + countSourceNeeded(body),
+      0,
+    ),
     parts: PARTS.filter(isPrinted),
     sectionsLeftOut: isWhole
       ? outline.filter((section) => !sections.includes(section)).map((section) => section.title)

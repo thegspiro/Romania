@@ -8,6 +8,7 @@ import { renderProse, type ReferenceTarget } from '../../src/content/markdown.js
 import { parseReferences, referenceKey, targetKind } from '../../src/content/references.js';
 import { scanProse, type ProseToken } from '../../src/content/prose-tokens.js';
 import { adminViewer } from '../../src/content/visibility.js';
+import { timelineOf } from './timeline-entries.js';
 
 function targetsFor(markdown: string, missing: ReadonlySet<string>): Map<string, ReferenceTarget> {
   const targets = new Map<string, ReferenceTarget>();
@@ -36,10 +37,21 @@ const shape = (markdown: string): string[] =>
 describe('positions of formatted things in prose', () => {
   const shared = JSON.parse(
     readFileSync(new URL('../fixtures/written-notes.json', import.meta.url), 'utf8'),
-  ) as { cases: { name: string; markdown: string }[] };
+  ) as { cases: { name: string; markdown: string; accounts?: string[] }[] };
 
-  const cases: [string, string, string[]][] = [
-    ...shared.cases.map((entry): [string, string, string[]] => [entry.name, entry.markdown, []]),
+  const cases: [string, string, string[], string[]?][] = [
+    ...shared.cases.map((entry): [string, string, string[], string[]?] => [
+      entry.name,
+      entry.markdown,
+      [],
+      entry.accounts,
+    ]),
+    [
+      'two timelines, with a note just before one',
+      'a^[x]\n\n```timeline\n```\n\nb^[y] [[cite:a]]\n\n~~~ timeline\n~~~\n\nc[[cite:b]]',
+      [],
+      ['It was.[[cite:a]]', 'So.^[Yes.]'],
+    ],
     ['side by side', 'A[[cite:a|1]][[cite:b]] B[[cite:a]] [[cite:b]]', []],
     ['a missing source', 'A[[cite:a]] B[[cite:gone]] C[[cite:b]][[cite:gone]][[cite:a]]', ['gone']],
     ['code', '`[[cite:a]]` and\n\n```\n^[no] [[cite:a]]\n```\n\nyes[[cite:b]] ^[yes]', []],
@@ -54,17 +66,26 @@ describe('positions of formatted things in prose', () => {
     ['unclosed and escaped notes', 'a ^[open\n\nb \\^[no] c[[cite:a]]', []],
   ];
 
-  it.each(cases)('numbers footnotes as the page does: %s', (_name, markdown, absent) => {
+  it.each(cases)('numbers footnotes as the page does: %s', (_name, markdown, absent, accounts) => {
     const missing = new Set(absent);
     const rendered = renderProse(markdown, {
-      targets: targetsFor(markdown, missing),
+      targets: targetsFor([markdown, ...(accounts ?? [])].join('\n'), missing),
       viewer: adminViewer(1),
+      timelines: timelineOf(markdown, accounts),
     });
+    // What the timelines print is not in the text, so it has no place there.
+    const { timelineNotes } = rendered;
+    const printed = rendered.footnotes.map((note) => note.number);
+    const inTimelines = new Set(
+      [...rendered.html.matchAll(/<div class="timeline".*?<\/div>/gs)].flatMap(([block]) =>
+        [...block.matchAll(/id="fnref-(\d+)"/g)].map((match) => Number(match[1])),
+      ),
+    );
     // Two citations kept apart by something the page leaves out share a number.
-    const shown = numbers(scanProse(markdown, missing)).filter(
+    const shown = numbers(scanProse(markdown, missing, timelineNotes)).filter(
       (number, index, all) => number !== all[index - 1],
     );
-    expect(shown).toEqual(rendered.footnotes.map((note) => note.number));
+    expect(shown).toEqual(printed.filter((number) => !inTimelines.has(number)));
   });
 
   it('finds headings, quotations and emphasis', () => {

@@ -17,6 +17,7 @@ import {
 } from './government-records.js';
 import { listSections, printedSections, type ManuscriptRecord } from './manuscripts.js';
 import { markContext, parseMarks, type MarkKind } from './marks.js';
+import { parseTimelineDirectives } from './markdown.js';
 import { resolveTargets } from './mentions.js';
 import {
   checkQuotation,
@@ -26,10 +27,11 @@ import {
   type SourcePages,
 } from './quotation-check.js';
 import { parseReferences, targetKind, type ParsedReference } from './references.js';
+import { resolveTimelineBlocks } from './render-context.js';
 import { countPages, readPages } from './source-text.js';
 import { isAdmin, visibilityFilter, type Viewer } from './visibility.js';
 
-/** Where something was found: a piece of the outline, or a part of the document. */
+/** Where something was found: a piece of the outline, an event in a timeline, or a part. */
 export interface Place {
   title: string;
   /** Null for a part, whose text is in the manuscript's settings. */
@@ -111,6 +113,17 @@ export async function runFinalCheck(
       body: bodies.get(section.itemId) ?? '',
     })),
   ];
+
+  // A timeline prints the footnotes of its events, which are written there.
+  const timelines = await resolveTimelineBlocks(
+    db,
+    texts.flatMap(({ body }) => parseTimelineDirectives(body)),
+    viewer,
+  );
+  const events = new Map([...timelines.values()].flat().map((entry) => [entry.id, entry]));
+  for (const { id, title, footnote } of events.values()) {
+    if (footnote) texts.push({ place: { title, item: { kind: 'event', id } }, body: footnote });
+  }
 
   const references = texts.flatMap(({ body }) => parseReferences(body));
   const [targets, cited] = await Promise.all([

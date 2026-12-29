@@ -10,7 +10,7 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
-import { makeEssay, makeManuscript, makeSource } from './fixtures.js';
+import { makeEntity, makeEssay, makeManuscript, makeSource } from './fixtures.js';
 import { execute } from '../../src/db/pool.js';
 import { runFinalCheck, type FinalCheck } from '../../src/content/final-check.js';
 import { addSection, findManuscriptById, type SectionRole } from '../../src/content/manuscripts.js';
@@ -78,6 +78,23 @@ describe.skipIf(!available)('the final check', () => {
     expect(check.emptyPieces.map(({ title }) => title)).toEqual(['Two']);
     expect(check.emptyParts).toContain('Dedication');
     expect(check.emptyParts).not.toContain('Contents');
+  });
+
+  it('reads the footnotes a timeline prints for its events, and nothing else of them', async () => {
+    await place('One', '```timeline\nfrom: 1989\n```');
+    const event = await makeEntity(harness.pool, 'event', 'The Trial', 'private', {
+      startDate: '1989-12-25',
+      startPrecision: 'day',
+      bodyMarkdown: 'By [[person:nobody]].[[cite:nothing-here|4]]',
+    });
+    const check = await run();
+    expect(check.broken).toEqual([
+      {
+        place: { title: 'The Trial', item: { kind: 'event', id: event } },
+        context: '',
+        target: 'nothing-here',
+      },
+    ]);
   });
 
   it('leaves out what is switched off, and reads the parts that are on', async () => {

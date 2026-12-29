@@ -26,7 +26,7 @@ import { notFound } from '../http/errors.js';
 import { shareViewer } from '../content/visibility.js';
 import { findEssayById } from '../content/essays.js';
 import { renderProse } from '../content/markdown.js';
-import { resolveForRender, resolveTimelines } from '../content/render-context.js';
+import { resolveProse } from '../content/render-context.js';
 import {
   addShareComment,
   listCommentsFromShare,
@@ -85,9 +85,8 @@ export function registerReviewRoutes(app: FastifyInstance, context: AppContext):
     }
 
     const rendered = renderProse(essay.bodyMarkdown, {
-      targets: await resolveForRender(pool, essay.bodyMarkdown, viewer),
+      ...(await resolveProse(pool, essay.bodyMarkdown, viewer)),
       viewer,
-      timelines: await resolveTimelines(pool, essay.bodyMarkdown, viewer),
     });
 
     await recordShareView(pool, share.id);

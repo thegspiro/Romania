@@ -44,7 +44,7 @@ import {
   targetKind,
   REFERENCE_KINDS,
 } from '../content/references.js';
-import { resolveForRender, resolveTimelines } from '../content/render-context.js';
+import { resolveForRender, resolveProse } from '../content/render-context.js';
 import { searchAllEntities } from '../content/entities.js';
 import { listPlacementsOf } from '../content/manuscripts.js';
 import { SHOWN, loadSectionMaterial } from '../content/section-material.js';
@@ -817,14 +817,14 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
     const markdown = readString(request.body, 'bodyMarkdown');
     if (markdown.length > 2_000_000) throw badRequest('That body is too long to preview.');
 
-    const targets = await resolveForRender(pool, markdown, request.viewer);
+    // Resolved the same way the published page resolves it, which is the whole
+    // point of the preview: one that showed an event the published page
+    // withholds would be worse than none.
+    const { targets, timelines } = await resolveProse(pool, markdown, request.viewer);
     const rendered = renderProse(markdown, {
       targets,
       viewer: request.viewer,
-      // Resolved the same way the published page resolves them, which is the
-      // whole point of the preview: one that showed an event the published
-      // page withholds would be worse than none.
-      timelines: await resolveTimelines(pool, markdown, request.viewer),
+      timelines,
     });
 
     return reply.type('application/json').send({
@@ -844,6 +844,8 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
             .map(({ slug }) => slug),
         ),
       ],
+      // The footnotes each timeline adds, which move the numbers after it.
+      timelineNotes: rendered.timelineNotes,
       // Looked up by the codes in this text, so a passage pasted from another
       // chapter arrives with its notes before it has been saved here.
       markNotes: await findMarkNotes(

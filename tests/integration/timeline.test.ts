@@ -22,7 +22,7 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
-import { makeEntity, makeEssay, makeManuscript } from './fixtures.js';
+import { makeEntity, makeEssay, makeManuscript, makeSource } from './fixtures.js';
 import { ANONYMOUS, adminViewer } from '../../src/content/visibility.js';
 import {
   findEventBoundSlugs,
@@ -921,6 +921,97 @@ describe.skipIf(!available)('timeline', () => {
     );
     expect(adminBuild.markdown).toContain('Unpublished incident');
   });
+
+  describe('the footnotes of its events', () => {
+    const block = ['```timeline', 'from: 1940', 'to: 1945', '```'].join('\n');
+
+    /** A public event citing a public and a private source, in a public chapter. */
+    async function chapter(): Promise<{ event: number; open: number; closed: number }> {
+      const open = await makeSource(harness.pool, 'Open Report', 'public');
+      const closed = await makeSource(harness.pool, 'Closed Dossier', 'private');
+      const event = await makeEvent('A public event', 'public', {
+        startDate: '1941-01-01',
+        bodyMarkdown:
+          'It began.[[cite:open-report|4]] It ended.[[cite:closed-dossier|9]]' +
+          '^[Told to [[person:nobody|a clerk]] [[source-needed:aaaa1111]].]',
+      });
+      await makeEssay(
+        harness.pool,
+        'A chapter',
+        'public',
+        `${block}\n\nAfter.[[cite:open-report|5]]`,
+      );
+      return { event, open, closed };
+    }
+
+    it('are on the page, and withhold a private source', async () => {
+      await chapter();
+      const page = await anonymous('/essays/a-chapter');
+      expect(page.body).toContain('id="fn-2"');
+      expect(page.body).toContain('Open Report');
+      expect(page.body).toContain('Told to');
+      expect(page.body).toContain('Reference withheld');
+      expect(page.body).not.toMatch(/closed-dossier|Closed Dossier/i);
+
+      const adminPage = await getPage(harness, '/essays/a-chapter', admin);
+      expect(adminPage.body).toContain('Closed Dossier');
+    });
+
+    it('are counted for the writing screen, and followed by its own', async () => {
+      await chapter();
+      const editor = await getPage(harness, '/admin/essays/new', admin);
+      const preview = await postForm(harness, '/admin/essays/preview', admin, {
+        _csrf: editor.csrf,
+        bodyMarkdown: `${block}\n\nAfter.[[cite:open-report|5]]`,
+      });
+      const result = JSON.parse(preview.body) as {
+        timelineNotes: number[];
+        footnotes: unknown[];
+        missing: string[];
+      };
+      expect(result.timelineNotes).toEqual([1]);
+      expect(result.footnotes).toHaveLength(2);
+      expect(result.missing).toEqual([]);
+    });
+
+    it('are in the document, with their sources in its bibliography and its record', async () => {
+      const { event, open, closed } = await chapter();
+      const manuscriptId = await makeManuscript(harness.pool, 'A manuscript', 'public');
+      const essay = await makeEssay(harness.pool, 'Only a timeline', 'public', block);
+      await addSection(harness.pool, manuscriptId, essay.id, {});
+      const manuscript = (await findManuscriptById(
+        harness.pool,
+        manuscriptId,
+        adminViewer(harness.userId),
+      ))!;
+
+      const publicBuild = await assembleDocument(harness.pool, manuscript, ANONYMOUS);
+      expect(publicBuild.markdown).toContain('A public event^[@{open-report} [4]');
+      expect(publicBuild.markdown).not.toMatch(/closed-dossier|Closed Dossier|aaaa1111/);
+      expect(publicBuild.bibliography.map((item) => item.id)).toEqual(['open-report']);
+      // Unpublishing the source has to stop a published file being served.
+      expect(publicBuild.itemIds).toEqual(expect.arrayContaining([event, open]));
+      expect(publicBuild.itemIds).not.toContain(closed);
+      // The committee copy is refused while the document prints one of these.
+      expect(publicBuild.sourceNeededCount).toBe(1);
+
+      const own = await assembleDocument(harness.pool, manuscript, adminViewer(harness.userId));
+      expect(own.markdown).toContain('@{closed-dossier} [9]');
+      expect(own.bibliography).toHaveLength(2);
+    });
+
+    it('are not read from an event the reader may not see', async () => {
+      const { event } = await chapter();
+      await execute(harness.pool, `UPDATE content_item SET visibility = ? WHERE id = ?`, [
+        'private',
+        event,
+      ]);
+      const page = await anonymous('/essays/a-chapter');
+      expect(page.body).not.toContain('Told to');
+      expect(page.body).not.toContain('Reference withheld');
+    });
+  });
+
   // --- Around this time -----------------------------------------------------
 
   describe('around this time', () => {

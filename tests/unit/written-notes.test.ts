@@ -9,8 +9,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CslItem } from '../../src/citations/csl.js';
-import { referencesToPandoc, WITHHELD_IN_PANDOC } from '../../src/content/manuscripts.js';
 import {
+  referencesToPandoc,
+  timelinesToPandoc,
+  WITHHELD_IN_PANDOC,
+} from '../../src/content/manuscripts.js';
+import {
+  combinedFootnote,
   countWords,
   renderFragment,
   renderProse,
@@ -18,10 +23,17 @@ import {
 } from '../../src/content/markdown.js';
 import { extractContext, locateNotes, parseReferences } from '../../src/content/references.js';
 import { ANONYMOUS } from '../../src/content/visibility.js';
+import { timelineOf } from './timeline-entries.js';
 
 interface Fixture {
   references: CslItem[];
-  cases: { name: string; markdown: string; pandoc: string; notes: string[] }[];
+  cases: {
+    name: string;
+    markdown: string;
+    pandoc: string;
+    notes: string[];
+    accounts?: string[];
+  }[];
 }
 const fixture = JSON.parse(
   readFileSync(new URL('../fixtures/written-notes.json', import.meta.url), 'utf8'),
@@ -35,8 +47,12 @@ const targets = new Map<string, ReferenceTarget>(
 );
 const citable = new Set(fixture.references.map((item) => item.id));
 
-const render = (markdown: string, map = targets) =>
-  renderProse(markdown, { targets: map, viewer: ANONYMOUS });
+const render = (markdown: string, map = targets, accounts: string[] = []) =>
+  renderProse(markdown, {
+    targets: map,
+    viewer: ANONYMOUS,
+    timelines: timelineOf(markdown, accounts),
+  });
 const plain = (html: string): string =>
   html
     .split(/<[^>]*>/)
@@ -46,12 +62,12 @@ const plain = (html: string): string =>
 describe('footnotes agree between the page and the compiled document', () => {
   for (const example of fixture.cases) {
     it(example.name, () => {
-      expect(render(example.markdown).footnotes.map((note) => plain(note.html))).toEqual(
+      const { markdown, accounts } = example;
+      expect(render(markdown, targets, accounts).footnotes.map((note) => plain(note.html))).toEqual(
         example.notes,
       );
-      expect(referencesToPandoc(example.markdown, new Map(), new Map(), citable)).toBe(
-        example.pandoc,
-      );
+      const written = timelinesToPandoc(markdown, timelineOf(markdown, accounts));
+      expect(referencesToPandoc(written, new Map(), new Map(), citable)).toBe(example.pandoc);
     });
   }
 });
@@ -155,6 +171,34 @@ describe('written notes', () => {
       'b [[cite:x|1]] \\] c',
       'e',
     ]);
+  });
+});
+
+describe('the footnotes of an event in a timeline', () => {
+  it.each([
+    ['nothing cited', 'Text only.', ''],
+    [
+      'the same page twice',
+      'A[[cite:a|1]] B[[cite:a|1]] C[[cite:a|2]]',
+      '[[cite:a|1]][[cite:a|2]]',
+    ],
+    ['code and links are not notes', '`[[cite:a]]` [[person:b]]', ''],
+    ['an empty note, and one of a private mark', 'A^[ ] B^[[[come-back:a1]]]', ''],
+    ['a note over two lines', 'A^[One\ntwo.]', '^[One two.]'],
+    ['a note that ends its own sentence', 'A^[“Why?”][[cite:a]]', '^[“Why?” [[cite:a]].]'],
+  ])('are one: %s', (_name, account, expected) => {
+    expect(combinedFootnote(account)).toBe(expected);
+  });
+
+  it('withhold a source the reader may not see', () => {
+    const block = '```timeline\n```';
+    const hidden = { ...targets.get('source:hooligan-year')!, visible: false };
+    const map = new Map([['source:hooligan-year', hidden]]);
+    const result = render(block, map, ['A.[[cite:hooligan-year|4]]']);
+    expect(result.html).toContain('</a> <span class="reference-withheld">[Reference withheld]');
+    expect(JSON.stringify(result)).not.toMatch(/Hooligan|hooligan-year/);
+    expect(result.bibliography).toEqual([]);
+    expect(result.timelineNotes).toEqual([0]);
   });
 });
 
