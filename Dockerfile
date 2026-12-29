@@ -232,7 +232,7 @@ RUN mkdir -p /data/files /data/backups /home/node/.cache \
 # a passwd entry -- anything that calls getpwuid, or wants a HOME, still works.
 USER node
 
-EXPOSE 8080
+EXPOSE 1989
 
 # tini forwards SIGTERM so the graceful shutdown in src/index.ts actually runs.
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/scripts/entrypoint.sh"]

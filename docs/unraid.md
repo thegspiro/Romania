@@ -263,10 +263,10 @@ docker compose exec web /app/scripts/entrypoint.sh admin create-admin
 Then follow [`installation.md`](installation.md#6-point-the-proxy-at-it) for
 the reverse proxy and first sign-in. On Unraid the proxy is usually **SWAG** or
 **Nginx Proxy Manager** from Community Applications; forward your domain to
-`127.0.0.1:8080` and make sure `X-Forwarded-Proto` and `X-Forwarded-For` are
+`127.0.0.1:1989` and make sure `X-Forwarded-Proto` and `X-Forwarded-For` are
 set.
 
-Note that the web container binds to `127.0.0.1:8080` on the Unraid host, so it
+Note that the web container binds to `127.0.0.1:1989` on the Unraid host, so it
 is reachable from the host itself but not from the LAN. If your proxy runs in
 its own container on a custom Docker network, it cannot reach `127.0.0.1` on
 the host — either put the proxy on the same compose network, or change the

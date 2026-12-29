@@ -233,9 +233,9 @@ jobs:
       # The export loads the application's own config, which validates every
       # setting. These are the values a local development run uses.
       NODE_ENV: test
-      PUBLIC_BASE_URL: http://localhost:8080
+      PUBLIC_BASE_URL: http://localhost:1989
       WEBAUTHN_RP_ID: localhost
-      WEBAUTHN_ORIGIN: http://localhost:8080
+      WEBAUTHN_ORIGIN: http://localhost:1989
       SESSION_SECURE_COOKIES: 'false'
       PYTHON: python3
       NODE: node

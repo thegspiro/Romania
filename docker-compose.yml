@@ -62,14 +62,14 @@ services:
       ZOTERO_API_KEY: ''
       ZOTERO_API_KEY_FILE: ''
       HTTP_HOST: 0.0.0.0
-      HTTP_PORT: '8080'
+      HTTP_PORT: '1989'
       STORAGE_ROOT: /data/files
       BACKUP_ROOT: /data/backups
     ports:
       # Bound to loopback: this is meant to sit behind a reverse proxy that
       # terminates TLS. Publishing it on 0.0.0.0 would expose the app directly
       # over plain HTTP, where the session cookie is readable in transit.
-      - '127.0.0.1:8080:8080'
+      - '127.0.0.1:1989:1989'
     volumes:
       - files:/data/files
       - backups:/data/backups

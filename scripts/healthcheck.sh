@@ -7,7 +7,7 @@
 # it "up" while serving errors.
 set -eu
 
-PORT="${HTTP_PORT:-8080}"
+PORT="${HTTP_PORT:-1989}"
 
 exec curl --fail --silent --show-error --max-time 4 \
   "http://127.0.0.1:${PORT}/healthz" >/dev/null

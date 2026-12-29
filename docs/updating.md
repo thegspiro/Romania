@@ -400,6 +400,26 @@ and files from another still agree about which bytes a record names.
 > [Rehearsing a restore](../README.md#rehearsing-a-restore). CI runs it on every
 > pull request. A backup nobody has restored is a hypothesis.
 
+### The port moved from 8080 to 1989
+
+An install made before this change answered on 8080. Updating moves it to 1989,
+and what you have to do depends on how it was installed:
+
+- **Compose, with or without the Unraid overlay.** Pull the repository as well
+  as the image, then forward your reverse proxy to `127.0.0.1:1989`. An
+  `HTTP_PORT=8080` left in `.env` does no harm: `docker-compose.yml` sets the
+  port itself.
+- **The Unraid template, or a plain `docker run`.** The container now listens
+  on 1989 inside, so a mapping that targets 8080 reaches nothing. Change the
+  container port of the mapping to 1989. To stay on 8080 instead, give the
+  container the variable `HTTP_PORT=8080`.
+- **Without a container.** `HTTP_PORT` in `.env` still decides.
+
+If `PUBLIC_BASE_URL` or `WEBAUTHN_ORIGIN` in `.env` names `:8080`, change it to
+`:1989`, because passkeys are refused when the origin does not match the address
+in the browser. An address such as `https://your-domain` needs no change, and
+passkeys registered there keep working.
+
 ---
 
 ## Three changes that are not ordinary updates

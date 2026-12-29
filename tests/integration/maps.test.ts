@@ -320,7 +320,7 @@ function envFor(): Record<string, string> {
   return {
     NODE_ENV: 'test',
     HTTP_HOST: '127.0.0.1',
-    HTTP_PORT: '8080',
+    HTTP_PORT: '1989',
     PUBLIC_BASE_URL: base.PUBLIC_BASE_URL,
     DB_HOST: base.DB_HOST,
     DB_PORT: String(base.DB_PORT),
