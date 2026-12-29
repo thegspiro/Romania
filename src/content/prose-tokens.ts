@@ -45,7 +45,8 @@ export type ProseToken =
   /** A fenced block, shown as it is written. */
   | { type: 'block'; from: number; to: number };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[^\S\n]*$|(?![\s\S]))/gm;
+const FENCE =
+  /^ {0,3}(?!`+[^`\n]+`)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[^\S\n]*$|(?![\s\S]))/gm;
 const TIMELINE = /^ {0,3}[`~]+[ \t]*timeline[ \t]*\n/i;
 const CODE_SPAN = /`[^`\n]+`/g;
 const HEADING = /^(#{1,6})[ \t]+(?=\S)[^\n]*$/gm;
