@@ -1839,18 +1839,21 @@ button.danger {
 /* --- A reviewer's copy ----------------------------------------------------- */
 
 /* The comment form asks for a paragraph's number, so each block shows the one
-   its address carries: every top-level block has an id, `p1`, `p2` and on. */
+   its address carries: every top-level block has an id, `p1`, `p2` and on. A
+   fenced block has it on the `code` inside. */
 .review .prose {
   position: relative;
   counter-reset: block;
   padding-left: 2.25rem;
 }
 
-.review .prose > [id^='p'] {
+.review .prose > [id^='p'],
+.review .prose > pre:has(> code[id^='p']) {
   counter-increment: block;
 }
 
-.review .prose > [id^='p']::before {
+.review .prose > [id^='p']::before,
+.review .prose > pre:has(> code[id^='p'])::before {
   content: counter(block);
   position: absolute;
   left: 0;

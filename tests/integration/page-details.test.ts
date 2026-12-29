@@ -77,10 +77,12 @@ describe.skipIf(!available)('page details', () => {
       harness.pool,
       'A chapter',
       'public',
-      'One.\n\n> Two.\n\n## Three\n\n- four\n- four\n\n| a | b |\n| - | - |\n| 5 | 5 |\n\nSix.',
+      'One.\n\n> Two.\n\n## Three\n\n- four\n- four\n\n| a | b |\n| - | - |\n| 5 | 5 |\n\n```\nsix\n```\n\nSeven.',
     );
     const page = await getPage(harness, '/essays/a-chapter', admin);
     const ids = [...page.body.matchAll(/ id="p(\d+)"/g)].map((match) => Number(match[1]));
-    expect(ids).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(ids).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // The one id that is not on the block itself. The stylesheet has a rule for it.
+    expect(page.body).toContain('<pre><code id="p6">');
   });
 });
