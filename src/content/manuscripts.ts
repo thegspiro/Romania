@@ -1225,7 +1225,7 @@ export async function assembleDocument(
 
   const images = await resolveImages(
     db,
-    texts.flatMap((body) => imageSources(body)),
+    [...texts, ...eventFootnotes].flatMap((body) => imageSources(body)),
     viewer,
   );
 
