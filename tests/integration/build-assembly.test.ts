@@ -19,6 +19,7 @@
  * rewrite, not in the rewrite itself.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { makeEntity } from './fixtures.js';
 import { createHarness, databaseAvailable, truncateContent, type Harness } from './helpers.js';
 import { createEssay } from '../../src/content/essays.js';
 import { createEntity } from '../../src/content/entities.js';
@@ -286,6 +287,18 @@ describe.skipIf(!available)('compiled document assembly', () => {
       expect(document.images).toEqual([
         { src, storageKey: `files/bb/bb/${sha}`, extension: 'jpg' },
       ]);
+    });
+
+    it('is listed from the footnote of an event in a timeline', async () => {
+      const { src } = await photograph('public');
+      await makeEntity(harness.pool, 'event', 'The trial', 'public', {
+        startDate: '1989-12-25',
+        startPrecision: 'day',
+        bodyMarkdown: `Held at Targoviste.^[See ![the room](${src}).]`,
+      });
+      const document = await assemble(await manuscriptWith('```timeline\nfrom: 1989\n```'));
+
+      expect(document.images).toMatchObject([{ src }]);
     });
 
     it('is not listed for an audience that may not see it', async () => {

@@ -63,6 +63,12 @@ describe('positions of formatted things in prose', () => {
       'a[[cite:a]]^[][[come-back:abc12345]][[cite:b]] c[[cite:a]]',
       [],
     ],
+    [
+      'an indented timeline',
+      'a[[cite:a]]\n\n  ```timeline\n  from: 1989\n  ```\n\nb[[cite:b]]',
+      [],
+      ['One.[[cite:c]]'],
+    ],
     ['unclosed and escaped notes', 'a ^[open\n\nb \\^[no] c[[cite:a]]', []],
   ];
 
