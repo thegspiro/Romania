@@ -32,7 +32,7 @@ import {
 } from './visibility.js';
 import { blockAnchorsFor, WITHHELD_LABEL } from './markdown.js';
 import { rebuildClaimPlaces } from './claims.js';
-import { rebuildMarks } from './writing-marks.js';
+import { bringMarkNotes, rebuildMarks } from './writing-marks.js';
 import {
   extractContext,
   parseReferences,
@@ -84,6 +84,33 @@ export async function resolveTargets(
   return new Map(rows.map((row) => [`${row.kind}:${row.slug}`, row]));
 }
 
+/**
+ * What the targets are called and who may see them now, held still until this
+ * transaction ends.
+ *
+ * A plain read answers from when the transaction began. A withdrawal committed
+ * since would be missed here, and this save's rows would not yet exist for that
+ * withdrawal to refresh, so the title would be stored after all. The rows about
+ * to be written take the same locks for their foreign keys.
+ */
+async function holdTargets(
+  connection: PoolConnection,
+  targets: ReadonlyMap<string, ResolvedTargetRow>,
+): Promise<Map<string, ResolvedTargetRow>> {
+  if (targets.size === 0) return new Map();
+  const ids = [...targets.values()].map((row) => row.id);
+  const rows = await queryRows<RowDataPacket & ResolvedTargetRow>(
+    connection,
+    // Without the hint a small table may be scanned, which locks all of it.
+    `SELECT id, kind, slug, title, visibility
+       FROM content_item FORCE INDEX (PRIMARY)
+      WHERE id IN (${ids.map(() => '?').join(', ')})
+        FOR SHARE`,
+    ids,
+  );
+  return new Map(rows.map((row) => [`${row.kind}:${row.slug}`, row]));
+}
+
 export interface RebuildResult {
   mentions: number;
   citations: number;
@@ -97,18 +124,21 @@ export interface RebuildResult {
  * Rebuilds the projections for one item from its prose.
  *
  * Must be called inside the same transaction as the write that changed
- * `markdown`, so the rows and the text can never disagree.
+ * `markdown`, so the rows and the text can never disagree. `reason` is
+ * 'refresh' when the text is as it was and only its rows are derived again.
  */
 export async function rebuildReferences(
   connection: PoolConnection,
   itemId: number,
   markdown: string,
+  reason: 'save' | 'refresh' = 'save',
 ): Promise<RebuildResult> {
   await rebuildMarks(connection, itemId, markdown);
+  if (reason === 'save') await bringMarkNotes(connection, itemId, markdown);
   await rebuildClaimPlaces(connection, itemId, markdown);
 
   const references = parseReferences(markdown);
-  const targets = await resolveTargets(connection, references);
+  const targets = await holdTargets(connection, await resolveTargets(connection, references));
 
   // Which paragraph each reference sits in, so a backlink can land on the
   // sentence that named the target rather than the top of the page. Computed
@@ -514,73 +544,150 @@ export interface ReprojectSummary {
   items: number;
   mentions: number;
   citations: number;
+  /** Items whose rebuild failed. Their old rows stand until the next run. */
+  failed: { id: number; error: unknown }[];
 }
 
-/**
- * Rebuilds `mention` and `citation` for every item that has prose.
- *
- * The projection is written once, at save time, and never revisited -- which
- * is what makes it trustworthy, and also what makes a change to the rules
- * retrospective only if something re-runs them. Publishing or unpublishing an
- * item is a plain `UPDATE content_item`, so a stored context snippet outlives
- * every visibility change made after it was written.
- *
- * That is why this exists and why it is a deliberate command rather than a
- * hook: it is the one operation that re-derives old rows under today's rules.
- * It is not a reconciliation job -- it takes no diff and makes no decision of
- * its own. Each item goes through `rebuildReferences` over its own prose,
- * exactly as a save would, so there is still only one thing that writes these
- * tables.
- *
- * Each item is its own transaction, taking the same `FOR UPDATE` lock on the
- * `content_item` row that a save takes, and re-reading the prose inside it. A
- * save landing mid-run therefore either precedes this item's rebuild or
- * follows it, and cannot be half-overwritten by prose read before it started.
- */
-export async function reprojectAll(
-  pool: Pool,
-  onItem?: (done: number, total: number) => void,
-): Promise<ReprojectSummary> {
-  const pending: { id: number; table: string; column: string }[] = [];
+interface ProseItem {
+  id: number;
+  table: string;
+  column: string;
+}
 
+/** Every item with a prose column, or the ones given, in one fixed order. */
+async function listProseItems(pool: Pool, only?: ReadonlySet<number>): Promise<ProseItem[]> {
+  const items: ProseItem[] = [];
   for (const source of PROSE_SOURCES) {
     const rows = await queryRows<RowDataPacket & { content_item_id: number }>(
       pool,
       `SELECT content_item_id FROM ${source.table} ORDER BY content_item_id ASC`,
     );
     for (const row of rows) {
-      pending.push({ id: Number(row.content_item_id), table: source.table, column: source.column });
+      const id = Number(row.content_item_id);
+      if (only === undefined || only.has(id)) items.push({ id, ...source });
     }
   }
+  return items;
+}
 
-  const summary: ReprojectSummary = { items: 0, mentions: 0, citations: 0 };
+/**
+ * Rebuilds each item's rows from its own prose, through the same function as a
+ * save, so there is still only one thing that writes these tables.
+ *
+ * Each item is its own transaction, taking the same `FOR UPDATE` lock on the
+ * `content_item` row that a save takes, and re-reading the prose inside it. A
+ * save landing mid-run therefore either precedes this item's rebuild or
+ * follows it, and cannot be half-overwritten by prose read before it started.
+ *
+ * One item failing does not stop the rest: a title left on a public page
+ * because an unrelated essay was locked is the failure this exists to prevent.
+ */
+async function reprojectItems(
+  pool: Pool,
+  items: readonly ProseItem[],
+  onItem?: (done: number, total: number) => void,
+): Promise<ReprojectSummary> {
+  const summary: ReprojectSummary = { items: 0, mentions: 0, citations: 0, failed: [] };
 
-  for (const entry of pending) {
-    const result = await withTransaction(pool, async (connection) => {
-      // The same lock a save holds, so the two serialise rather than racing.
-      const locked = await queryOne<RowDataPacket & { id: number }>(
-        connection,
-        'SELECT id FROM content_item WHERE id = ? FOR UPDATE',
-        [entry.id],
-      );
-      if (locked === null) return null;
+  for (const entry of items) {
+    try {
+      const result = await withTransaction(pool, async (connection) => {
+        // The same lock a save holds, so the two serialise rather than racing.
+        const locked = await queryOne<RowDataPacket & { id: number }>(
+          connection,
+          'SELECT id FROM content_item WHERE id = ? FOR UPDATE',
+          [entry.id],
+        );
+        if (locked === null) return null;
 
-      const row = await queryOne<RowDataPacket & { prose: string | null }>(
-        connection,
-        `SELECT ${entry.column} AS prose FROM ${entry.table} WHERE content_item_id = ?`,
-        [entry.id],
-      );
-      if (row === null) return null;
+        const row = await queryOne<RowDataPacket & { prose: string | null }>(
+          connection,
+          `SELECT ${entry.column} AS prose FROM ${entry.table} WHERE content_item_id = ?`,
+          [entry.id],
+        );
+        if (row === null) return null;
 
-      return rebuildReferences(connection, entry.id, row.prose ?? '');
-    });
+        return rebuildReferences(connection, entry.id, row.prose ?? '', 'refresh');
+      });
 
-    if (result === null) continue;
-    summary.items += 1;
-    summary.mentions += result.mentions;
-    summary.citations += result.citations;
-    onItem?.(summary.items, pending.length);
+      if (result === null) continue;
+      summary.items += 1;
+      summary.mentions += result.mentions;
+      summary.citations += result.citations;
+    } catch (error) {
+      summary.failed.push({ id: entry.id, error });
+    }
+    onItem?.(summary.items + summary.failed.length, items.length);
   }
 
   return summary;
+}
+
+/**
+ * Rebuilds `mention` and `citation` for every item that has prose.
+ *
+ * A stored sentence prints the titles its references had when it was written.
+ * `changeItem` and `refreshItemsNaming` keep that current for every change made
+ * through the application. This reaches what they cannot: a change to how the
+ * rows are derived, a title the worker updated from Zotero, a restored backup,
+ * and a refresh that failed. It runs nightly and as `admin reproject`.
+ */
+export async function reprojectAll(
+  pool: Pool,
+  onItem?: (done: number, total: number) => void,
+): Promise<ReprojectSummary> {
+  return reprojectItems(pool, await listProseItems(pool), onItem);
+}
+
+/**
+ * Rebuilds the items whose prose names this one.
+ *
+ * A stored sentence is shown on the page of everything it names, so an item's
+ * title is on pages other than its own. Call it after a change to the title or
+ * the visibility has been committed, not inside that transaction: a rebuild
+ * waiting on somebody else's save must never undo a withdrawal.
+ */
+export async function refreshItemsNaming(pool: Pool, itemId: number): Promise<void> {
+  const rows = await queryRows<RowDataPacket & { from_item_id: number }>(
+    pool,
+    // Citations print no title in a sentence, so `mention` is the whole list.
+    'SELECT DISTINCT from_item_id FROM mention WHERE to_item_id = ?',
+    [itemId],
+  );
+  if (rows.length === 0) return;
+
+  const naming = new Set(rows.map((row) => Number(row.from_item_id)));
+  const { failed } = await reprojectItems(pool, await listProseItems(pool, naming));
+  if (failed.length > 0) {
+    throw new Error(
+      `item ${itemId} was saved, but its title may still show in sentences from ` +
+        `item ${failed.map((failure) => failure.id).join(', ')} until the nightly run`,
+      { cause: failed[0]?.error },
+    );
+  }
+}
+
+/**
+ * Runs a save of an existing item, then refreshes the sentences that name it
+ * if the save changed what they may print.
+ *
+ * Every function that updates a `content_item` title or visibility uses this in
+ * place of `withTransaction`.
+ */
+export async function changeItem<T>(
+  pool: Pool,
+  itemId: number,
+  save: (connection: PoolConnection) => Promise<T>,
+): Promise<T> {
+  const printed = (): Promise<(RowDataPacket & { title: string; visibility: Visibility }) | null> =>
+    queryOne(pool, 'SELECT title, visibility FROM content_item WHERE id = ?', [itemId]);
+
+  const before = await printed();
+  const result = await withTransaction(pool, save);
+  const after = await printed();
+
+  if (before?.title !== after?.title || before?.visibility !== after?.visibility) {
+    await refreshItemsNaming(pool, itemId);
+  }
+  return result;
 }

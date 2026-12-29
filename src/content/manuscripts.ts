@@ -50,7 +50,7 @@ import {
   type Part,
   type StoredPart,
 } from './document-parts.js';
-import { resolveTargets } from './mentions.js';
+import { changeItem, resolveTargets } from './mentions.js';
 import {
   countWords,
   imageSources,
@@ -401,7 +401,7 @@ export async function updateManuscript(
   id: number,
   input: ManuscriptInput,
 ): Promise<boolean> {
-  return withTransaction(pool, async (connection) => {
+  return changeItem(pool, id, async (connection) => {
     const existing = await queryOne<RowDataPacket & { id: number }>(
       connection,
       `SELECT id FROM content_item WHERE id = ? AND kind = 'manuscript' FOR UPDATE`,

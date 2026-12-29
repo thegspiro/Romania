@@ -385,11 +385,8 @@ async function run(argv: string[]): Promise<number> {
       }
 
       case 'reproject': {
-        // The projection is written at save time and never revisited, so a
-        // change to how it is derived reaches old rows only when something
-        // re-runs it over them. This is that something -- an explicit command,
-        // not a hook, because re-deriving the whole corpus is not a thing that
-        // should happen as a side effect of anything.
+        // The nightly run does the same. This is for not waiting until then:
+        // after an upgrade that changes how the rows are derived, or a restore.
         console.log('Rebuilding references from prose. Each item is its own transaction.');
 
         let lastReported = 0;
@@ -406,6 +403,15 @@ async function run(argv: string[]): Promise<number> {
         console.log(`Reprojected ${summary.items} item${summary.items === 1 ? '' : 's'}:`);
         console.log(`  mentions    ${summary.mentions}`);
         console.log(`  citations   ${summary.citations}`);
+        if (summary.failed.length > 0) {
+          console.error(`Could not rebuild ${summary.failed.length}. Run this again:`);
+          for (const { id, error } of summary.failed) {
+            console.error(
+              `  item ${id}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+          return 1;
+        }
         return 0;
       }
 

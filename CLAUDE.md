@@ -519,15 +519,29 @@ title: it names the row's own target, and a backlink list carrying it is only
 ever rendered on that target's page -- which a reader who may not see the
 target cannot open.
 
-**A stored projection outlives every visibility change made after it.**
-Publishing and unpublishing are plain `UPDATE content_item` statements; nothing
-revisits the rows derived from prose. So a change to how the projection is
-derived reaches old rows only when something re-runs it, and that something is
-`admin reproject` -- an explicit command rather than a hook, because
-re-deriving the whole corpus should never happen as a side effect. It is not a
-reconciliation job: every item goes through `rebuildReferences` over its own
-prose, exactly as a save would, taking the same `FOR UPDATE` lock, so there is
-still only one thing that writes `mention` and `citation`.
+**A stored sentence is refreshed when a title in it changes.** `mention.context`
+prints the titles its references had when it was written, on the page of
+everything it names, so withdrawing or renaming one item makes sentences on
+other pages wrong. Rules:
+
+- A function that updates the title or visibility of an existing item runs its
+  save through `changeItem`, or calls `refreshItemsNaming` after it.
+  `tests/integration/withheld-references.test.ts` lists every such write; add a
+  new one there.
+- The refresh runs **after** the change is committed. Inside that transaction, a
+  rebuild that could not get a lock would roll the withdrawal back.
+- `reprojectAll` is the safety net for what a refresh cannot reach: a changed
+  derivation, a title the worker took from Zotero, a restored backup, a refresh
+  that failed. The web service runs it nightly from the sweep in `src/index.ts`
+  (`src/content/nightly.ts` says when), and `admin reproject` runs it now. It is
+  not in the worker, which must not parse references.
+- It is not a reconciliation job. Every item goes through `rebuildReferences`
+  over its own prose, taking the `FOR UPDATE` lock a save takes, so there is
+  still only one thing that writes `mention` and `citation`. It passes
+  `'refresh'`, because the author saved nothing: a private note on a mark stays
+  with the chapter it was last saved in.
+- `rebuildReferences` reads titles with a lock (`holdTargets`). A plain read
+  answers from before a withdrawal that was committed during the save.
 
 **A map is a second view of rows the place pages already show.**
 `src/content/places.ts` reads through `visibilityFilter` like anything else, so
@@ -949,6 +963,7 @@ the properties being asserted actually live.
 | Reference syntax, context extraction        | `src/content/references.ts`         |
 | Prose → HTML, the visible/not decision      | `src/content/markdown.ts`           |
 | Projections and backlinks                   | `src/content/mentions.ts`           |
+| When the nightly run is due                 | `src/content/nightly.ts`            |
 | Corpus export, portable formats             | `src/content/export.ts`             |
 | Corpus-wide search, snippets                | `src/content/search.ts`             |
 | Mappable places, geocode queueing           | `src/content/places.ts`             |

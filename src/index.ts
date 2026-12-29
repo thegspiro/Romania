@@ -10,6 +10,8 @@ import { createPool } from './db/pool.js';
 import { buildServer } from './http/server.js';
 import { sweepExpiredSessions } from './auth/session.js';
 import { pruneLoginAttempts } from './auth/repository.js';
+import { reprojectAll } from './content/mentions.js';
+import { nightlyIsDue } from './content/nightly.js';
 
 /** How often expired sessions and stale login attempts are cleared out. */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -30,6 +32,11 @@ async function main(): Promise<void> {
   const pool = createPool(config);
   const app = await buildServer({ config, pool });
 
+  // In memory on purpose. A restart costs one extra run, which changes nothing
+  // that was already right, and a server that was off overnight catches up.
+  let lastReprojection: Date | null = null;
+  let reprojecting = false;
+
   const sweep = setInterval(() => {
     void (async () => {
       try {
@@ -40,6 +47,23 @@ async function main(): Promise<void> {
         }
       } catch (error) {
         app.log.error({ err: error }, 'sweep failed');
+      }
+
+      const now = new Date();
+      if (reprojecting || !nightlyIsDue(now, lastReprojection)) return;
+      reprojecting = true;
+      try {
+        const { failed, ...counts } = await reprojectAll(pool);
+        for (const { id, error } of failed) {
+          app.log.error({ err: error, itemId: id }, 'nightly run could not rebuild an item');
+        }
+        // Left unset after a failure, so the next hour tries again.
+        if (failed.length === 0) lastReprojection = now;
+        app.log.info({ ...counts, failed: failed.length }, 'nightly run rebuilt references');
+      } catch (error) {
+        app.log.error({ err: error }, 'nightly run failed');
+      } finally {
+        reprojecting = false;
       }
     })();
   }, SWEEP_INTERVAL_MS);

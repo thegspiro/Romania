@@ -23,7 +23,12 @@ import {
 import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { countWords } from './markdown.js';
-import { rebuildReferences, type RebuildResult } from './mentions.js';
+import {
+  changeItem,
+  rebuildReferences,
+  refreshItemsNaming,
+  type RebuildResult,
+} from './mentions.js';
 import { keepCopiedMarkNotes } from './writing-marks.js';
 import { referenceHref } from './references.js';
 import { findDraft, sameProse } from './drafts.js';
@@ -283,7 +288,7 @@ export async function updateEssay(
   provenance?: RevisionProvenance,
   expected?: SaveExpectation,
 ): Promise<EssayWriteResult | null> {
-  return withTransaction(pool, async (connection) => {
+  return changeItem(pool, id, async (connection) => {
     // The lock this takes is what serialises revision numbering: two saves
     // cannot both read the same highest number and claim it.
     const existing = await queryOne<
@@ -384,12 +389,12 @@ export async function updateEssay(
 }
 
 export async function setEssayVisibility(
-  db: Pool | PoolConnection,
+  pool: Pool,
   id: number,
   visibility: Visibility,
 ): Promise<boolean> {
   const result = await execute(
-    db,
+    pool,
     `UPDATE content_item
         SET visibility = ?,
             published_at = CASE
@@ -399,7 +404,9 @@ export async function setEssayVisibility(
       WHERE id = ? AND kind = 'essay'`,
     [visibility, visibility, id],
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+  await refreshItemsNaming(pool, id);
+  return true;
 }
 
 /**

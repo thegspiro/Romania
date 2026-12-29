@@ -752,6 +752,14 @@ docker compose exec web /app/scripts/entrypoint.sh <command>
 | `migrate up`                               | Apply pending migrations                   |
 | `migrate down --to 2`                      | Roll back to version 2                     |
 
+### Withdrawing a published item
+
+When you make an item private or change its title, the sentences that name it on
+other pages are updated straight away. As a safety net, the web service also
+rebuilds every such sentence once a night, after 03:00 by the container's clock
+(UTC unless `TZ` is set), and within about an hour of starting. There is nothing to schedule. `admin reproject` does the same at once,
+which is worth doing after restoring a backup.
+
 ### Checking a manuscript before it goes out
 
 **Final check**, on the outline page, lists what is still open in the pieces and

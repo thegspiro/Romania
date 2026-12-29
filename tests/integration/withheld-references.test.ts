@@ -28,8 +28,29 @@ import {
   truncateContent,
   type Harness,
 } from './helpers.js';
-import { createEssay, updateEssay, findEssayById } from '../../src/content/essays.js';
-import { createEntity, setEntityVisibility } from '../../src/content/entities.js';
+import { sourceInput } from './fixtures.js';
+import { createPool, execute } from '../../src/db/pool.js';
+import {
+  createArtifact,
+  setArtifactVisibility,
+  updateArtifact,
+  type ArtifactInput,
+} from '../../src/content/artifacts.js';
+import {
+  createEssay,
+  createEssayIn,
+  findEssayById,
+  setEssayVisibility,
+  updateEssay,
+  type EssayInput,
+} from '../../src/content/essays.js';
+import { createEntity, setEntityVisibility, updateEntity } from '../../src/content/entities.js';
+import {
+  createManuscript,
+  updateManuscript,
+  type ManuscriptInput,
+} from '../../src/content/manuscripts.js';
+import { createSource, setSourceVisibility, updateSource } from '../../src/content/sources.js';
 import { listMentionsOf, reprojectAll } from '../../src/content/mentions.js';
 import { renderProse, WITHHELD_LABEL, type ReferenceTarget } from '../../src/content/markdown.js';
 import { referenceKey } from '../../src/content/references.js';
@@ -37,6 +58,8 @@ import { resolveForRender } from '../../src/content/render-context.js';
 import { adminViewer, ANONYMOUS, type Visibility } from '../../src/content/visibility.js';
 
 const available = await databaseAvailable();
+
+const BLANK = { titleOriginal: '', language: '', summary: '', noindex: false };
 
 describe.skipIf(!available)('withheld references', () => {
   let harness: Harness;
@@ -217,32 +240,235 @@ describe.skipIf(!available)('withheld references', () => {
     });
   });
 
+  describe('changing the target', () => {
+    const sentence = '[[person:maria-doe]] met [[person:ion-antonescu]] at dawn.';
+
+    async function shownOn(targetId: number): Promise<string> {
+      return (await listMentionsOf(harness.pool, targetId, ANONYMOUS))[0]?.context ?? '';
+    }
+
+    it('takes a title out of saved sentences as soon as its item is unpublished', async () => {
+      const mariaId = await person('Maria Doe', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+      await essay(sentence);
+      expect(await shownOn(publicId)).toContain('Maria Doe');
+
+      await setEntityVisibility(harness.pool, 'person', mariaId, 'private');
+      const withdrawn = await shownOn(publicId);
+      expect(withdrawn).not.toContain('Maria Doe');
+      expect(withdrawn).toContain(WITHHELD_LABEL);
+      expect(withdrawn).toContain('Ion Antonescu');
+
+      await setEntityVisibility(harness.pool, 'person', mariaId, 'public');
+      expect(await shownOn(publicId)).toContain('Maria Doe');
+    });
+
+    it('does the same when the full form makes the item private', async () => {
+      const mariaId = await person('Maria Doe', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+      await essay(sentence);
+
+      await updateEntity(harness.pool, 'person', mariaId, {
+        ...BLANK,
+        title: 'Maria Doe',
+        visibility: 'private',
+        detail: {},
+      });
+      expect(await shownOn(publicId)).not.toContain('Maria Doe');
+    });
+
+    it('replaces an earlier title when the item is renamed', async () => {
+      const mariaId = await person('Maria Doe (informant)', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+      await essay('[[person:maria-doe-informant]] met [[person:ion-antonescu]] at dawn.');
+      expect(await shownOn(publicId)).toContain('informant');
+
+      await updateEntity(harness.pool, 'person', mariaId, {
+        ...BLANK,
+        title: 'Maria Doe',
+        visibility: 'public',
+        detail: {},
+      });
+      expect(await shownOn(publicId)).toBe('Maria Doe met Ion Antonescu at dawn.');
+    });
+
+    it('is not undone by a save that began before the withdrawal', async () => {
+      const mariaId = await person('Maria Doe', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+
+      const saving = await harness.pool.getConnection();
+      try {
+        await saving.beginTransaction();
+        // The first read fixes what a plain SELECT in this transaction sees.
+        await saving.execute('SELECT COUNT(*) FROM content_item');
+        await setEntityVisibility(harness.pool, 'person', mariaId, 'private');
+        await createEssayIn(saving, {
+          ...BLANK,
+          title: 'Saved meanwhile',
+          visibility: 'public',
+          bodyMarkdown: sentence,
+          status: 'draft',
+        });
+        await saving.commit();
+      } finally {
+        saving.release();
+      }
+      expect(await shownOn(publicId)).toBe(`[${WITHHELD_LABEL}] met Ion Antonescu at dawn.`);
+    });
+
+    // One row per write that can withdraw an item of some other kind. A kind
+    // left out would keep its titles on public pages until the nightly run.
+    const TITLE = 'Withdrawn title';
+    const others: Record<
+      string,
+      { create: () => Promise<number>; withdraw: ((id: number) => Promise<unknown>)[] }
+    > = {
+      essay: {
+        create: async () => (await createEssay(harness.pool, essayInput('public'))).id,
+        withdraw: [
+          (id) => setEssayVisibility(harness.pool, id, 'private'),
+          (id) => updateEssay(harness.pool, id, essayInput('private')),
+        ],
+      },
+      source: {
+        create: () =>
+          createSource(harness.pool, sourceInput({ title: TITLE, visibility: 'public' })),
+        withdraw: [
+          (id) => setSourceVisibility(harness.pool, id, 'private'),
+          (id) =>
+            updateSource(harness.pool, id, sourceInput({ title: TITLE, visibility: 'private' })),
+        ],
+      },
+      artifact: {
+        create: () => createArtifact(harness.pool, artifactInput('public')),
+        withdraw: [
+          (id) => setArtifactVisibility(harness.pool, id, 'private'),
+          (id) => updateArtifact(harness.pool, id, artifactInput('private')),
+        ],
+      },
+      manuscript: {
+        create: () => createManuscript(harness.pool, manuscriptInput('public')),
+        withdraw: [(id) => updateManuscript(harness.pool, id, manuscriptInput('private'))],
+      },
+    };
+
+    function essayInput(visibility: Visibility): EssayInput {
+      return { ...BLANK, title: TITLE, visibility, bodyMarkdown: '', status: 'draft' };
+    }
+    function artifactInput(visibility: Visibility): ArtifactInput {
+      return {
+        ...BLANK,
+        title: TITLE,
+        visibility,
+        provenance: '',
+        repositoryName: '',
+        physicalLocation: '',
+        dateCreated: '',
+        creditLine: '',
+        rightsStatement: '',
+      };
+    }
+    function manuscriptInput(visibility: Visibility): ManuscriptInput {
+      return {
+        title: TITLE,
+        subtitle: '',
+        summary: '',
+        visibility,
+        noindex: false,
+        authorName: '',
+        degree: '',
+        institution: '',
+        submittedOn: '',
+        abstractMarkdown: '',
+        acknowledgementsMarkdown: '',
+        numberSections: false,
+      };
+    }
+
+    for (const [kind, { create, withdraw }] of Object.entries(others)) {
+      it(`covers every way to withdraw a ${kind}`, async () => {
+        const publicId = await person('Ion Antonescu', 'public');
+        const id = await create();
+        const body = `[[${kind}:withdrawn-title]] names [[person:ion-antonescu]].`;
+        const essayId = await essay(body);
+
+        for (const step of withdraw) {
+          await execute(harness.pool, 'UPDATE content_item SET visibility = ? WHERE id = ?', [
+            'public',
+            id,
+          ]);
+          await updateEssay(harness.pool, essayId, {
+            ...BLANK,
+            title: 'A public essay',
+            visibility: 'public',
+            bodyMarkdown: body,
+            status: 'draft',
+          });
+          expect(await shownOn(publicId)).toContain(TITLE);
+
+          await step(id);
+          expect(await shownOn(publicId)).toBe(`[${WITHHELD_LABEL}] names Ion Antonescu.`);
+        }
+      });
+    }
+  });
+
   describe('reprojection', () => {
-    it('cleans a snippet written before the target was made private', async () => {
-      // The staleness that makes a code-only fix insufficient: the snippet is
-      // written once, and publishing or unpublishing is a plain UPDATE that
-      // never revisits it.
+    /** A row changed around the application, as the worker or a restore does. */
+    async function changeDirectly(id: number, visibility: Visibility): Promise<void> {
+      await execute(harness.pool, 'UPDATE content_item SET visibility = ? WHERE id = ?', [
+        visibility,
+        id,
+      ]);
+    }
+
+    it('cleans a sentence the change itself did not reach', async () => {
       const mariaId = await person('Maria Doe', 'public');
       const publicId = await person('Ion Antonescu', 'public');
       await essay('[[person:maria-doe]] met [[person:ion-antonescu]] at dawn.');
+      await changeDirectly(mariaId, 'private');
 
-      const before = (await listMentionsOf(harness.pool, publicId, ANONYMOUS))[0]?.context ?? '';
-      expect(before).toContain('Maria Doe');
-
-      await setEntityVisibility(harness.pool, 'person', mariaId, 'private');
-
-      // Unchanged by the visibility change alone -- this is the leak that
-      // would otherwise sit in the database untouched.
       const stale = (await listMentionsOf(harness.pool, publicId, ANONYMOUS))[0]?.context ?? '';
       expect(stale).toContain('Maria Doe');
 
       const summary = await reprojectAll(harness.pool);
       expect(summary.items).toBeGreaterThan(0);
+      expect(summary.failed).toEqual([]);
 
       const after = (await listMentionsOf(harness.pool, publicId, ANONYMOUS))[0]?.context ?? '';
       expect(after).not.toContain('Maria Doe');
       expect(after).toContain(WITHHELD_LABEL);
       expect(after).toContain('Ion Antonescu');
+    });
+
+    it('reports an item it could not rebuild and still does the rest', async () => {
+      const mariaId = await person('Maria Doe', 'public');
+      const publicId = await person('Ion Antonescu', 'public');
+      const stuckId = await essay('[[person:ion-antonescu]] slept.');
+      const laterId = await essay('[[person:maria-doe]] met [[person:ion-antonescu]] at dawn.');
+      await changeDirectly(mariaId, 'private');
+
+      // Somebody else holds the first essay for longer than a rebuild waits.
+      const impatient = createPool(harness.config);
+      impatient.on('connection', (connection) => {
+        void connection.query('SET SESSION innodb_lock_wait_timeout = 1');
+      });
+      const holder = await harness.pool.getConnection();
+      try {
+        await holder.beginTransaction();
+        await holder.execute('SELECT id FROM content_item WHERE id = ? FOR UPDATE', [stuckId]);
+        const summary = await reprojectAll(impatient);
+        expect(summary.failed.map((failure) => failure.id)).toEqual([stuckId]);
+      } finally {
+        await holder.rollback();
+        holder.release();
+        await impatient.end();
+      }
+
+      const later = (await listMentionsOf(harness.pool, publicId, ANONYMOUS)).find(
+        (backlink) => backlink.itemId === laterId,
+      );
+      expect(later?.context).not.toContain('Maria Doe');
     });
 
     it('is idempotent and changes nothing that is already correct', async () => {

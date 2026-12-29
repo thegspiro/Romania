@@ -27,7 +27,12 @@ import {
 import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
-import { rebuildReferences, type RebuildResult } from './mentions.js';
+import {
+  changeItem,
+  rebuildReferences,
+  refreshItemsNaming,
+  type RebuildResult,
+} from './mentions.js';
 import { matchEveryWord, parseCatalogueQuery } from './search.js';
 import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
 import { keepCopiedMarkNotes } from './writing-marks.js';
@@ -620,7 +625,7 @@ export async function updateEntity(
 ): Promise<EntityWriteResult | null> {
   const spec = DETAIL_SPECS[kind];
 
-  return withTransaction(pool, async (connection) => {
+  return changeItem(pool, id, async (connection) => {
     const existing = await queryOne<RowDataPacket & { id: number }>(
       connection,
       'SELECT id FROM content_item WHERE id = ? AND kind = ? FOR UPDATE',
@@ -663,13 +668,13 @@ export async function updateEntity(
 }
 
 export async function setEntityVisibility(
-  db: Pool | PoolConnection,
+  pool: Pool,
   kind: EntityKind,
   id: number,
   visibility: Visibility,
 ): Promise<boolean> {
   const result = await execute(
-    db,
+    pool,
     `UPDATE content_item
         SET visibility = ?,
             published_at = CASE
@@ -679,7 +684,9 @@ export async function setEntityVisibility(
       WHERE id = ? AND kind = ?`,
     [visibility, visibility, id, kind],
   );
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+  await refreshItemsNaming(pool, id);
+  return true;
 }
 
 /**
