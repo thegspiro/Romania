@@ -1,0 +1,86 @@
+/**
+ * Small things a page says about itself, which only show when it is rendered:
+ * an empty listing, the side menu, and a heading with nothing under it.
+ */
+import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import {
+  createHarness,
+  databaseAvailable,
+  getPage,
+  signIn,
+  truncateContent,
+  type Harness,
+} from './helpers.js';
+import { makeArtifact, makeEssay } from './fixtures.js';
+
+const available = await databaseAvailable();
+
+describe.skipIf(!available)('page details', () => {
+  let harness: Harness;
+  let admin: Map<string, string>;
+
+  beforeAll(async () => {
+    harness = await createHarness();
+  });
+
+  afterAll(async () => {
+    await harness?.close();
+  });
+
+  beforeEach(async () => {
+    await truncateContent(harness.pool);
+    admin = await signIn(harness);
+  });
+
+  it.each([
+    ['/admin/sources', 'No sources yet.', 'No sources match.'],
+    ['/admin/essays', 'No essays yet.', 'No essays match.'],
+    ['/admin/artifacts', 'No artifacts yet.', 'No artifacts match.'],
+    ['/admin/people', 'Nothing here yet.', 'Nothing matches.'],
+  ])('tells an empty %s from a search that found nothing', async (url, empty, noMatch) => {
+    const all = await getPage(harness, url, admin);
+    expect(all.body).toContain(empty);
+    expect(all.body).not.toContain(noMatch);
+
+    for (const query of ['?q=zzz', '?visibility=public']) {
+      const filtered = await getPage(harness, url + query, admin);
+      expect(filtered.body, query).toContain(noMatch);
+      expect(filtered.body, query).not.toContain(empty);
+    }
+  });
+
+  it('keeps the side menu on the vocabulary page', async () => {
+    const page = await getPage(harness, '/admin/vocabulary', admin);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('class="admin-body"');
+    expect(page.body).toContain('href="/admin/security"');
+  });
+
+  it('prints the provenance heading only over a provenance', async () => {
+    await makeArtifact(harness.pool, 'A bare photograph', 'public');
+    const bare = await getPage(harness, '/artifacts/a-bare-photograph', admin);
+    expect(bare.statusCode).toBe(200);
+    expect(bare.body).not.toContain('<h2>Provenance</h2>');
+
+    await makeArtifact(harness.pool, 'A kept photograph', 'public', {
+      repositoryName: 'An invented archive',
+    });
+    const kept = await getPage(harness, '/artifacts/a-kept-photograph', admin);
+    expect(kept.body).toContain('<h2>Provenance</h2>');
+    expect(kept.body).toContain('An invented archive');
+  });
+
+  it('gives every paragraph the number a reviewer is asked for', async () => {
+    // The stylesheet counts these blocks to print the number beside each one,
+    // so the count has to agree with the ids a comment is anchored to.
+    await makeEssay(
+      harness.pool,
+      'A chapter',
+      'public',
+      'One.\n\n> Two.\n\n## Three\n\n- four\n- four\n\n| a | b |\n| - | - |\n| 5 | 5 |\n\nSix.',
+    );
+    const page = await getPage(harness, '/essays/a-chapter', admin);
+    const ids = [...page.body.matchAll(/ id="p(\d+)"/g)].map((match) => Number(match[1]));
+    expect(ids).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});

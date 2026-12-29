@@ -30,7 +30,7 @@
   </form>
 
   {% if items.length == 0 %}
-    <p class="empty">Nothing here yet.</p>
+    <p class="empty">{{ 'Nothing matches.' if search or visibilityFilter else 'Nothing here yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} record{{ 's' if total != 1 }}</p>
     <table class="data-table">

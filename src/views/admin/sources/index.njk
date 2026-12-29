@@ -74,7 +74,7 @@
   </form>
 
   {% if sources.length == 0 %}
-    <p class="empty">No sources match.</p>
+    <p class="empty">{{ 'No sources match.' if search or visibilityFilter or filters.agency or filters.classification or filters.collection else 'No sources yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} source{{ 's' if total != 1 }}</p>
     <table class="data-table">

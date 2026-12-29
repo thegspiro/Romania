@@ -13,18 +13,20 @@
     <form method="post" action="/login/recovery" class="stacked-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
 
-      <label for="code">Recovery code</label>
-      <input
-        type="text"
-        id="code"
-        name="code"
-        autocomplete="one-time-code"
-        autocapitalize="characters"
-        spellcheck="false"
-        placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-        required
-        autofocus
-      />
+      <p class="field">
+        <label for="code">Recovery code</label>
+        <input
+          type="text"
+          id="code"
+          name="code"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+          required
+          autofocus
+        />
+      </p>
 
       <button type="submit">Sign in</button>
     </form>

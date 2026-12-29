@@ -31,7 +31,7 @@
   </form>
 
   {% if essays.length == 0 %}
-    <p class="empty">No essays yet.</p>
+    <p class="empty">{{ 'No essays match.' if search or visibilityFilter else 'No essays yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} essay{{ 's' if total != 1 }}</p>
     <table class="data-table">

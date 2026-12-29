@@ -142,7 +142,10 @@
         });
 
         if (bounds.length === 1) map.setView(bounds[0], 9);
-        else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24] });
+        else if (bounds.length > 1) {
+          // Extra room at the top left, where the zoom buttons would cover a marker.
+          map.fitBounds(bounds, { paddingTopLeft: [60, 50], paddingBottomRight: [24, 24] });
+        }
 
         say('');
       })

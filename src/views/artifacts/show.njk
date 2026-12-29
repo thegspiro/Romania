@@ -55,6 +55,7 @@
       </section>
     {% endif %}
 
+    {% if artifact.dateCreated or artifact.repositoryName or artifact.physicalLocation or artifact.provenance or artifact.rightsStatement %}
     <section>
       <h2>Provenance</h2>
       <dl class="details">
@@ -65,6 +66,7 @@
         {% if artifact.rightsStatement %}<dt>Rights</dt><dd>{{ artifact.rightsStatement }}</dd>{% endif %}
       </dl>
     </section>
+    {% endif %}
 
     {#
       One form and one listing serve every kind that may be an end of an edge,
