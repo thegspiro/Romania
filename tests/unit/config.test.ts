@@ -252,6 +252,9 @@ describe('loadConfig', () => {
 
   it('still honours the port an older .env names', () => {
     expect(loadConfig(env({ HTTP_PORT: '8080' })).HTTP_PORT).toBe(8080);
+    // Unset, the public address follows the port the application listens on.
+    const config = loadConfig(env({ HTTP_PORT: '8080', PUBLIC_BASE_URL: undefined }));
+    expect(config.PUBLIC_BASE_URL).toBe('http://localhost:8080');
   });
 
   it('defaults indexing to off', () => {

@@ -313,7 +313,11 @@ export function loadConfig(env: EnvSource = process.env): Config {
 
     HTTP_HOST: read(env, 'HTTP_HOST', '0.0.0.0'),
     HTTP_PORT: read(env, 'HTTP_PORT', '1989'),
-    PUBLIC_BASE_URL: read(env, 'PUBLIC_BASE_URL', 'http://localhost:1989'),
+    PUBLIC_BASE_URL: read(
+      env,
+      'PUBLIC_BASE_URL',
+      `http://localhost:${read(env, 'HTTP_PORT', '1989')}`,
+    ),
     TRUST_PROXY: read(env, 'TRUST_PROXY', 'false'),
 
     DB_HOST: read(env, 'DB_HOST', 'db'),
