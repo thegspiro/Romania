@@ -147,6 +147,12 @@ Each person, organization, place and event page therefore shows its own
 fields, everywhere it is mentioned (with the surrounding sentence as context),
 its typed relationships, and a network graph of connections within two hops.
 
+The graph also draws the sources cited in those entries. Each kind has its own
+shape and colour and can be switched off; pieces of writing start switched off,
+because they name nearly everything. Selecting an item shows how it is
+connected, the sentence that names it, the sources and pages cited there, and
+the writing that uses it.
+
 ### Revision history
 
 Prose is the only thing in this application that exists nowhere else. A source

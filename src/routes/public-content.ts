@@ -27,6 +27,7 @@ import {
 import { listMentionsOf, listMentionsFrom } from '../content/mentions.js';
 import { listRelationshipsFor } from '../content/relationships.js';
 import { buildGraph, indirectConnections, parseGraphYear } from '../content/graph.js';
+import { describeGraph, findGraphSources } from '../content/graph-details.js';
 import { renderProse, renderFragment } from '../content/markdown.js';
 import { resolveForRender, resolveTimelines } from '../content/render-context.js';
 import {
@@ -161,6 +162,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
           // The walk ran out of budget before it ran out of neighbours, so the
           // count above is of what was reached rather than of what there is.
           graphTruncated: graph.truncated,
+          // The sources the drawing adds, as text, for the same reason.
+          graphSources: await findGraphSources(pool, graph, request.viewer),
           // Carried into the graph's data URL so the year survives a reload
           // without JavaScript.
           graphYear,
@@ -474,6 +477,9 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
       { year: parseGraphYear(query.year) },
     );
 
-    return reply.type('application/json').header('Cache-Control', 'private, no-store').send(graph);
+    return reply
+      .type('application/json')
+      .header('Cache-Control', 'private, no-store')
+      .send(await describeGraph(pool, graph, request.viewer));
   });
 }

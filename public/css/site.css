@@ -17,6 +17,14 @@
   --ok-soft: #eaf3ea;
   --warn: #8a2b2b;
   --warn-soft: #f8ecec;
+  /* One colour for each kind in the connections graph, told apart by shape too. */
+  --kind-person: #7a2e2e;
+  --kind-event: #3f8fdc;
+  --kind-place: #1a9c74;
+  --kind-organization: #6a3fb0;
+  --kind-source: #c48600;
+  --kind-essay: #5c5c5c;
+  --kind-other: #5c5c5c;
   --measure: 42rem;
   --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, serif;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -950,16 +958,174 @@ button.danger {
   background: #fff;
 }
 
-.graph-connections {
-  columns: 20rem;
-  list-style: none;
-  margin: 0.75rem 0 0;
+.graph-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
   padding: 0;
+  border: 0;
+  font-family: var(--sans);
+  font-size: 0.875rem;
 }
 
-.graph-connections li {
-  break-inside: avoid;
-  padding: 0.15rem 0;
+.graph-kinds legend {
+  float: left;
+  margin-right: 0.25rem;
+  padding: 0.3rem 0;
+  font-weight: 600;
+}
+
+/* `display` on the label would otherwise win over the attribute. */
+.graph-kinds[hidden],
+.graph-kind[hidden] {
+  display: none;
+}
+
+.graph-kind {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.graph-kind input {
+  width: auto;
+  margin: 0;
+}
+
+.graph-kind svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.kind-person {
+  fill: var(--kind-person);
+}
+
+.kind-event {
+  fill: var(--kind-event);
+}
+
+.kind-place {
+  fill: var(--kind-place);
+}
+
+.kind-organization {
+  fill: var(--kind-organization);
+}
+
+.kind-source {
+  fill: var(--kind-source);
+}
+
+.kind-essay {
+  fill: var(--kind-essay);
+}
+
+.kind-other {
+  fill: var(--kind-other);
+}
+
+.graph-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0 0;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.graph-item[hidden] {
+  display: none;
+}
+
+.graph-item select {
+  width: auto;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.graph-panel {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--rule);
+  background: #f6f4ef;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.graph-panel > p:first-child {
+  margin-top: 0;
+}
+
+.graph-panel h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.graph-panel h3 {
+  margin: 1.1rem 0 0.25rem;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.graph-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-panel li {
+  padding: 0.2rem 0;
+}
+
+.graph-panel q {
+  display: block;
+  padding-left: 0.65rem;
+  border-left: 3px solid var(--rule);
+  font-family: var(--serif);
+  quotes: none;
+}
+
+.graph-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0.6rem 0 0;
+  font-weight: 600;
+}
+
+.graph-sources {
+  margin-top: 1rem;
+}
+
+/* Wide enough for the drawing and the panel to stand side by side, which the
+   page's own column is not. */
+@media (min-width: 60rem) {
+  .graph-layout.has-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    width: min(84rem, 100vw - 4rem);
+    margin: 1rem 0 0.5rem calc(50% - min(84rem, 100vw - 4rem) / 2);
+  }
+
+  .has-panel .graph-canvas {
+    margin: 0;
+  }
+
+  /* As tall as the drawing and no taller; a long list scrolls inside it. */
+  .has-panel .graph-panel {
+    height: 0;
+    min-height: 100%;
+    border-left: 0;
+    overflow-y: auto;
+  }
 }
 
 /* --- Editor --------------------------------------------------------------- */

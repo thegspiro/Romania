@@ -1031,7 +1031,7 @@ export async function findTimelineEntry(
 }
 
 /** Fetches events by id, re-applying the viewer's filter. */
-async function listEventsByIds(
+export async function listEventsByIds(
   db: Pool | PoolConnection,
   ids: readonly number[],
   viewer: Viewer,

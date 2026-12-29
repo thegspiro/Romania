@@ -235,7 +235,7 @@ export interface Backlink {
 }
 
 /** A backlink's URL, pointing at the paragraph when one is recorded. */
-function backlinkHref(kind: string, slug: string, blockIndex: number | null): string {
+export function backlinkHref(kind: string, slug: string, blockIndex: number | null): string {
   const base = referenceHref(kind, slug);
   return blockIndex === null ? base : `${base}#p${blockIndex}`;
 }
