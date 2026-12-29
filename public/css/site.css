@@ -772,6 +772,17 @@ button.danger {
   border-bottom: 1px solid var(--rule);
 }
 
+.cited-places {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9375rem;
+}
+
+.cited-places li {
+  padding: 0.1rem 0;
+  border-bottom: 0;
+}
+
 .mention-context {
   margin: 0.35rem 0 0;
   padding-left: 0.9rem;

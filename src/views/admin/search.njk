@@ -33,7 +33,7 @@
   {% if not searched %}
     <p class="muted">
       Every word has to appear somewhere in an item, in any order. Titles,
-      catalogue metadata, essay bodies, transcriptions and biographies are all
+      authors, years, catalogue metadata, essay bodies, transcriptions and biographies are all
       searched, and accents are ignored — <em>Iasi</em> finds <em>Iași</em>.
       Put a phrase in <em>"double quotes"</em> to find those words together.
     </p>
@@ -60,6 +60,7 @@
           <p class="search-result-heading">
             <a href="{{ result.href }}">{{ result.title }}</a>
             <span class="search-result-kind">{{ result.label }}</span>
+            {% if result.byline %}<span class="muted small">{{ result.byline }}</span>{% endif %}
             {{ ui.badge(result.visibility) }}
           </p>
           {% if result.snippet %}

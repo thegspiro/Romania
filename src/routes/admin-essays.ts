@@ -803,6 +803,7 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         kind: item.kind,
         slug: item.slug,
         title: item.title,
+        byline: item.byline,
         visibility: item.visibility,
         // 'cite' rather than 'source' for sources: a source referenced in
         // prose is a citation.

@@ -225,6 +225,8 @@
       <p class="hint">Only you can read it, even if this source is public.</p>
     </section>
 
+    {% include "partials/cited-by.njk" %}
+
     <section class="source-stands">
       <h2>Your claims</h2>
       {% if stands.length == 0 %}
@@ -301,7 +303,8 @@
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
       <h2>Delete</h2>
       <p class="hint">
-        A source that is still cited cannot be deleted; remove the citations first.
+        A source that is still cited or linked in your text cannot be deleted.
+        &ldquo;Cited by&rdquo; above lists each place.
       </p>
       <button type="submit" class="danger">Delete this source</button>
     </form>

@@ -39,6 +39,7 @@ import {
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
 import { POSITION_LABELS, listStandsOf } from '../content/claims.js';
 import { countPages } from '../content/source-text.js';
+import { listUsesOfSource } from '../content/mentions.js';
 import { listLinksOfSource } from '../content/source-links.js';
 import { recordAudit } from '../content/audit.js';
 import {
@@ -395,6 +396,7 @@ export async function registerAdminRoutes(
             sourceTypes: SOURCE_TYPES,
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
+            uses: await listUsesOfSource(pool, source, request.viewer),
             stands: await listStandsOf(pool, request.viewer, id),
             textPages: (await countPages(pool, request.viewer, id)).pages,
             positionLabels: POSITION_LABELS,
@@ -426,12 +428,14 @@ export async function registerAdminRoutes(
               action: `/admin/sources/${id}`,
               source: existing,
               links: await listLinksOfSource(pool, id, request.viewer),
+              uses: await listUsesOfSource(pool, existing, request.viewer),
               stands: await listStandsOf(pool, request.viewer, id),
               textPages: (await countPages(pool, request.viewer, id)).pages,
               positionLabels: POSITION_LABELS,
               sourceTypes: SOURCE_TYPES,
               values: input,
               errors,
+              maxUploadBytes: config.UPLOAD_MAX_BYTES,
             },
             { status: 400, noindex: true },
           );
@@ -577,8 +581,11 @@ export async function registerAdminRoutes(
         const outcome = await deleteSource(pool, id);
 
         if (outcome === 'not_found') throw notFound(`source ${id}`);
-        if (outcome === 'claimed') return reply.redirect(`/admin/sources?msg=source_claimed`);
-        if (outcome === 'cited') return reply.redirect(`/admin/sources?msg=source_cited`);
+        // Back to the source itself, whose page lists what is holding it.
+        if (outcome === 'claimed') {
+          return reply.redirect(`/admin/sources/${id}/edit?msg=source_claimed`);
+        }
+        if (outcome === 'used') return reply.redirect(`/admin/sources/${id}/edit?msg=source_cited`);
 
         await recordAudit(
           pool,

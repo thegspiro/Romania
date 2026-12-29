@@ -38,6 +38,8 @@ import {
   type GovernmentRecord,
   type GovernmentRecordInput,
 } from './government-records.js';
+import { listReferencesBlockingDeletion } from './mentions.js';
+import { matchEveryWord, parseCatalogueQuery } from './search.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 
@@ -165,15 +167,15 @@ function toRecord(row: SourceRow): SourceRecord {
   };
 }
 
-/**
- * Escapes a user-supplied LIKE pattern.
- *
- * Without this a search for "50%" matches everything, and "_" matches any
- * character. The backslash is declared with ESCAPE at the call site.
- */
-function escapeLike(term: string): string {
-  return term.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
+const SEARCH_COLUMNS: readonly string[] = [
+  'ci.title',
+  'ci.title_original',
+  'ci.summary',
+  'sd.container_title',
+  'sd.archive',
+  'sd.call_number',
+  ...GOVERNMENT_SEARCH_COLUMNS.map((column) => `gr.${column}`),
+];
 
 export interface ListSourcesOptions {
   search?: string | undefined;
@@ -207,20 +209,13 @@ export async function listSources(
   const conditions = [`ci.kind = 'source'`, visible.sql];
   const params: SqlParam[] = [...visible.params];
 
-  const search = options.search?.trim();
-  if (search !== undefined && search !== '') {
-    const pattern = `%${escapeLike(search)}%`;
-    conditions.push(
-      `(ci.title LIKE ? ESCAPE '\\\\'
-        OR ci.title_original LIKE ? ESCAPE '\\\\'
-        OR ci.summary LIKE ? ESCAPE '\\\\'
-        OR sd.container_title LIKE ? ESCAPE '\\\\'
-        OR sd.archive LIKE ? ESCAPE '\\\\'
-        OR sd.call_number LIKE ? ESCAPE '\\\\'
-        ${GOVERNMENT_SEARCH_COLUMNS.map((column) => `OR gr.${column} LIKE ? ESCAPE '\\\\'`).join('\n        ')})`,
-    );
-    params.push(pattern, pattern, pattern, pattern, pattern, pattern);
-    for (let index = 0; index < GOVERNMENT_SEARCH_COLUMNS.length; index += 1) params.push(pattern);
+  // Every word somewhere, in any order, so "Deletant 1999" finds the book by
+  // its author and its year together.
+  const words = parseCatalogueQuery(options.search ?? '');
+  if (words.length > 0) {
+    const matches = matchEveryWord(SEARCH_COLUMNS, words, 'sd');
+    conditions.push(matches.sql);
+    params.push(...matches.params);
   }
 
   // Only an administrator may filter by visibility; for anonymous viewers the
@@ -577,14 +572,10 @@ export async function setSourceVisibility(
 export async function deleteSource(
   pool: Pool,
   id: number,
-): Promise<'deleted' | 'not_found' | 'cited' | 'claimed'> {
+): Promise<'deleted' | 'not_found' | 'used' | 'claimed'> {
   return withTransaction(pool, async (connection) => {
-    const citing = await queryOne<RowDataPacket & { total: number }>(
-      connection,
-      'SELECT COUNT(*) AS total FROM citation WHERE source_item_id = ?',
-      [id],
-    );
-    if ((citing?.total ?? 0) > 0) return 'cited';
+    // A link to the source holds it as firmly as a footnote does.
+    if ((await listReferencesBlockingDeletion(connection, id)).length > 0) return 'used';
 
     const claimed = await queryOne<RowDataPacket>(
       connection,
@@ -600,56 +591,6 @@ export async function deleteSource(
     );
     return result.affectedRows > 0 ? 'deleted' : 'not_found';
   });
-}
-
-// --- Backlinks -------------------------------------------------------------
-
-export interface CitingItem {
-  id: number;
-  kind: string;
-  slug: string;
-  title: string;
-  locator: string | null;
-}
-
-/**
- * Items that cite this source, restricted to what the viewer may see.
- *
- * A private essay citing a public source must not appear on that source's
- * public page, which is why the filter is applied to the citing item and not
- * only to the source.
- */
-export async function listCitingItems(
-  db: Pool | PoolConnection,
-  sourceId: number,
-  viewer: Viewer,
-): Promise<CitingItem[]> {
-  const visible = visibilityFilter(viewer, 'ci');
-  const rows = await queryRows<
-    RowDataPacket & {
-      id: number;
-      kind: string;
-      slug: string;
-      title: string;
-      locator: string | null;
-    }
-  >(
-    db,
-    `SELECT ci.id, ci.kind, ci.slug, ci.title, c.locator
-       FROM citation c
-       JOIN content_item ci ON ci.id = c.citing_item_id
-      WHERE c.source_item_id = ? AND ${visible.sql}
-      ORDER BY ci.title ASC`,
-    [sourceId, ...visible.params],
-  );
-
-  return rows.map((row) => ({
-    id: row.id,
-    kind: row.kind,
-    slug: row.slug,
-    title: row.title,
-    locator: row.locator,
-  }));
 }
 
 /**

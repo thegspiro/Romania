@@ -28,6 +28,8 @@ import { slugify, uniqueSlug } from './slug.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 import { referenceHref } from './references.js';
 import { rebuildReferences, type RebuildResult } from './mentions.js';
+import { matchEveryWord, parseCatalogueQuery } from './search.js';
+import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
 import { keepCopiedMarkNotes } from './writing-marks.js';
 import { isDatePrecision, type DatePrecision } from './timeline.js';
 
@@ -456,41 +458,75 @@ export async function listEntities(
   return { items: rows.map(toBase), total: Number(totalRow?.total ?? 0) };
 }
 
-/** Type-ahead for the editor's reference picker. Administrator only. */
+export interface PickerResult {
+  id: number;
+  kind: string;
+  slug: string;
+  title: string;
+  visibility: Visibility;
+  /** Who wrote a source and when; empty for any other kind. */
+  byline: string;
+}
+
+/**
+ * Type-ahead for the editor's reference picker. Administrator only.
+ *
+ * Every word has to match. A source is found by its author, year or DOI as
+ * well as its title, because that is how a footnote is remembered.
+ */
 export async function searchAllEntities(
   db: Pool | PoolConnection,
   viewer: Viewer,
   query: string,
   kinds: readonly string[],
   limit = 20,
-): Promise<{ id: number; kind: string; slug: string; title: string; visibility: Visibility }[]> {
-  const trimmed = query.trim();
-  if (trimmed === '' || kinds.length === 0) return [];
+): Promise<PickerResult[]> {
+  const words = parseCatalogueQuery(query);
+  if (words.length === 0 || kinds.length === 0) return [];
 
   const visible = visibilityFilter(viewer, 'ci');
-  const pattern = `%${escapeLike(trimmed)}%`;
+  const matches = matchEveryWord(['ci.title', 'ci.title_original'], words, 'sd');
   // Placeholders only; every kind is bound as a parameter.
   const kindPlaceholders = kinds.map(() => '?').join(', ');
 
-  return queryRows<
+  const rows = await queryRows<
     RowDataPacket & {
       id: number;
       kind: string;
       slug: string;
       title: string;
       visibility: Visibility;
+      csl_json: unknown;
+      issued_year: number | null;
     }
   >(
     db,
-    `SELECT ci.id, ci.kind, ci.slug, ci.title, ci.visibility
+    `SELECT ci.id, ci.kind, ci.slug, ci.title, ci.visibility, sd.csl_json, sd.issued_year
        FROM content_item ci
+       LEFT JOIN source_detail sd ON sd.content_item_id = ci.id
       WHERE ci.kind IN (${kindPlaceholders})
         AND ${visible.sql}
-        AND (ci.title LIKE ? ESCAPE '\\\\' OR ci.title_original LIKE ? ESCAPE '\\\\')
-      ORDER BY ci.title ASC
+        AND ${matches.sql}
+      ORDER BY ci.title LIKE ? ESCAPE '\\\\' DESC, ci.title ASC
       ${limitOffsetClause(Math.min(Math.max(limit, 1), 50))}`,
-    [...kinds, ...visible.params, pattern, pattern],
+    [
+      ...kinds,
+      ...visible.params,
+      ...matches.params,
+      // What was typed, in a title as it stands, before looser matches.
+      `%${escapeLike(query.trim())}%`,
+    ],
   );
+
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    slug: row.slug,
+    title: row.title,
+    visibility: row.visibility,
+    byline:
+      row.csl_json === null ? '' : sourceByline(parseStoredCslItem(row.csl_json), row.issued_year),
+  }));
 }
 
 // --- Writes ----------------------------------------------------------------
