@@ -153,6 +153,9 @@ because they name nearly everything. Selecting an item shows how it is
 connected, the sentence that names it, the sources and pages cited there, and
 the writing that uses it.
 
+A chapter or essay has a graph too: who and what it names, how they are
+connected to each other, and the sources it cites. The editor links to it.
+
 ### Revision history
 
 Prose is the only thing in this application that exists nowhere else. A source

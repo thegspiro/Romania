@@ -358,7 +358,7 @@
           link(
             'Center the graph here',
             node.data('href') +
-              (cy.data('year') ? '?year=' + cy.data('year') : '') +
+              (cy.data('year') && kind !== 'essay' ? '?year=' + cy.data('year') : '') +
               '#connections',
           ),
         );
@@ -377,8 +377,8 @@
       }),
     );
 
-    // A piece of writing names many items, and is listed under each of them
-    // below; quoting every sentence of it here would be the chapter again.
+    // A piece of writing is listed under each item it names, below, unless the
+    // graph is its own: then its sentence is why the item is here.
     var quoted = {};
     section(
       'Where one names the other',
@@ -386,8 +386,10 @@
         .filter(function (edge) {
           // One sentence can name several items, and is quoted once.
           var sentence = edge.data('source') + ':' + (edge.data('context') || edge.data('href'));
-          var wanted =
-            edge.source().data('kind') !== 'essay' && edge.data('href') && !quoted[sentence];
+          var from = edge.source();
+          var quotable =
+            from.data('kind') !== 'essay' || (from.data('centre') === 'yes' && !from.same(node));
+          var wanted = quotable && edge.data('href') && !quoted[sentence];
           quoted[sentence] = true;
           return wanted;
         })
@@ -436,8 +438,14 @@
           return [link(source.data('name'), source.data('href')), cites(edge.data('pages'))];
         }),
       );
-      // Not said when the drawing ran out of room, because then it may not be so.
-      if (cited.length === 0 && !cy.data('sourcesTruncated')) {
+      var others = node.data('otherSources');
+      section(
+        'Also cited here, not on the graph',
+        others.map(function (source) {
+          return [link(source.label, source.href), cites(source.pages)];
+        }),
+      );
+      if (cited.length + others.length === 0) {
         panel.append(element('h3', 'Sources cited here'), element('p', 'None yet.', 'muted'));
       }
     }
@@ -522,6 +530,7 @@
             hasGraph: node.hasGraph,
             dateLabel: node.dateLabel,
             place: node.place,
+            otherSources: node.otherSources,
             writing: node.writing,
             centre: node.distance === 0 ? 'yes' : 'no',
           },
@@ -557,7 +566,7 @@
       var cy = window.cytoscape({
         container: container,
         elements: elements,
-        data: { sourcesTruncated: graph.sourcesTruncated, year: graph.year },
+        data: { year: graph.year },
         style: [
           {
             selector: 'node',

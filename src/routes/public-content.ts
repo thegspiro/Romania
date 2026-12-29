@@ -26,8 +26,15 @@ import {
 } from '../content/manuscripts.js';
 import { listMentionsOf, listMentionsFrom } from '../content/mentions.js';
 import { listRelationshipsFor } from '../content/relationships.js';
-import { buildGraph, indirectConnections, parseGraphYear } from '../content/graph.js';
+import {
+  buildGraph,
+  buildWritingGraph,
+  indirectConnections,
+  parseGraphYear,
+  statedRelationships,
+} from '../content/graph.js';
 import { describeGraph, findGraphSources } from '../content/graph-details.js';
+import { isAdmin } from '../content/visibility.js';
 import { renderProse, renderFragment } from '../content/markdown.js';
 import { resolveForRender, resolveTimelines } from '../content/render-context.js';
 import {
@@ -214,6 +221,11 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
     // Where this piece sits in the whole, when it is part of one.
     const chronology = await listEventsMentionedBy(pool, essay.id, request.viewer);
 
+    // What the piece covers, and how that is connected. The people are listed on
+    // the page already; the bibliography names the sources but links to none.
+    const graph = await buildWritingGraph(pool, essay, request.viewer);
+    const cites = rendered.bibliography.length > 0;
+
     const manuscriptSlug = (request.query as { manuscript?: string }).manuscript;
     let navigation = null;
     if (typeof manuscriptSlug === 'string' && /^[a-z0-9-]{1,190}$/.test(manuscriptSlug)) {
@@ -239,6 +251,10 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
         chronology,
         chronologyBand: layoutTimelineBand(chronology),
         chronologyGroups: groupEntries(chronology),
+        // The editor always links to it, so the operator always gets an answer.
+        hasGraph: graph.nodes.length > 1 || cites || isAdmin(request.viewer),
+        graphRelationships: statedRelationships(graph),
+        graphSources: await findGraphSources(pool, graph, request.viewer, { citedByCentre: true }),
         canonicalUrl: `${config.PUBLIC_BASE_URL}${essay.href}`,
       },
       { noindex: essay.noindex || essay.visibility !== 'public' },
@@ -457,6 +473,16 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
     const slug = (parameters.slug ?? '').replace(/\.json$/, '');
 
     if (!/^[a-z0-9-]{1,190}$/.test(slug)) throw notFound('invalid slug');
+
+    if (kind === 'essays') {
+      const essay = await findEssayBySlug(pool, slug, request.viewer);
+      if (essay === null) throw notFound(`essay ${slug}`);
+      const graph = await buildWritingGraph(pool, essay, request.viewer);
+      return reply
+        .type('application/json')
+        .header('Cache-Control', 'private, no-store')
+        .send(await describeGraph(pool, graph, request.viewer, { citedByCentre: true }));
+    }
 
     const entityKind = ENTITY_KINDS.find((candidate) => KIND_PATHS[candidate] === kind);
     if (entityKind === undefined) throw notFound(`unknown kind ${kind}`);

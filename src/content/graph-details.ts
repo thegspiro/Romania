@@ -48,6 +48,8 @@ export interface GraphSource {
 
 export interface GraphSources {
   items: GraphSource[];
+  /** The rest, so that an item's own sources are never reported as missing. */
+  notDrawn: GraphSource[];
   /** True when there were more than the drawing has room for. */
   truncated: boolean;
 }
@@ -65,6 +67,8 @@ export interface DescribedNode extends GraphNode {
   hasGraph: boolean;
   dateLabel: string | null;
   place: string | null;
+  /** Sources cited in the item that the drawing leaves out. */
+  otherSources: { label: string; href: string; pages: string[] }[];
   /** The pieces of writing that name this item, or cite it. */
   writing: NodeUse[];
 }
@@ -92,11 +96,20 @@ function placeholders(values: readonly unknown[]): string {
   return values.map(() => '?').join(', ');
 }
 
+export interface GraphSourceOptions {
+  /**
+   * Leaves out a source the centre does not cite itself. A chapter's graph is
+   * about what the chapter rests on, not about everything its people rest on.
+   */
+  citedByCentre?: boolean;
+}
+
 /** The sources cited in the items of a graph, nearest to the centre first. */
 export async function findGraphSources(
   db: Pool | PoolConnection,
   graph: Graph,
   viewer: Viewer,
+  options: GraphSourceOptions = {},
 ): Promise<GraphSources> {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   const ids = [...nodes.keys()];
@@ -157,24 +170,33 @@ export async function findGraphSources(
     if (page !== '' && !item.pages.includes(page)) item.pages.push(page);
   }
 
-  const items = [...found.values()].sort(
-    (a, b) =>
-      a.distance - b.distance ||
-      b.citedBy.length - a.citedBy.length ||
-      a.label.localeCompare(b.label) ||
-      a.id - b.id,
-  );
-  const kept = items.slice(0, MAX_SOURCES);
   const sharing = new Map<string, number>();
-  for (const { label } of kept) sharing.set(label, (sharing.get(label) ?? 0) + 1);
-  return {
-    items: kept.map((source) =>
+  for (const { label } of found.values()) sharing.set(label, (sharing.get(label) ?? 0) + 1);
+  const all = [...found.values()]
+    .sort(
+      (a, b) =>
+        a.distance - b.distance ||
+        b.citedBy.length - a.citedBy.length ||
+        a.label.localeCompare(b.label) ||
+        a.id - b.id,
+    )
+    .map((source) =>
       source.label !== source.title &&
       (undated.has(source.id) || (sharing.get(source.label) ?? 0) > 1)
         ? { ...source, label: `${source.label}: ${source.title}` }
         : source,
-    ),
-    truncated: items.length > MAX_SOURCES,
+    );
+
+  const wanted = all.filter(
+    (source) =>
+      options.citedByCentre !== true || source.citedBy.some((item) => item.id === graph.centre),
+  );
+  const items = wanted.slice(0, MAX_SOURCES);
+  const drawn = new Set(items);
+  return {
+    items,
+    notDrawn: all.filter((source) => !drawn.has(source)),
+    truncated: wanted.length > MAX_SOURCES,
   };
 }
 
@@ -271,8 +293,9 @@ export async function describeGraph(
   db: Pool | PoolConnection,
   graph: Graph,
   viewer: Viewer,
+  options: GraphSourceOptions = {},
 ): Promise<DescribedGraph> {
-  const sources = await findGraphSources(db, graph, viewer);
+  const sources = await findGraphSources(db, graph, viewer, options);
 
   // A source can be in the walk already, through a link to its page.
   const walked = new Set(graph.nodes.map((node) => node.id));
@@ -322,9 +345,12 @@ export async function describeGraph(
     nodes: all.map((node) => ({
       ...node,
       label: labels.get(node.id) ?? node.title,
-      hasGraph: isEntityKind(node.kind),
+      hasGraph: isEntityKind(node.kind) || node.kind === 'essay',
       dateLabel: entries.get(node.id)?.dateLabel ?? null,
       place: entries.get(node.id)?.place?.title ?? null,
+      otherSources: sources.notDrawn.flatMap(({ label, href, citedBy }) =>
+        citedBy.filter((item) => item.id === node.id).map(({ pages }) => ({ label, href, pages })),
+      ),
       writing: [...(writing.get(node.id)?.values() ?? [])],
     })),
     edges: [

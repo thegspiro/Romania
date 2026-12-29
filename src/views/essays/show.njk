@@ -109,8 +109,22 @@
     {% set mentions = mentionedIn %}
     {% include "partials/mentions.njk" %}
 
+    {% if hasGraph %}
+      {% set record = essay %}
+      {% set kind = 'essay' %}
+      {% set path = 'essays' %}
+      {% include "partials/graph.njk" %}
+    {% endif %}
+
     {% if isAdmin %}
       <p class="admin-actions"><a href="/admin/essays/{{ essay.id }}/edit">Edit this essay</a></p>
     {% endif %}
   </article>
+{% endblock %}
+
+{% block scripts %}
+  {% if hasGraph %}
+    <script nonce="{{ nonce }}" src="{{ asset('vendor/cytoscape/cytoscape.min.js') }}"></script>
+    <script nonce="{{ nonce }}" src="{{ asset('js/graph.js') }}"></script>
+  {% endif %}
 {% endblock %}

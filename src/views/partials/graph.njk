@@ -19,6 +19,8 @@
     Only what you may see is drawn.
   </p>
 
+  {# A piece of writing has no year: what it names is not dated by naming it. #}
+  {% if kind != 'essay' %}
   <form method="get" action="{{ record.href }}" class="graph-controls">
     <label for="graph-year">Network in year</label>
     <input
@@ -40,6 +42,7 @@
       period is not an absent one.
     </span>
   </form>
+  {% endif %}
 
   {#
     The key and the switches are one thing: each kind is shown with the shape
@@ -90,10 +93,26 @@
 
   <p id="graph-status" class="muted small" role="status"></p>
 
-  {# The sources in the drawing, for a reader without it. #}
-  {% if graphSources.items.length > 0 %}
+  {# How the items in a chapter's drawing are connected, for the same reader. #}
+  {% if graphRelationships and graphRelationships.length > 0 %}
     <details class="graph-sources">
-      <summary>Sources cited in these entries ({{ graphSources.items.length }})</summary>
+      <summary>Relationships between them ({{ graphRelationships.length }})</summary>
+      <ul class="route-list">
+        {% for hop in graphRelationships %}
+          <li>
+            <a href="{{ hop.from.href }}">{{ hop.from.title }}</a>
+            <em>{{ hop.label }}</em>
+            <a href="{{ hop.to.href }}">{{ hop.to.title }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+
+  {# The sources in the drawing, for a reader without it. #}
+  {% if graphSources and graphSources.items.length > 0 %}
+    <details class="graph-sources">
+      <summary>{{ 'Sources cited here' if kind == 'essay' else 'Sources cited in these entries' }} ({{ graphSources.items.length }})</summary>
       <ul class="connection-list">
         {% for source in graphSources.items %}
           <li>
