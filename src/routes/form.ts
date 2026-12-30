@@ -336,6 +336,16 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
       'so clear them first if you want the result to win.',
   },
   geocode_already_queued: { kind: 'success', text: 'A lookup for this place is already queued.' },
+
+  party_alias_saved: {
+    kind: 'success',
+    text: 'Saved. Documents with that spelling are grouped under the organization.',
+  },
+  party_alias_removed: {
+    kind: 'success',
+    text: 'Removed. That spelling is shown as printed again.',
+  },
+  party_alias_invalid: { kind: 'error', text: 'Choose an organization for that spelling.' },
 });
 
 export function flashFor(request: FastifyRequest): Flash | null {

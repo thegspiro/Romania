@@ -204,6 +204,22 @@ is the graph's and nobody else's. Three rules:
   with" in the editor, where "Nothing recorded" marks a pair with no
   relationship. It points; the operator decides.
 
+**Who reported to whom is read from the records as printed.**
+`src/content/reporting.ts` groups government records by `from_party` and
+`to_party`. Three rules:
+
+- The record is never rewritten. A spelling is folded by `normaliseParty`
+  and grouped under an organization only through `record_party_alias`
+  (migration 0026), which is working data with no visibility column. The
+  organization is filtered on every read, so a visitor sees the spelling, not
+  a private organization's title.
+- Several recipients split on `;` and line breaks, never on commas, which
+  too many agency names contain.
+- A document is dated to the precision of its CSL `issued` date. A range
+  counts only what certainly falls inside it, and a cutoff uses `timingOf`
+  from `connections.ts`, so "December 1989" is neither before nor after 16
+  December.
+
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
 joins; migration 0014 seeds them and `/admin/vocabulary` edits them. Three
@@ -1037,6 +1053,7 @@ the properties being asserted actually live.
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
 | Routes between two chosen items             | `src/content/connections.ts`        |
 | Items named in the same paragraph           | `src/content/named-together.ts`     |
+| Who reported to whom, party spellings       | `src/content/reporting.ts`          |
 | Sources and details on the graph            | `src/content/graph-details.ts`      |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |
