@@ -249,3 +249,99 @@ export async function countWaitingTexts(db: Db, viewer: Viewer): Promise<Waiting
   );
   return { ready: Number(row?.ready ?? 0), failed: Number(row?.failed ?? 0) };
 }
+
+/** Drafts further back than the recent pieces: typed, and never saved. */
+export async function listUnsavedDrafts(
+  db: Db,
+  viewer: Viewer,
+): Promise<{ id: number; title: string }[]> {
+  if (!isAdmin(viewer)) return [];
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket>(
+    db,
+    `SELECT ci.id, ci.title FROM essay_draft d
+       JOIN content_item ci ON ci.id = d.content_item_id
+      WHERE ${visible.sql} ORDER BY d.updated_at DESC, ci.id`,
+    visible.params,
+  );
+  return rows.map((row) => ({ id: Number(row.id), title: String(row.title) }));
+}
+
+/** Manuscripts whose newest build failed. One that a later build put right is over. */
+export async function listFailedBuilds(
+  db: Db,
+  viewer: Viewer,
+): Promise<{ id: number; title: string }[]> {
+  if (!isAdmin(viewer)) return [];
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket>(
+    db,
+    `SELECT ci.id, ci.title FROM manuscript_build b
+       JOIN content_item ci ON ci.id = b.manuscript_item_id
+      WHERE b.state = 'failed' AND ${visible.sql}
+        AND NOT EXISTS (SELECT 1 FROM manuscript_build later
+                         WHERE later.manuscript_item_id = b.manuscript_item_id
+                           AND later.id > b.id)
+      ORDER BY b.id DESC`,
+    visible.params,
+  );
+  return rows.map((row) => ({ id: Number(row.id), title: String(row.title) }));
+}
+
+/** How far ahead a review link counts as about to end. */
+export const SHARE_WARNING_DAYS = 7;
+
+export interface EndingShare {
+  essayId: number;
+  title: string;
+  label: string | null;
+  expiresAt: Date;
+}
+
+/** Live review links that end within the warning window. */
+export async function listEndingShares(
+  db: Db,
+  viewer: Viewer,
+  now: Date = new Date(),
+): Promise<EndingShare[]> {
+  if (!isAdmin(viewer)) return [];
+  const visible = visibilityFilter(viewer, 'ci');
+  const rows = await queryRows<RowDataPacket>(
+    db,
+    `SELECT ci.id, ci.title, s.label, s.expires_at FROM essay_share s
+       JOIN content_item ci ON ci.id = s.content_item_id
+      WHERE s.revoked_at IS NULL AND s.expires_at > ? AND s.expires_at <= ? AND ${visible.sql}
+      ORDER BY s.expires_at, s.id`,
+    [now, new Date(now.getTime() + SHARE_WARNING_DAYS * DAY), ...visible.params],
+  );
+  return rows.map((row) => ({
+    essayId: Number(row.id),
+    title: String(row.title),
+    label: row.label === null ? null : String(row.label),
+    expiresAt: row.expires_at as Date,
+  }));
+}
+
+/** "within a day", "in 4 days": when something ahead will happen. */
+export function untilLabel(then: Date, now: Date = new Date()): string {
+  const left = then.getTime() - now.getTime();
+  if (left < DAY) return 'within a day';
+  const days = Math.floor(left / DAY);
+  return `in ${days} day${days === 1 ? '' : 's'}`;
+}
+
+/** What the newest finished Zotero sync failed with, or null if it did not. */
+export async function findFailedSync(
+  db: Db,
+  viewer: Viewer,
+): Promise<{ error: string | null } | null> {
+  if (!isAdmin(viewer)) return null;
+  const row = await queryOne<RowDataPacket>(
+    db,
+    `SELECT state, last_error FROM job
+      WHERE kind = 'zotero.sync' AND state IN ('succeeded', 'failed')
+      ORDER BY updated_at DESC, id DESC LIMIT 1`,
+  );
+  if (row?.state !== 'failed') return null;
+  return { error: row.last_error === null ? null : String(row.last_error) };
+}

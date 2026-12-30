@@ -33,15 +33,17 @@
       <h2>Details</h2>
       <dl class="details">
         {% if kind == 'person' %}
-          {% if record.detail.familyName or record.detail.givenName %}
-            <dt>Name</dt><dd>{{ record.detail.givenName }} {{ record.detail.familyName }}</dd>
+          {# The name only when it says something the heading does not. #}
+          {% set fullName = ((record.detail.givenName or '') + ' ' + (record.detail.familyName or '')) | trim %}
+          {% if fullName and fullName != record.title %}
+            <dt>Name</dt><dd>{{ fullName }}</dd>
           {% endif %}
-          {% if record.detail.birthDate %}<dt>Born</dt><dd>{{ record.detail.birthDate }}</dd>{% endif %}
-          {% if record.detail.deathDate %}<dt>Died</dt><dd>{{ record.detail.deathDate }}</dd>{% endif %}
+          {% if recordedDates.birth %}<dt>Born</dt><dd>{{ recordedDates.birth }}</dd>{% endif %}
+          {% if recordedDates.death %}<dt>Died</dt><dd>{{ recordedDates.death }}</dd>{% endif %}
           {% if record.detail.occupation %}<dt>Role</dt><dd>{{ record.detail.occupation }}</dd>{% endif %}
         {% elif kind == 'organization' %}
-          {% if record.detail.foundedDate %}<dt>Founded</dt><dd>{{ record.detail.foundedDate }}</dd>{% endif %}
-          {% if record.detail.dissolvedDate %}<dt>Dissolved</dt><dd>{{ record.detail.dissolvedDate }}</dd>{% endif %}
+          {% if recordedDates.founded %}<dt>Founded</dt><dd>{{ recordedDates.founded }}</dd>{% endif %}
+          {% if recordedDates.dissolved %}<dt>Dissolved</dt><dd>{{ recordedDates.dissolved }}</dd>{% endif %}
           {% if record.detail.occupation %}<dt>Type</dt><dd>{{ record.detail.occupation }}</dd>{% endif %}
         {% elif kind == 'place' %}
           {% if record.detail.latitude is not none %}

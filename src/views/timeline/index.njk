@@ -10,7 +10,8 @@
     {% if entry.place %}
       <span class="chronology-place">{{ entry.place.title }}</span>
     {% endif %}
-    {{ ui.badge(entry.visibility) }}
+    {# Everything a visitor sees here is public, so the badge would say nothing. #}
+    {% if isAdmin %}{{ ui.badge(entry.visibility) }}{% endif %}
     {% if entry.summary %}
       <div class="muted small">{{ entry.summary }}</div>
     {% endif %}
@@ -21,7 +22,7 @@
   <h1>Timeline</h1>
   <p class="muted">
     Events in date order. A date is shown only as precisely as it is known:
-    “1943” means the year, not the first of January.
+    “1989” means the year, not the first of January.
   </p>
 
   {% if entries.length == 0 and not isFiltered %}
@@ -36,6 +37,15 @@
     non-administrator, because `?visibility=private` would be a way to
     enumerate unpublished material.
   #}
+  {#
+    Rendered open, so without the script every filter is on the page. On a
+    phone `filters.js` folds it behind its summary unless a filter is in use,
+    so the events are on the first screen. Above the breakpoint the summary is
+    hidden and the panel stays open.
+  #}
+  {% set filtered = search or from or to or place or related %}
+  <details class="filter-panel" open{% if filtered %} data-filtered{% endif %}>
+  <summary>Filter{% if filtered %} (in use){% endif %}</summary>
   <form method="get" action="/timeline" class="filter-form">
     <p class="field">
       <label for="timeline-q">Search</label>
@@ -44,13 +54,13 @@
     <p class="field">
       <label for="timeline-from">From</label>
       <input type="text" id="timeline-from" name="from" value="{{ from }}"
-             inputmode="numeric" placeholder="1940" />
-      <span class="hint">A year, or a full date as 1940-06-02.</span>
+             inputmode="numeric" />
+      <span class="hint">A year, or 1989-12-16.</span>
     </p>
     <p class="field">
       <label for="timeline-to">To</label>
       <input type="text" id="timeline-to" name="to" value="{{ to }}"
-             inputmode="numeric" placeholder="1944" />
+             inputmode="numeric" />
     </p>
     <p class="field">
       <label for="timeline-place">Place</label>
@@ -81,6 +91,7 @@
       <a href="/timeline">Clear</a>
     </p>
   </form>
+  </details>
 
   {#
     Both exports honour exactly the filters this page honours -- the links carry
@@ -124,4 +135,8 @@
   {% endif %}
 
   {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="{{ asset('js/filters.js') }}"></script>
 {% endblock %}

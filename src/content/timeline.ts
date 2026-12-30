@@ -414,6 +414,24 @@ export function readEventDates(
   };
 }
 
+/**
+ * A person's or an organization's date, as a reader should see it.
+ *
+ * Those fields are free text on purpose ("c. 1918", "n.d."), so only the two
+ * shapes the form documents as dates are turned into words: YYYY-MM-DD at day
+ * precision and YYYY-MM at month precision. Anything else -- including a
+ * date that does not exist, such as 1989-02-30 -- is printed exactly as it
+ * was typed, because rewriting it would claim a certainty the record does
+ * not carry.
+ */
+export function formatRecordedDate(text: string | null | undefined): string | null {
+  const value = (text ?? '').trim();
+  if (value === '') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatEndpoint(value, null, 'day') ?? value;
+  if (/^\d{4}-\d{2}$/.test(value)) return formatEndpoint(`${value}-01`, null, 'month') ?? value;
+  return value;
+}
+
 // --- Instants on an axis ---------------------------------------------------
 
 /*

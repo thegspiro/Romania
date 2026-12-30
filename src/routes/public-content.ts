@@ -39,6 +39,7 @@ import { renderProse, renderFragment } from '../content/markdown.js';
 import { resolveForRender, resolveProse } from '../content/render-context.js';
 import {
   findTimelineEntry,
+  formatRecordedDate,
   groupEntries,
   layoutTimelineBand,
   listEventsAround,
@@ -150,6 +151,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
           path,
           labels,
           record,
+          // Free-text dates, put into words where they are plain ISO dates.
+          recordedDates: recordedDatesOf(record.detail),
           summaryHtml: record.summary === null ? null : renderFragment(record.summary),
           rendered,
           event,
@@ -505,4 +508,20 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
       .header('Cache-Control', 'private, no-store')
       .send(await describeGraph(pool, graph, request.viewer));
   });
+}
+
+/** The agent date fields of a detail row, each as a reader should see it. */
+function recordedDatesOf(
+  detail: Record<string, string | number | null>,
+): Record<string, string | null> {
+  const field = (key: string): string | null => {
+    const value = detail[key];
+    return typeof value === 'string' ? formatRecordedDate(value) : null;
+  };
+  return {
+    birth: field('birthDate'),
+    death: field('deathDate'),
+    founded: field('foundedDate'),
+    dissolved: field('dissolvedDate'),
+  };
 }

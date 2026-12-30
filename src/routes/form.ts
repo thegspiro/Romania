@@ -189,7 +189,7 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
   relationship_invalid: { kind: 'error', text: 'Choose a different item and a relationship type.' },
   relationship_date_unread: {
     kind: 'error',
-    text: 'Nothing was added, because a date could not be read. Write it as 1940, September 1940 or 6 September 1940.',
+    text: 'Nothing was added, because a date could not be read. Write it as 1989, December 1989 or 22 December 1989.',
   },
   relationship_kind_mismatch: {
     kind: 'error',

@@ -57,7 +57,7 @@
     <section>
       <h2>Waiting for you</h2>
       <ul class="item-list">
-        {% for item in attention %}<li><a href="{{ item.href }}">{{ item.text }}</a></li>{% endfor %}
+        {% for item in attention %}<li><a href="{{ item.href }}">{{ item.text }}</a>{% if item.detail %} <div class="muted small">{{ item.detail | truncate(300) }}</div>{% endif %}</li>{% endfor %}
       </ul>
     </section>
   {% endif %}
