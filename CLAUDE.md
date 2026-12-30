@@ -521,7 +521,7 @@ under it. The two menus of the page are HTML popovers and need no script; the
 rules that fold them are inside `@supports`, so an old browser shows the links.
 
 **A visitor is not told what is empty or unfinished.** Empty Mentions,
-Relationships and Chronology sections, an essay's working status and the
+Relationships, Chronology and Connections sections, an essay's working status and the
 visibility badges on the timeline are printed for the administrator only.
 
 **What finds a source is one list.** `src/content/source-search.ts` names the

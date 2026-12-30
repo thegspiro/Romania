@@ -115,10 +115,17 @@ describe.skipIf(!available)('page details', () => {
       expect(visitor.body).not.toContain('Roles and relationships');
       expect(visitor.body).not.toContain('Mentioned in');
       expect(visitor.body).not.toContain('No connected events recorded yet.');
+      expect(visitor.body).not.toContain('id="connections"');
+
+      // A year keeps the section, so that an empty one can be left again.
+      const year = await getPage(harness, '/people/ion-iliescu?year=1989', new Map());
+      expect(year.body).toContain('id="connections"');
+      expect(year.body).toContain('>Clear</a>');
 
       const author = await getPage(harness, '/people/ion-iliescu', admin);
       expect(author.body).toContain('Roles and relationships');
       expect(author.body).toContain('Mentioned in');
+      expect(author.body).toContain('id="connections"');
     });
 
     it('prints a recorded date in words and keeps free text as typed', async () => {

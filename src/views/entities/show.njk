@@ -164,7 +164,9 @@
     {% if connected.items.length > 0 %}
       {% include "partials/connected-through.njk" %}
     {% endif %}
-    {% include "partials/graph.njk" %}
+    {% if hasGraph %}
+      {% include "partials/graph.njk" %}
+    {% endif %}
 
     {% if isAdmin %}
       <p class="admin-actions">
@@ -175,8 +177,10 @@
 {% endblock %}
 
 {% block scripts %}
-  <script nonce="{{ nonce }}" src="{{ asset('vendor/cytoscape/cytoscape.min.js') }}"></script>
-  <script nonce="{{ nonce }}" src="{{ asset('js/graph.js') }}"></script>
+  {% if hasGraph %}
+    <script nonce="{{ nonce }}" src="{{ asset('vendor/cytoscape/cytoscape.min.js') }}"></script>
+    <script nonce="{{ nonce }}" src="{{ asset('js/graph.js') }}"></script>
+  {% endif %}
   {% if point %}
     <script nonce="{{ nonce }}" src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
     <script nonce="{{ nonce }}" src="{{ asset('js/map.js') }}"></script>

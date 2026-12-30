@@ -12,7 +12,7 @@
     <div class="flash flash-info">
       <p>
         This is your working copy, autosaved
-        {{ workingCopy.updatedAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC. It has not
+        {{ workingCopy.saved }}. It has not
         been saved as a version yet.
         {% if workingCopy.outdated %}
           The essay was saved somewhere else after you started this copy. Saving
