@@ -10,7 +10,7 @@
         <label for="admin-find" class="visually-hidden">Search everything</label>
         <input type="search" id="admin-find" name="q" placeholder="Search everything" />
       </form>
-      {% set groups = [
+      {% set menuGroups = [
         ['Writing', [
           ['essays', 'Essays'], ['manuscripts', 'Manuscripts'],
           ['arguments', 'Arguments'], ['to-finish', 'To finish']
@@ -28,7 +28,7 @@
       <button type="button" class="menu-button" popovertarget="admin-menu">{{ icon('menu') }}Admin menu</button>
       <nav id="admin-menu" class="admin-nav" aria-label="Administration" popover>
         <a href="/admin"{% if currentPath == '/admin' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}Dashboard</a>
-        {% for group in groups %}
+        {% for group in menuGroups %}
           <div class="admin-group">
             <h2 id="admin-group-{{ loop.index }}">{{ group[0] }}</h2>
             <ul aria-labelledby="admin-group-{{ loop.index }}">

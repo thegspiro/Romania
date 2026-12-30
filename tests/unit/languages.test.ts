@@ -10,7 +10,7 @@ import {
 
 const all = [...USUAL_LANGUAGES, ...OTHER_LANGUAGES];
 
-describe('languages of the source form', () => {
+describe('languages the forms offer', () => {
   it('starts with Romanian and offers every language once', () => {
     expect(USUAL_LANGUAGES[0]).toEqual({ code: 'ro', name: 'Romanian' });
     expect(new Set(all.map(({ code }) => code)).size).toBe(all.length);

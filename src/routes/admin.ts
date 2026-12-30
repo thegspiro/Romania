@@ -36,12 +36,6 @@ import {
   recordType,
   sourceKindLabel,
 } from '../content/government-records.js';
-import {
-  LANGUAGE_MAX_LENGTH,
-  OTHER_LANGUAGES,
-  USUAL_LANGUAGES,
-  unlistedLanguage,
-} from '../content/languages.js';
 import { storeStream, UnsupportedFileTypeError, UploadTooLargeError } from '../files/storage.js';
 import { enqueueDerivatives, insertFileObject } from '../files/repository.js';
 import {
@@ -78,7 +72,7 @@ import {
 } from '../auth/repository.js';
 import { generateRecoveryCodes, hashRecoveryCode } from '../auth/recovery.js';
 import { policyFromConfig } from '../auth/password.js';
-import { actorId, flashFor, parseId, readCheckbox, readString } from './form.js';
+import { actorId, flashFor, parseId, readCheckbox, readLanguage, readString } from './form.js';
 import { registerAdminDashboardRoutes } from './admin-dashboard.js';
 import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
@@ -111,17 +105,10 @@ const TYPE_CHOICES = {
   optionalFields: OPTIONAL_SOURCE_FIELDS,
 };
 
-/** What the form needs beside its values: the types, the languages, names to complete. */
-async function sourceFormChoices(
-  pool: Pool,
-  viewer: Viewer,
-  language: string,
-): Promise<Record<string, unknown>> {
+/** What the form needs beside its values: the types, and names to complete. */
+async function sourceFormChoices(pool: Pool, viewer: Viewer): Promise<Record<string, unknown>> {
   return {
     ...TYPE_CHOICES,
-    usualLanguages: USUAL_LANGUAGES,
-    otherLanguages: OTHER_LANGUAGES,
-    unlistedLanguage: unlistedLanguage(language),
     suggestions: await listSourceSuggestions(pool, viewer),
   };
 }
@@ -167,16 +154,13 @@ function readSourceForm(
     errors.push('Fill in at least one detail of the government record, such as its agency.');
   }
 
-  const language = readString(body, 'language').trim();
-  if (language.length > LANGUAGE_MAX_LENGTH) errors.push('Choose a language from the list.');
-
   const input: SourceInput = {
     government: government.input,
     title,
     cslType,
     titleOriginal: readString(body, 'titleOriginal'),
     summary: readString(body, 'summary'),
-    language,
+    language: readLanguage(body, 'language', errors),
     visibility,
     noindex: readCheckbox(body, 'noindex'),
     authors: readString(body, 'authors'),
@@ -391,7 +375,7 @@ export async function registerAdminRoutes(
           {
             mode: 'create',
             action: '/admin/sources',
-            ...(await sourceFormChoices(pool, request.viewer, '')),
+            ...(await sourceFormChoices(pool, request.viewer)),
             values: { visibility: 'private', typeChoice: 'book', noindex: false },
             errors: [],
           },
@@ -411,7 +395,7 @@ export async function registerAdminRoutes(
             {
               mode: 'create',
               action: '/admin/sources',
-              ...(await sourceFormChoices(pool, request.viewer, input.language)),
+              ...(await sourceFormChoices(pool, request.viewer)),
               values: { ...input, typeChoice },
               errors,
             },
@@ -465,7 +449,7 @@ export async function registerAdminRoutes(
             mode: 'edit',
             action: `/admin/sources/${id}`,
             source,
-            ...(await sourceFormChoices(pool, request.viewer, source.language ?? '')),
+            ...(await sourceFormChoices(pool, request.viewer)),
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
             uses: await listUsesOfSource(pool, source, request.viewer),
@@ -501,7 +485,7 @@ export async function registerAdminRoutes(
               stands: await listStandsOf(pool, request.viewer, id),
               textPages: (await countPages(pool, request.viewer, id)).pages,
               positionLabels: POSITION_LABELS,
-              ...(await sourceFormChoices(pool, request.viewer, input.language)),
+              ...(await sourceFormChoices(pool, request.viewer)),
               values: { ...input, typeChoice },
               errors,
               maxUploadBytes: config.UPLOAD_MAX_BYTES,

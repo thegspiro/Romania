@@ -125,6 +125,8 @@
               </div>
             </div>
           </details>
+          {# On a phone the panel is far below the text, not beside it. #}
+          {% if mode == 'edit' %}<a class="tool narrow-only" href="#material">Sources</a>{% endif %}
           <span class="tool-space"></span>
           <button type="button" class="tool" data-format="heading" data-page-only hidden>Heading</button>
           <button type="button" class="tool" data-format="italic" data-page-only hidden>Italic</button>
@@ -198,7 +200,7 @@
       <fieldset>
         <legend>Details</legend>
         {{ ui.field('titleOriginal', 'Title in original language', values) }}
-        {{ ui.field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en.') }}
+        {{ ui.languageField('language', 'Language', values) }}
         {{ ui.area('summary', 'Summary', values, 'Shown in listings and as the abstract.', 3) }}
         {{ ui.choose('status', 'Status', values, [
           { value: 'draft', label: 'Draft' },
@@ -217,7 +219,8 @@
   </form>
 
   {% if mode == 'edit' %}
-    <aside class="material" aria-label="Sources, people, places and events for this section">
+    <aside id="material" class="material" aria-label="Sources, people, places and events for this section">
+      <a class="narrow-only material-back" href="#essay-editor">Back to the text</a>
       {# The Editing view's list, filled in by the script. #}
       <section id="open-marks" class="open-marks" data-url="/admin/essays/{{ essay.id }}/marks/" hidden>
         <h2>To finish in this section</h2>

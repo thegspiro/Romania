@@ -2239,6 +2239,23 @@ body:has(.admin-shell) .site-footer .wrap {
   }
 }
 
+/* A search with one choice beside it: the choice and the button share a row,
+   so that the results start on the first screen of a phone. */
+@media (max-width: 40rem) {
+  .filter-form:has(input[type='search']):has(> :nth-child(3)):not(:has(> :nth-child(4))) {
+    grid-template-columns: 1fr auto;
+  }
+
+  .filter-form:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .field:has(input[type='search']) {
+    grid-column: 1 / -1;
+  }
+
+  .filter-form:has(input[type='search']):has(> :nth-child(3)):not(:has(> :nth-child(4)))
+    > .filter-submit {
+    padding-top: calc(0.875rem * 1.6 + 0.25rem);
+  }
+}
+
 /* --- Search results ------------------------------------------------------ */
 
 .search-results {
@@ -2527,6 +2544,70 @@ main.wrap:has(.essay-workspace) {
 
 .tool-space {
   flex: 1;
+}
+
+.narrow-only {
+  display: none;
+}
+
+/* On a phone the tools stay in reach while a chapter is written, and the save
+   button gives up its place to them: the text is saved as it is typed. */
+@media (max-width: 40rem) {
+  .writing-bar {
+    position: static;
+    justify-content: space-between;
+  }
+
+  .writing-bar .view-switch {
+    order: 1;
+    width: 100%;
+  }
+
+  .view-switch button {
+    flex: 1;
+    padding-inline: 0.25rem;
+  }
+
+  .writing-title input {
+    font-size: 1.25rem !important;
+  }
+
+  .writing-tools {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .writing-tools-row {
+    margin-bottom: 0;
+  }
+
+  /* Two rows: what is put into the text, and how it looks. */
+  .writing-tools-row .tool {
+    padding: 0.45rem 0.3rem;
+  }
+
+  .writing-tools-row .tool-space {
+    flex-basis: 100%;
+  }
+
+  .writing-tools .reference-results {
+    max-height: 11rem;
+  }
+
+  .narrow-only {
+    display: inline-block;
+  }
+
+  a.tool {
+    text-decoration: none;
+  }
+
+  .material-back {
+    margin-bottom: 0.75rem;
+  }
 }
 
 .tool {
@@ -3409,4 +3490,13 @@ main.wrap:has(.source-form) {
 
 .filter-submit a {
   margin-left: 0.75rem;
+}
+
+/* An iPhone zooms the whole page in when a box with smaller type is tapped. */
+@media (max-width: 40rem) {
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px) !important;
+  }
 }

@@ -18,7 +18,7 @@ const template = readFileSync(
 const inForm = [
   ...template.matchAll(/\{\{ (?:field|area|people)\('(\w+)', '[^']*', values/g),
   ...template.matchAll(/<input type="text" id="(title)"/g),
-  ...template.matchAll(/<select id="(language)"/g),
+  ...template.matchAll(/ui\.languageField\('(\w+)'/g),
 ].map((match) => String(match[1]));
 
 /** What a full footnote is checked for, as the form names it. See NEEDED in csl.ts. */

@@ -1,5 +1,5 @@
 /**
- * The languages the source form offers, by name.
+ * The languages the forms offer, by name.
  *
  * What is stored stays the code (`ro`), because a page's `lang` attribute, a
  * Zotero import and the citation style all read codes. The style uses it: a
@@ -88,4 +88,19 @@ const OFFERED = new Set([...USUAL_LANGUAGES, ...OTHER_LANGUAGES].map(({ code }) 
  */
 export function unlistedLanguage(stored: string): LanguageChoice | null {
   return stored.trim() === '' || OFFERED.has(stored) ? null : choice(stored);
+}
+
+export interface LanguageChoices {
+  usual: readonly LanguageChoice[];
+  others: readonly LanguageChoice[];
+  unlisted: LanguageChoice | null;
+}
+
+/** Everything a dropdown of languages shows, for the value it starts with. */
+export function languageChoices(stored: unknown): LanguageChoices {
+  return {
+    usual: USUAL_LANGUAGES,
+    others: OTHER_LANGUAGES,
+    unlisted: typeof stored === 'string' ? unlistedLanguage(stored) : null,
+  };
 }

@@ -19,7 +19,7 @@
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 
-    {% set sections = [
+    {% set siteSections = [
       ['/essays', 'Essays'], ['/manuscripts', 'Manuscripts'], ['/timeline', 'Timeline'],
       ['/people', 'People'], ['/organizations', 'Organizations'], ['/places', 'Places'],
       ['/events', 'Events'], ['/map', 'Map'], ['/artifacts', 'Artifacts'], ['/sources', 'Sources']
@@ -33,7 +33,7 @@
         <button type="button" class="menu-button" popovertarget="site-menu">{{ icon('menu') }}Menu</button>
         <nav id="site-menu" class="site-menu" aria-label="Main" popover>
           <ul class="site-links">
-            {% for section in sections %}
+            {% for section in siteSections %}
               <li><a href="{{ section[0] }}"{% if currentPath.startsWith(section[0]) %} aria-current="page"{% endif %}>{{ section[1] }}</a></li>
             {% endfor %}
           </ul>

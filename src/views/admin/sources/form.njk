@@ -1,4 +1,5 @@
 {% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
 
 {% block adminTitle %}{{ 'Edit source' if mode == 'edit' else 'New source' }}{% endblock %}
 
@@ -77,22 +78,7 @@
       {{ field('titleOriginal', 'Title in original language', values, 'text',
                'Use when the title above is a translation or transliteration.') }}
 
-      <p class="field">
-        <label for="language">Language</label>
-        <select id="language" name="language">
-          <option value="">Not chosen</option>
-          {% if unlistedLanguage %}
-            <option value="{{ unlistedLanguage.code }}" selected>{{ unlistedLanguage.name }}</option>
-          {% endif %}
-          <optgroup label="Used most">
-            {% for language in usualLanguages %}<option value="{{ language.code }}"{% if values.language == language.code %} selected{% endif %}>{{ language.name }}</option>{% endfor %}
-          </optgroup>
-          <optgroup label="All others">
-            {% for language in otherLanguages %}<option value="{{ language.code }}"{% if values.language == language.code %} selected{% endif %}>{{ language.name }}</option>{% endfor %}
-          </optgroup>
-        </select>
-        <span class="hint">Footnotes capitalize a title as English unless you choose another language.</span>
-      </p>
+      {{ ui.languageField('language', 'Language', values, 'Footnotes capitalize a title as English unless you choose another language.') }}
       {{ area('summary', 'Summary', values, 'Shown on the public page. Plain text.', 4) }}
     </fieldset>
 

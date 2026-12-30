@@ -36,6 +36,36 @@
   </p>
 {% endmacro %}
 
+{# The name is shown and the code is stored; see src/content/languages.ts. #}
+{% macro languageField(name, label, values, hint='') %}
+  {% set choices = languageChoices(values[name]) %}
+  <p class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}">
+      <option value="">Not chosen</option>
+      {% if choices.unlisted %}<option value="{{ choices.unlisted.code }}" selected>{{ choices.unlisted.name }}</option>{% endif %}
+      <optgroup label="Used most">
+        {% for language in choices.usual %}<option value="{{ language.code }}"{% if values[name] == language.code %} selected{% endif %}>{{ language.name }}</option>{% endfor %}
+      </optgroup>
+      <optgroup label="All others">
+        {% for language in choices.others %}<option value="{{ language.code }}"{% if values[name] == language.code %} selected{% endif %}>{{ language.name }}</option>{% endfor %}
+      </optgroup>
+    </select>
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+  </p>
+{% endmacro %}
+
+{% macro countryField(name, label, values, hint='') %}
+  <p class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}">
+      <option value="">Not chosen</option>
+      {% for country in countryChoices(values[name]) %}<option value="{{ country.code }}"{% if values[name] == country.code %} selected{% endif %}>{{ country.name }}</option>{% endfor %}
+    </select>
+    {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+  </p>
+{% endmacro %}
+
 {#
   A slug field with a type-ahead.
 

@@ -123,6 +123,11 @@ walk in `src/content/markdown.ts`; do not add a second.
 - The precision ladder covers the clock too (`hour`, `minute`). A time is
   stored nullable and shown only when the precision reaches it, so coarsening
   an event's precision withdraws the claim without losing the value.
+- The forms take a date as it is written ("December 1989", "1980s", "c. 1943")
+  and `readTypedDate` takes the precision from it. A date that cannot be read is
+  an error, never dropped. `readEventDates` keeps the stored columns of an end
+  that was left as the form showed it, because they can hold more than they
+  claim; a save that only fixed a title must not lose that.
 - An event the sources will not date but do **place** carries `happened_after`
   edges instead. The chronology puts it at the start of the window its visible
   anchors allow and draws the whole window, marked as uncertain, so a reader
@@ -505,6 +510,15 @@ such type. `recordType` says what is stored for the choice, and
 end, with the same filter at every hop. Change one and change the other. A name
 that was asked for and is not offered is shown as the code in the address, the
 same for a private item as for one that does not exist.
+
+**Languages and countries are chosen by name and stored as codes.**
+`languageField` and `countryField` in `partials/macros.njk` are the only
+dropdowns of them, and both keep a stored value their list does not have.
+
+**On a phone the writing tools stay at the top, on a wide screen the save bar
+does.** `barHeight` in `public/js/writing.js` asks which, so the cursor is never
+under it. The two menus of the page are HTML popovers and need no script; the
+rules that fold them are inside `@supports`, so an old browser shows the links.
 
 **What finds a source is one list.** `src/content/source-search.ts` names the
 authors, years and identifiers inside `csl_json`, and the source list, the
@@ -992,6 +1006,7 @@ the properties being asserted actually live.
 | The first admin page, what is waiting       | `src/content/dashboard.ts`          |
 | Which fields a type of source shows         | `src/citations/source-fields.ts`    |
 | Languages offered by name                   | `src/content/languages.ts`          |
+| Countries offered by name                   | `src/content/countries.ts`          |
 | Passkey ceremonies                          | `src/auth/webauthn.ts`              |
 | Sessions, CSRF comparison, IP packing       | `src/auth/session.ts`               |
 | Security headers, CSP, robots policy        | `src/http/security.ts`              |

@@ -332,7 +332,9 @@ predicate.
 
 Dates carry a **precision**, the same contract `event_detail` uses: a date
 stored as `1944-01-01` with year precision reads as "1944", never as
-"1 January 1944". Nothing renders more exactness than was claimed.
+"1 January 1944". Nothing renders more exactness than was claimed. The forms
+read it from what is typed: "1980s", "1944", "December 1989" or "22 December
+1989", and "c. 1943" for an event.
 
 Because the edges are dated, the network can be asked what it looked like at a
 moment. `?year=1941` on an entity page draws only the relationships whose
