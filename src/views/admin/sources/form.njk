@@ -1,13 +1,28 @@
 {% extends "layouts/admin.njk" %}
+{% import "partials/macros.njk" as ui %}
 
 {% block adminTitle %}{{ 'Edit source' if mode == 'edit' else 'New source' }}{% endblock %}
 
-{% macro field(name, label, values, type='text', hint='') %}
+{% macro field(name, label, values, type='text', hint='', suggested=[], list='') %}
   <p class="field">
     <label for="{{ name }}">{{ label }}</label>
-    <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ values[name] | default('') }}" />
+    <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ values[name] | default('') }}"{% if list or suggested.length %} list="{{ list or name + '-used' }}"{% endif %} />
     {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+    {% if suggested.length %}
+      <datalist id="{{ name }}-used">
+        {% for value in suggested %}<option value="{{ value }}"></option>{% endfor %}
+      </datalist>
+    {% endif %}
   </p>
+{% endmacro %}
+
+{# One name to a line. public/js/source-form.js puts a row of boxes in its place. #}
+{% macro people(name, label, values, rows=2) %}
+  <div class="field" data-names="{{ name }}">
+    <label for="{{ name }}" id="{{ name }}-label">{{ label }}</label>
+    <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}">{{ values[name] | default('') }}</textarea>
+    <span class="hint">One per line, last name first: <code>Deletant, Dennis</code>.</span>
+  </div>
 {% endmacro %}
 
 {% macro area(name, label, values, hint='', rows=3) %}
@@ -30,20 +45,30 @@
     </div>
   {% endif %}
 
-  {% if preview %}
-    <section class="citation-block">
-      <h2>Preview</h2>
-      {# citeproc output, sanitised in src/citations/render.ts #}
-      <p class="csl-entry">{{ preview.bibliography | safe }}</p>
-      <p class="csl-note">{{ preview.note | safe }}</p>
-    </section>
-  {% endif %}
-
-  <form method="post" action="{{ action }}" class="stacked-form">
+  <form method="post" action="{{ action }}" class="stacked-form source-form">
+    <div class="source-fields">
     <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
 
     <fieldset>
       <legend>Identity</legend>
+
+      <p class="field">
+        <label for="cslType">Type</label>
+        <select id="cslType" name="cslType" required>
+          {% for type in sourceTypes %}
+            <option value="{{ type.value }}" data-fields="{{ type.form.fields | join(' ') }}" data-names="{{ type.form.names | dump }}"{% if type.government %} data-government{% endif %}{% if values.typeChoice == type.value %} selected{% endif %}>
+              {{ type.label }}
+            </option>
+          {% endfor %}
+        </select>
+      </p>
+
+      {# public/js/source-form.js shows this and does the hiding. Without it the
+         form has every field, which is longer and works the same. #}
+      <p class="field-scope" data-optional="{{ optionalFields | join(' ') }}" hidden>
+        <span role="status" data-scope-text></span>
+        <button type="button" class="link-button" data-all-fields>Show all fields</button>
+      </p>
 
       <p class="field">
         <label for="title">Title</label>
@@ -53,66 +78,39 @@
       {{ field('titleOriginal', 'Title in original language', values, 'text',
                'Use when the title above is a translation or transliteration.') }}
 
-      <p class="field">
-        <label for="cslType">Type</label>
-        <select id="cslType" name="cslType" required>
-          {% for type in sourceTypes %}
-            <option value="{{ type.value }}"{% if values.cslType == type.value %} selected{% endif %}>
-              {{ type.label }}
-            </option>
-          {% endfor %}
-        </select>
-      </p>
-
-      {{ field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en, de, hu.') }}
+      {{ ui.languageField('language', 'Language', values, 'Footnotes capitalize a title as English unless you choose another language.') }}
       {{ area('summary', 'Summary', values, 'Shown on the public page. Plain text.', 4) }}
     </fieldset>
 
     <fieldset>
-      <legend>Creators</legend>
-      <p class="hint">
-        One per line, as <code>Family, Given</code>. A line with no comma is
-        treated as a single literal name, which is what you want for
-        organizations (<code>Ministry of the Interior</code>).
+      <legend>Authors and editors</legend>
+      {# For the boxes public/js/source-form.js draws, and the agency below. #}
+      <datalist id="organizations-used">
+        {% for name in suggestions.organizations %}<option value="{{ name }}"></option>{% endfor %}
+      </datalist>
+      {{ people('authors', 'Authors', values, 4) }}
+      {{ people('editors', 'Editors', values) }}
+      {{ people('translators', 'Translators', values) }}
+      <p class="hint" data-names-help>
+        For a source written by an organization, type its name alone on the
+        line, without a comma: <code>Amnesty International</code>.
       </p>
-      {{ area('authors', 'Authors', values, '', 4) }}
-      {{ area('editors', 'Editors', values, '', 2) }}
-      {{ area('translators', 'Translators', values, '', 2) }}
-    </fieldset>
-
-    <fieldset>
-      <legend>Publication</legend>
-      {{ field('containerTitle', 'Journal, newspaper or book title', values) }}
-      {{ field('collectionTitle', 'Series', values) }}
-      {{ field('publisher', 'Publisher', values) }}
-      {{ field('publisherPlace', 'Place of publication', values) }}
-      {{ field('volume', 'Volume', values) }}
-      {{ field('issue', 'Issue', values) }}
-      {{ field('page', 'Pages', values, 'text', 'For example 512-534.') }}
-      {{ field('edition', 'Edition', values) }}
-      {{ field('issued', 'Date issued', values, 'text',
-               'YYYY, YYYY-MM or YYYY-MM-DD. Anything else is kept verbatim, so "c. 1943" and "n.d." are fine.') }}
-      {{ field('genre', 'Genre', values, 'text', 'For theses and reports, e.g. "PhD dissertation".') }}
-      {{ field('medium', 'Medium', values) }}
-    </fieldset>
-
-    <fieldset>
-      <legend>Archival provenance</legend>
-      {{ field('archive', 'Archive', values, 'text', 'For example Arhivele Nationale ale Romaniei.') }}
-      {{ field('archiveLocation', 'Location within the archive', values, 'text', 'Fond, dosar, file.') }}
-      {{ field('callNumber', 'Call number', values) }}
     </fieldset>
 
     {% set gov = values.government or {} %}
-    <fieldset>
-      <legend>Released government record</legend>
+    {% set hasGovernment = false %}
+    {% for name, value in gov %}{% if value %}{% set hasGovernment = true %}{% endif %}{% endfor %}
+    {# `hasGovernment` rather than a script: it opens by itself when it holds
+       something, with or without JavaScript. #}
+    <details class="form-group" id="government-record"{% if hasGovernment %} open{% endif %}>
+      <summary>Details of the government record <span class="hint">State Department, CIA, NARA, FRUS</span></summary>
+      <div class="field-pairs">
       <p class="hint">
-        For declassified State Department, CIA and other government documents.
-        Leave every field blank for an ordinary source. Document type, cable or
-        CREST number, NARA location and release collection fill the citation
-        only where the fields above are blank — anything typed above wins.
+        Fill in what the document shows. Its type, its cable or CREST number
+        and its place in the National Archives are printed in the footnote. A
+        document printed in a FRUS volume is cited as a book chapter instead.
       </p>
-      {{ field('originatingAgency', 'Originating agency', gov, 'text', 'For example Department of State, Central Intelligence Agency.') }}
+      {{ field('originatingAgency', 'Originating agency', gov, 'text', 'For example Department of State, Central Intelligence Agency.', [], 'organizations-used') }}
       {{ field('documentType', 'Document type', gov, 'text', 'Telegram, memorandum, intelligence report…') }}
       {{ field('fromParty', 'From', gov) }}
       {{ field('toParty', 'To', gov) }}
@@ -129,12 +127,36 @@
       {{ field('declassifiedOn', 'Declassification date', gov, 'text', 'YYYY-MM-DD.') }}
       {{ field('releasedOn', 'Release date', gov, 'text', 'YYYY-MM-DD.') }}
       {{ field('releaseCollection', 'Release collection', gov, 'text', 'Where the released copy came from: CIA Electronic Reading Room, State Department FOIA Virtual Reading Room…') }}
+      </div>
+    </details>
+
+    <fieldset class="field-pairs">
+      <legend>Publication</legend>
+      {{ field('containerTitle', 'Journal, newspaper or book title', values, 'text', '', suggestions.containerTitle) }}
+      {{ field('collectionTitle', 'Series', values, 'text', '', suggestions.collectionTitle) }}
+      {{ field('publisher', 'Publisher', values, 'text', '', suggestions.publisher) }}
+      {{ field('publisherPlace', 'Place of publication', values, 'text', '', suggestions.publisherPlace) }}
+      {{ field('volume', 'Volume', values) }}
+      {{ field('issue', 'Issue', values) }}
+      {{ field('page', 'Pages', values, 'text', 'For example 512-534.') }}
+      {{ field('edition', 'Edition', values, 'text', 'Only from the second on, as a number: 2.') }}
+      {{ field('issued', 'Date issued', values, 'text',
+               '1989, December 1989 or 22 December 1989. Anything else is printed as you type it, such as "c. 1943" or "n.d.".') }}
+      {{ field('genre', 'Genre', values, 'text', 'For theses and reports, e.g. "PhD dissertation".') }}
+      {{ field('medium', 'Medium', values, 'text', 'For example audio recording or microfilm.') }}
     </fieldset>
 
-    <fieldset>
+    <fieldset class="field-pairs">
+      <legend>Archival provenance</legend>
+      {{ field('archive', 'Archive', values, 'text', 'For example Arhivele Naționale ale României.', suggestions.archive) }}
+      {{ field('archiveLocation', 'Location within the archive', values, 'text', 'Fond, dosar, file.') }}
+      {{ field('callNumber', 'Call number', values) }}
+    </fieldset>
+
+    <fieldset class="field-pairs">
       <legend>Online and identifiers</legend>
       {{ field('url', 'URL', values, 'url') }}
-      {{ field('accessed', 'Date accessed', values, 'text', 'YYYY-MM-DD.') }}
+      {{ field('accessed', 'Date accessed', values, 'text', 'The day you last read it online.') }}
       {{ field('doi', 'DOI', values) }}
       {{ field('isbn', 'ISBN', values) }}
       {{ area('note', 'Private notes', values, 'Never shown publicly.', 4) }}
@@ -160,6 +182,20 @@
         </label>
       </p>
     </fieldset>
+
+    </div>
+
+    {# Filled again by public/js/source-form.js as the form is typed in. #}
+    <section class="citation-block source-preview" id="source-preview" aria-labelledby="source-preview-title"
+             {% if mode == 'edit' %}data-source-id="{{ source.id }}"{% endif %}{% if not preview %} hidden{% endif %}>
+      <h2 id="source-preview-title">How it will be cited</h2>
+      {# citeproc output, sanitised in src/citations/render.ts #}
+      <h3>Footnote</h3>
+      <p class="csl-note" data-preview-note>{{ preview.note | safe }}</p>
+      <h3>Bibliography</h3>
+      <p class="csl-entry" data-preview-bibliography>{{ preview.bibliography | safe }}</p>
+      <p class="missing-details" data-preview-missing{% if not preview or not preview.missing.length %} hidden{% endif %}>A full footnote also needs: {{ preview.missing | join(', ') if preview }}.</p>
+    </section>
 
     <div class="form-actions">
       <button type="submit">{{ 'Save changes' if mode == 'edit' else 'Create source' }}</button>
@@ -313,4 +349,5 @@
 
 {% block scripts %}
   <script nonce="{{ nonce }}" src="{{ asset('js/editor.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/source-form.js') }}"></script>
 {% endblock %}

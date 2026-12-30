@@ -38,7 +38,8 @@
   <form method="get" action="/admin/sources" class="filter-form" role="search">
     <p class="field">
       <label for="q">Search</label>
-      <input type="search" id="q" name="q" value="{{ search }}" placeholder="Title, author, year, DOI, archive, CREST or FOIA number" />
+      <input type="search" id="q" name="q" value="{{ search }}" placeholder="Title, author or year" />
+      <span class="hint">Or a DOI, archive, CREST or FOIA number</span>
     </p>
 
     <p class="field">
@@ -77,7 +78,7 @@
     <p class="empty">{{ 'No sources match.' if search or visibilityFilter or filters.agency or filters.classification or filters.collection else 'No sources yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} source{{ 's' if total != 1 }}</p>
-    <table class="data-table">
+    <table class="data-table stack-narrow">
       <thead>
         <tr>
           <th scope="col">Title</th>
@@ -105,7 +106,7 @@
                 </div>
               {% endif %}
             </td>
-            <td>{{ source.cslType }}</td>
+            <td>{{ source.typeLabel }}</td>
             <td>{{ source.issuedYear if source.issuedYear else '—' }}</td>
             <td>
               {% if source.visibility == 'public' %}

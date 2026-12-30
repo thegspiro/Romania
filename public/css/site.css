@@ -13,6 +13,10 @@
   --rule: #d8d4cc;
   --accent: #7a2e2e;
   --accent-soft: #f3ebe7;
+  /* The header band, and what stands on it. */
+  --band: #54201f;
+  --band-ink: #fbf3ea;
+  --band-mark: #e3b873;
   --ok: #2c5f2d;
   --ok-soft: #eaf3ea;
   --warn: #8a2b2b;
@@ -42,6 +46,9 @@ body {
   font-family: var(--serif);
   font-size: 1.0625rem;
   line-height: 1.6;
+  /* A slug, a call number or a URL is one long word. Without this it runs out
+     of its column, and on a phone the whole page scrolls sideways. */
+  overflow-wrap: break-word;
   /* A short page still reaches the bottom of the window. */
   display: flex;
   flex-direction: column;
@@ -98,34 +105,135 @@ a:focus {
 /* --- Header and footer --------------------------------------------------- */
 
 .site-header {
-  border-bottom: 1px solid var(--rule);
-  background: #fff;
+  background: var(--band);
+  color: var(--band-ink);
+  border-bottom: 3px solid var(--band-mark);
 }
 
 .site-header .wrap {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-top: 1rem;
-  padding-bottom: 1rem;
+  align-items: center;
+  gap: 0 1.5rem;
+  padding-top: 0.9rem;
+}
+
+.site-header :focus-visible {
+  outline-color: var(--band-mark);
 }
 
 .site-title {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.375rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
   text-decoration: none;
-  color: var(--ink);
+  color: var(--band-ink);
 }
 
-.site-header nav {
+.site-title .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--band-mark);
+}
+
+.icon {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-button {
+  display: none;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.8rem;
+}
+
+.menu-close {
+  display: none;
+}
+
+:popover-open > .menu-close {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.75rem;
+  color: inherit;
+  background: none;
+  border-color: currentColor;
+}
+
+.site-menu::backdrop,
+.admin-nav::backdrop {
+  background: rgb(26 26 26 / 45%);
+}
+
+/* The browser's own box for a popover is undone: on a wide screen this is a
+   row of the header like any other. */
+.site-menu {
+  position: static;
   display: flex;
+  flex: 1 0 100%;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 1.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  width: auto;
+  height: auto;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
   font-family: var(--sans);
   font-size: 0.9375rem;
+}
+
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-links a,
+.site-account a,
+.site-account .link-button {
+  display: block;
+  padding: 0.55rem 0 0.5rem;
+  border-bottom: 3px solid transparent;
+  color: var(--band-ink);
+  text-decoration: none;
+}
+
+.site-links a:hover,
+.site-account a:hover,
+.site-account .link-button:hover {
+  border-bottom-color: rgb(251 243 234 / 45%);
+}
+
+.site-links a[aria-current],
+.site-account a[aria-current] {
+  border-bottom-color: var(--band-mark);
+  font-weight: 600;
+}
+
+.site-account {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
 }
 
 .site-footer {
@@ -273,6 +381,12 @@ h2 {
   padding: 0.6rem 0.75rem 0.6rem 0;
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
+}
+
+/* `break-word` above does not lower a cell's minimum width, so a long title
+   would still widen the table past its column. */
+.data-table td:first-child {
+  overflow-wrap: anywhere;
 }
 
 .data-table th {
@@ -518,6 +632,7 @@ textarea {
 
 .hint {
   display: block;
+  font-family: var(--sans);
   font-size: 0.8125rem;
   color: var(--ink-muted);
   margin-top: 0.25rem;
@@ -569,14 +684,40 @@ button.danger {
   display: inline;
 }
 
+/* After it and not before, so one that wraps starts at the edge. */
+.relationship-list .inline-form:has(+ .inline-form) {
+  margin-right: 0.75rem;
+}
+
+button + .hint {
+  margin-top: 0.5rem;
+}
+
+.share-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1.25rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.share-form .field {
+  margin: 0;
+}
+
+.share-form .share-for {
+  flex: 1 1 16rem;
+}
+
 .stacked-form {
   max-width: var(--measure);
 }
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem 1.25rem;
   margin-bottom: 2rem;
 }
 
@@ -607,23 +748,92 @@ button.danger {
 
 .admin-shell {
   display: grid;
-  grid-template-columns: 12rem 1fr;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
   gap: 2.5rem;
 }
 
-.admin-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+/* One width for every admin page, or the menu would jump from page to page. */
+main.wrap:has(.admin-shell),
+body:has(.admin-shell) .site-header .wrap,
+body:has(.admin-shell) .site-footer .wrap {
+  max-width: 88rem;
+}
+
+.admin-side {
+  align-self: start;
+  padding: 0.75rem;
   font-family: var(--sans);
   font-size: 0.9375rem;
-  border-right: 1px solid var(--rule);
-  padding-right: 1rem;
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+
+@media (min-width: 40.01rem) {
+  .admin-side {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+}
+
+.admin-nav {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.admin-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.admin-nav a .icon {
+  color: var(--accent);
+}
+
+/* The colours these kinds have on the connections graph. */
+.admin-nav a .icon-events {
+  color: #2a6fb0;
+}
+
+.admin-nav a .icon-places {
+  color: #137a5a;
+}
+
+.admin-nav a .icon-organizations {
+  color: var(--kind-organization);
+}
+
+.admin-nav a .icon-sources,
+.admin-nav a .icon-source-texts {
+  color: #8f6200;
+}
+
+.admin-nav a:hover {
+  background: #fff;
 }
 
 .admin-nav a[aria-current='page'] {
-  font-weight: 700;
-  text-decoration: none;
+  color: #fff;
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.admin-nav a[aria-current='page'] .icon[class] {
+  color: inherit;
 }
 
 .admin-body {
@@ -634,7 +844,7 @@ button.danger {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 1.25rem;
+  gap: 0.5rem 1.25rem;
 }
 
 /* The heading takes the room, so that links sit beside the button. */
@@ -644,6 +854,13 @@ button.danger {
 
 .page-heading .button {
   margin-bottom: 0.75rem;
+}
+
+/* A long title takes the whole line before a button may narrow it. */
+@media (max-width: 40rem) {
+  .page-heading > :first-child {
+    flex-basis: auto;
+  }
 }
 
 .stat-grid {
@@ -683,6 +900,12 @@ button.danger {
   columns: 2;
 }
 
+/* Not a form, because a script reads it, so it is given a form's lettering. */
+.passkey-register {
+  margin-bottom: 1rem;
+  font-family: var(--sans);
+}
+
 .recovery-codes {
   max-width: var(--measure);
 }
@@ -699,15 +922,6 @@ button.danger {
   .admin-shell {
     grid-template-columns: 1fr;
     gap: 1.5rem;
-  }
-
-  .admin-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 1rem;
-    border-right: none;
-    border-bottom: 1px solid var(--rule);
-    padding: 0 0 0.75rem;
   }
 
   .code-list {
@@ -1008,6 +1222,9 @@ button.danger {
 }
 
 .graph-canvas {
+  /* Cytoscape needs a positioned container. It tries to inject a <style> rule
+     saying so, which the CSP refuses; graph.js tells it this rule is here. */
+  position: relative;
   height: 420px;
   margin: 1rem 0 0.5rem;
   border: 1px solid var(--rule);
@@ -1098,6 +1315,11 @@ button.danger {
 
 .graph-item[hidden] {
   display: none;
+}
+
+.graph-item label {
+  flex: none;
+  margin: 0;
 }
 
 .graph-item select {
@@ -1195,8 +1417,16 @@ button.danger {
 }
 
 .editor-toolbar input[type='search'] {
-  flex: 1 1 18rem;
+  flex: 1 1 11rem;
   width: auto;
+  min-width: 0;
+}
+
+/* A line of its own on a phone, so that the two buttons stay together. */
+@media (max-width: 40rem) {
+  .editor-toolbar input[type='search'] {
+    flex-basis: 100%;
+  }
 }
 
 .editor-toolbar select {
@@ -1287,6 +1517,90 @@ button.danger {
   }
 }
 
+/* On a phone the title column alone would fill the screen, and Publish, View
+   and the visibility badge sat past the edge with nothing to say they were
+   there. The title gets less room and the actions stack, so every column
+   fits. */
+@media (max-width: 40rem) {
+  .admin-body .data-table {
+    font-size: 0.875rem;
+  }
+
+  .admin-body .data-table th,
+  .admin-body .data-table td {
+    padding-right: 0.5rem;
+  }
+
+  .admin-body .data-table td:first-child {
+    min-width: 7rem;
+  }
+
+  .admin-body .row-actions {
+    white-space: normal;
+  }
+
+  .admin-body .row-actions > * {
+    display: block;
+  }
+
+  .admin-body .row-actions > * + * {
+    margin-left: 0;
+    margin-top: 0.35rem;
+  }
+
+  /* Tables with more than three columns cannot fit a phone even so. Each row
+     becomes a block: the first cell on its own line, the rest after it on
+     one line, with the column's name where the value alone does not say what
+     it is. The headings stay in the markup for a screen reader. */
+  .admin-body .data-table.stack-narrow {
+    display: block;
+  }
+
+  .stack-narrow thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .stack-narrow tbody,
+  .stack-narrow tr {
+    display: block;
+  }
+
+  .stack-narrow tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .admin-body .stack-narrow td {
+    display: inline-block;
+    padding: 0.15rem 1rem 0.15rem 0;
+    border-bottom: none;
+  }
+
+  .admin-body .stack-narrow td:first-child {
+    display: block;
+    min-width: 0;
+  }
+
+  .stack-narrow td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--ink-muted);
+  }
+
+  .admin-body .stack-narrow .row-actions > * {
+    display: inline;
+  }
+
+  .admin-body .stack-narrow .row-actions > * + * {
+    margin-left: 0.75rem;
+    margin-top: 0;
+  }
+}
+
 .part-switches {
   columns: 18rem;
   list-style: none;
@@ -1294,9 +1608,11 @@ button.danger {
   padding: 0;
 }
 
+/* A long name wraps beside its box, not under it. */
 .part-switches li {
   break-inside: avoid;
-  padding: 0.2rem 0;
+  padding: 0.2rem 0 0.2rem 1.4rem;
+  text-indent: -1.4rem;
 }
 
 .part-switches label {
@@ -1458,14 +1774,11 @@ button.danger {
   content: '';
 }
 
+/* Four fields, so two rows of two rather than three and one over. */
 .margin-fields {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1.5rem;
-}
-
-.margin-fields .field {
-  flex: 1 1 10rem;
 }
 
 .version-names {
@@ -1708,6 +2021,14 @@ button.danger {
   }
 }
 
+/* On a phone a third of the drawing shows, and an event outside that third
+   leaves an empty strip. The list below it says the same, so it stands alone. */
+@media (max-width: 40rem) {
+  .timeline-band {
+    display: none;
+  }
+}
+
 .band-span {
   fill: var(--accent);
 }
@@ -1807,6 +2128,10 @@ button.danger {
   border: 1px solid var(--accent);
 }
 
+.band-key-private {
+  background: var(--ink-muted);
+}
+
 .band-key-uncertain {
   border: 1px dashed var(--accent);
 }
@@ -1889,6 +2214,35 @@ button.danger {
   min-width: 0;
 }
 
+/* The search box is given two cells, because what can be searched is written in
+   it and was cut off in one. */
+@media (min-width: 48rem) {
+  .admin-body .filter-form:has(input[type='search']) {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  }
+
+  .admin-body .filter-form .field:has(input[type='search']) {
+    grid-column: span 2;
+  }
+}
+
+/* A search alone: its button is beside the box, not at the far side. */
+@media (min-width: 32.01rem) {
+  .filter-form.filter-form:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 32rem) auto;
+    justify-content: start;
+  }
+
+  .filter-form.filter-form:has(> :nth-child(2):last-child) .field {
+    grid-column: auto;
+  }
+}
+
+.filter-form > .hint {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
 /* Level with the controls beside it: down by one label's height. */
 .filter-form .filter-submit {
   padding-top: calc(0.875rem * 1.6 + 0.25rem);
@@ -1898,6 +2252,23 @@ button.danger {
 @media (max-width: 32rem) {
   .filter-form .filter-submit {
     padding-top: 0;
+  }
+}
+
+/* A search with one choice beside it: the choice and the button share a row,
+   so that the results start on the first screen of a phone. */
+@media (max-width: 40rem) {
+  .filter-form:has(input[type='search']):has(> :nth-child(3)):not(:has(> :nth-child(4))) {
+    grid-template-columns: 1fr auto;
+  }
+
+  .filter-form:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .field:has(input[type='search']) {
+    grid-column: 1 / -1;
+  }
+
+  .filter-form:has(input[type='search']):has(> :nth-child(3)):not(:has(> :nth-child(4)))
+    > .filter-submit {
+    padding-top: calc(0.875rem * 1.6 + 0.25rem);
   }
 }
 
@@ -2191,6 +2562,70 @@ main.wrap:has(.essay-workspace) {
   flex: 1;
 }
 
+.narrow-only {
+  display: none;
+}
+
+/* On a phone the tools stay in reach while a chapter is written, and the save
+   button gives up its place to them: the text is saved as it is typed. */
+@media (max-width: 40rem) {
+  .writing-bar {
+    position: static;
+    justify-content: space-between;
+  }
+
+  .writing-bar .view-switch {
+    order: 1;
+    width: 100%;
+  }
+
+  .view-switch button {
+    flex: 1;
+    padding-inline: 0.25rem;
+  }
+
+  .writing-title input {
+    font-size: 1.25rem !important;
+  }
+
+  .writing-tools {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .writing-tools-row {
+    margin-bottom: 0;
+  }
+
+  /* Two rows: what is put into the text, and how it looks. */
+  .writing-tools-row .tool {
+    padding: 0.45rem 0.3rem;
+  }
+
+  .writing-tools-row .tool-space {
+    flex-basis: 100%;
+  }
+
+  .writing-tools .reference-results {
+    max-height: 11rem;
+  }
+
+  .narrow-only {
+    display: inline-block;
+  }
+
+  a.tool {
+    text-decoration: none;
+  }
+
+  .material-back {
+    margin-bottom: 0.75rem;
+  }
+}
+
 .tool {
   background: none;
   border: 1px solid transparent;
@@ -2296,7 +2731,7 @@ main.wrap:has(.essay-workspace) {
 /* Focus view: the page, its title, whether it is saved, and the way back. */
 .focus-view .site-header,
 .focus-view .site-footer,
-.focus-view .admin-nav,
+.focus-view .admin-side,
 .focus-view .admin-body > h1,
 .focus-view .admin-body > p,
 .focus-view .admin-body > .flash,
@@ -2512,8 +2947,13 @@ main.wrap:has(.essay-workspace) {
   width: 100%;
 }
 
+.claim-form label {
+  margin: 0.4rem 0 0;
+}
+
 .claim-form button {
   justify-self: start;
+  margin-top: 0.6rem;
 }
 
 .claims-table .count {
@@ -2607,6 +3047,10 @@ main.wrap:has(.essay-workspace) {
   white-space: pre-line;
 }
 
+.import-sample {
+  margin-bottom: 1.5rem;
+}
+
 /* --- Reviewing a Word import --------------------------------------------- */
 
 .import-summary {
@@ -2682,7 +3126,7 @@ main.wrap:has(.essay-workspace) {
   max-width: 100%;
 }
 
-.import-uploads td {
+.import-uploads td:first-child {
   overflow-wrap: anywhere;
 }
 
@@ -2721,4 +3165,350 @@ main.wrap:has(.essay-workspace) {
 .import-excerpt {
   max-width: 45rem;
   white-space: pre-line;
+}
+
+/* --- Side menu in groups --------------------------------------------------- */
+
+.admin-find,
+.admin-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-find input {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.875rem;
+}
+
+.admin-group h2 {
+  margin: 1rem 0 0.25rem;
+  padding: 0 0.6rem;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* --- Menus on a narrow screen ---------------------------------------------- */
+
+@supports selector(:popover-open) {
+  /* The links of the site no longer fit in one row. */
+  @media (max-width: 60rem) {
+    .site-header .menu-button {
+      display: inline-flex;
+      color: var(--band-ink);
+      background: transparent;
+      border-color: rgb(251 243 234 / 45%);
+    }
+
+    .site-header .wrap {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      padding-top: 0.6rem;
+      padding-bottom: 0.6rem;
+    }
+
+    .site-menu:not(:popover-open) {
+      display: none;
+    }
+
+    .site-menu:popover-open {
+      position: fixed;
+      inset: 0.75rem 0.75rem auto auto;
+      display: block;
+      width: min(26rem, calc(100vw - 1.5rem));
+      max-height: calc(100dvh - 1.5rem);
+      margin: 0;
+      padding: 0.75rem;
+      overflow-y: auto;
+      color: var(--band-ink);
+      background: var(--band);
+      border: 1px solid var(--band-mark);
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    .site-links {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 0.75rem;
+    }
+
+    .site-links a,
+    .site-account a,
+    .site-account .link-button {
+      display: flex;
+      align-items: center;
+      min-height: 2.75rem;
+      padding: 0.3rem 0.6rem;
+      border-bottom: 0;
+      border-left: 3px solid transparent;
+    }
+
+    .site-links a[aria-current],
+    .site-account a[aria-current] {
+      border-left-color: var(--band-mark);
+    }
+
+    .site-account {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 0.75rem;
+      margin-top: 0.5rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid rgb(251 243 234 / 30%);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .site-title {
+      font-size: 1.125rem;
+    }
+
+    .admin-side {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem;
+    }
+
+    .admin-side .menu-button {
+      display: inline-flex;
+    }
+
+    .admin-find {
+      flex: 1;
+    }
+
+    /* 16px, or an iPhone zooms the page when the box is tapped. */
+    .admin-find input {
+      min-height: 2.75rem;
+      font-size: 1rem;
+    }
+
+    .admin-nav:not(:popover-open) {
+      display: none;
+    }
+
+    .admin-nav:popover-open {
+      position: fixed;
+      inset: 0.75rem 0.75rem auto;
+      max-height: calc(100dvh - 1.5rem);
+      margin: 0;
+      padding: 0.75rem;
+      overflow-y: auto;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    .admin-group ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 0.5rem;
+    }
+
+    .admin-nav a {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/* --- Dashboard ------------------------------------------------------------- */
+
+.carry-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.25rem 0 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.carry-on > :first-child {
+  flex: 1 1 16rem;
+}
+
+.carry-on-title {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.carry-on + .item-list {
+  margin-top: 0;
+}
+
+.first-steps ol {
+  padding-left: 1.25rem;
+  max-width: var(--measure);
+}
+
+.first-steps li {
+  padding: 0.3rem 0;
+}
+
+.first-steps .is-done strong {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.done-word {
+  color: var(--ok);
+}
+
+.target-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.target-line progress {
+  width: 12rem;
+  height: 0.5rem;
+  accent-color: var(--ok);
+}
+
+.holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holdings a {
+  display: block;
+}
+
+/* --- Source form ----------------------------------------------------------- */
+
+.field-scope {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.form-group {
+  margin: 0 0 1.5rem;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid var(--rule);
+}
+
+.form-group summary {
+  cursor: pointer;
+}
+
+.form-group summary .hint {
+  display: inline;
+  margin-left: 0.5rem;
+}
+
+.missing-details {
+  color: var(--warn);
+}
+
+.name-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+
+.name-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 0.75rem;
+}
+
+.name-whole {
+  grid-column: 1 / -1;
+}
+
+.name-part label {
+  font-weight: 400;
+}
+
+.name-actions {
+  grid-column: 2;
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.source-preview h3 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* The footnote stays in view beside the fields that make it. */
+@media (min-width: 68rem) {
+  .source-form {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(14rem, 1fr);
+    gap: 0 2rem;
+    max-width: none;
+  }
+
+  .source-form .source-fields,
+  .source-form .form-actions {
+    grid-column: 1;
+  }
+
+  .source-form .source-preview {
+    grid-area: 1 / 2;
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    margin-top: 0.6rem;
+  }
+}
+
+@media (max-width: 32rem) {
+  .name-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .name-actions {
+    grid-column: 1;
+    margin-top: 0;
+  }
+}
+
+/* Short fields two to a row. A box for several lines keeps the whole width. */
+@media (min-width: 48rem) {
+  .field-pairs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1.25rem;
+  }
+
+  .field-pairs > .hint,
+  .field-pairs > summary,
+  .field-pairs .field:has(textarea) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --- Timeline filters ------------------------------------------------------ */
+
+.filter-submit a {
+  margin-left: 0.75rem;
+}
+
+/* An iPhone zooms the whole page in when a box with smaller type is tapped. */
+@media (max-width: 40rem) {
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px) !important;
+  }
 }

@@ -782,8 +782,10 @@ describe.skipIf(!available)('timeline', () => {
     const page = await getPage(harness, '/admin/events/new', admin);
     expect(page.statusCode).toBe(200);
     for (const field of [
-      'startPrecision',
-      'endPrecision',
+      'startDate',
+      'startTime',
+      'endDate',
+      'endTime',
       'isCirca',
       'placeSlug',
       'bodyMarkdown',
@@ -859,9 +861,9 @@ describe.skipIf(!available)('timeline', () => {
     const id = Number(/\/admin\/events\/(\d+)\/edit/.exec(created.location ?? '')?.[1]);
 
     const editForm = await getPage(harness, `/admin/events/${id}/edit`, admin);
-    // The field holds an ISO date, which is what the form promises and what
-    // the parser accepts.
-    expect(editForm.body).toContain('value="1943-06-01"');
+    // The field holds the date as it is shown everywhere else, and no more than
+    // the record claims.
+    expect(editForm.body).toContain('value="June 1943"');
 
     await postForm(harness, `/admin/events/${id}`, admin, {
       _csrf: editForm.csrf,
@@ -880,6 +882,108 @@ describe.skipIf(!available)('timeline', () => {
 
     const record = await findEntityById(harness.pool, 'event', id, adminViewer(harness.userId));
     expect(record?.detail.startDate).toBe('1943-06-01');
+  });
+
+  /** The value of a text box on a rendered form. */
+  function valueOf(html: string, name: string): string {
+    const tag = new RegExp(`<input[^>]*name="${name}"[^>]*>`).exec(html)?.[0] ?? '';
+    return /value="([^"]*)"/.exec(tag)?.[1] ?? '';
+  }
+
+  it('reads the dates of an event as they are written', async () => {
+    const form = await getPage(harness, '/admin/events/new', admin);
+    const created = await postForm(harness, '/admin/events', admin, {
+      _csrf: form.csrf,
+      title: 'A rally',
+      startDate: '22 December 1989',
+      startTime: '14:30',
+      endDate: 'December 1989',
+      visibility: 'public',
+    });
+    const id = Number(/\/admin\/events\/(\d+)\/edit/.exec(created.location ?? '')?.[1]);
+
+    const record = await findEntityById(harness.pool, 'event', id, adminViewer(harness.userId));
+    expect(record?.detail).toMatchObject({
+      startDate: '1989-12-22',
+      startPrecision: 'minute',
+      endPrecision: 'month',
+    });
+    expect((await anonymous('/events/a-rally')).body).toContain(
+      '22 December 1989, 14:30 – December 1989',
+    );
+  });
+
+  it('keeps what a date holds beyond what it shows when only the title is changed', async () => {
+    // A day stored under a precision of a month was entered by somebody, and
+    // coarsening the claim was not a decision to forget it.
+    const id = await makeEvent('A meeting', 'public', {
+      startDate: '1943-06-17',
+      startTime: '09:15',
+      startPrecision: 'month',
+    });
+    const form = await getPage(harness, `/admin/events/${id}/edit`, admin);
+    expect(valueOf(form.body, 'startDate')).toBe('June 1943');
+    expect(valueOf(form.body, 'startTime')).toBe('');
+
+    const resave = (startDate: string): ReturnType<typeof postForm> =>
+      postForm(harness, `/admin/events/${id}`, admin, {
+        _csrf: form.csrf,
+        title: 'A meeting, renamed',
+        startDate,
+        startTime: '',
+        endDate: '',
+        endTime: '',
+        visibility: 'public',
+      });
+    await resave('June 1943');
+    const viewer = adminViewer(harness.userId);
+    const kept = await findEntityById(harness.pool, 'event', id, viewer);
+    expect(kept?.title).toBe('A meeting, renamed');
+    expect(kept?.detail).toMatchObject({ startDate: '1943-06-17', startPrecision: 'month' });
+    expect(String(kept?.detail.startTime)).toContain('09:15');
+
+    await resave('1944');
+    const changed = await findEntityById(harness.pool, 'event', id, viewer);
+    expect(changed?.detail).toMatchObject({
+      startDate: '1944-01-01',
+      startTime: null,
+      startPrecision: 'year',
+    });
+  });
+
+  it('says so when a date cannot be read, and gives back what was typed', async () => {
+    const form = await getPage(harness, '/admin/events/new', admin);
+    const refused = await postForm(harness, '/admin/events', admin, {
+      _csrf: form.csrf,
+      title: 'A strike',
+      startDate: 'late autumn 1977',
+      afterSlugs: 'another-strike',
+      visibility: 'private',
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.body).toContain('The start date could not be read.');
+    expect(valueOf(refused.body, 'startDate')).toBe('late autumn 1977');
+    expect(refused.body).toContain('another-strike');
+  });
+
+  it('keeps the precision of each end when the ends are the wrong way round', async () => {
+    const form = await getPage(harness, '/admin/events/new', admin);
+    const created = await postForm(harness, '/admin/events', admin, {
+      _csrf: form.csrf,
+      title: 'A campaign',
+      startDate: '1989',
+      endDate: '22 June 1944',
+      visibility: 'public',
+    });
+    expect(created.statusCode).toBe(302);
+    expect((await anonymous('/events/a-campaign')).body).toContain('22 June 1944 – 1989');
+  });
+
+  it('explains the grey of a private event to the one person who sees it', async () => {
+    await makeEvent('Published event', 'public', { startDate: '1941-06-22' });
+    await makeEvent('Unpublished event', 'private', { startDate: '1942-06-22' });
+    expect((await getPage(harness, '/timeline', admin)).body).toContain('In grey: private');
+    expect((await anonymous('/timeline')).body).not.toContain('In grey');
   });
 
   it('keeps the place when an event is opened and saved', async () => {

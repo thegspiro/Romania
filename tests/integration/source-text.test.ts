@@ -360,6 +360,9 @@ describe.skipIf(!available)('the text of sources', () => {
       body: 'First\nline.\n\nNext one.',
     });
     const shown = await getPage(harness, `${url}?page=1`, admin);
+    // Every form on the page posts to the page's own address.
+    expect(shown.body).toContain(`action="${url}/delete"`);
+    expect(shown.body).not.toContain('action="false');
     expect(shown.body).toContain('value="2"');
 
     const one = `/${(await findPage(harness.pool, viewer, source, 1))!.id}`;

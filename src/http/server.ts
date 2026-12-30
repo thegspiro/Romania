@@ -26,6 +26,8 @@ import { createStorageBackend, type StorageBackend } from '../files/backend.js';
 import { loadSession } from '../auth/session.js';
 import { MAX_SLUG_LENGTH } from '../content/slug.js';
 import { ANONYMOUS, adminViewer, isAdmin } from '../content/visibility.js';
+import { countryChoices, countryName } from '../content/countries.js';
+import { languageChoices } from '../content/languages.js';
 import { assetAddresses } from './assets.js';
 import { assertCsrf, cookieOptions, establishCsrfToken } from './csrf.js';
 import { HttpError, tooManyRequests } from './errors.js';
@@ -113,6 +115,10 @@ export async function buildServer(context: AppContext): Promise<FastifyInstance>
       noCache: config.NODE_ENV === 'development',
       onConfigure: (environment: { addGlobal(name: string, value: unknown): void }) => {
         environment.addGlobal('asset', assetAddresses(PUBLIC_ROOT));
+        // Lists of names every form shares; see partials/macros.njk.
+        environment.addGlobal('languageChoices', languageChoices);
+        environment.addGlobal('countryChoices', countryChoices);
+        environment.addGlobal('countryName', countryName);
       },
     },
   });

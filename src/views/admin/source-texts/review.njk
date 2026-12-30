@@ -15,7 +15,7 @@
   <p class="field">
     <label for="{{ name }}">{{ label }}</label>
     <textarea id="{{ name }}" name="{{ name }}" rows="2">{{ described[name] }}</textarea>
-    <span class="hint">One to a line, family name first: Popescu, Ion</span>
+    <span class="hint">One to a line, last name first: Popescu, Ion</span>
   </p>
 {% endmacro %}
 
@@ -47,7 +47,7 @@
       <p class="muted">What the file says about itself:</p>
       <blockquote class="text-description">{{ textImport.description }}</blockquote>
     {% endif %}
-    <details>
+    <details class="import-sample">
       <summary>Read some of it</summary>
       <p class="import-excerpt">{{ sample }}</p>
     </details>

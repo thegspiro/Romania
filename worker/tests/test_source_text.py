@@ -193,5 +193,17 @@ class TestDescription:
         assert found["editors"] == "Popa, Ana\nPop, Ion"
         assert "authors" not in found
 
+    @pytest.mark.parametrize(
+        ("written", "expected"),
+        [
+            ("Popa, Ana", "Popa, Ana"),
+            ("Popa, Ana Maria; Pop, Ion", "Popa, Ana Maria\nPop, Ion"),
+            ("Ana Popa, Ion Pop", "Popa, Ana\nPop, Ion"),
+            ("Ana Popa, Ion Pop, and Jan von Example", "Popa, Ana\nPop, Ion\nvon Example, Jan"),
+        ],
+    )
+    def test_each_author_is_one_line(self, written: str, expected: str) -> None:
+        assert describe("T", written, ["x"])["authors"] == expected
+
     def test_a_missing_year_is_left_missing(self) -> None:
         assert "issued" not in describe("T", "Pop", ["Pop", "EXAMPLE, ISBN 978-80-86816-01-2."])

@@ -26,7 +26,7 @@
     {% if credentials.length == 0 %}
       <p class="empty">No passkeys registered.</p>
     {% else %}
-      <table class="data-table">
+      <table class="data-table stack-narrow">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -41,8 +41,8 @@
             <tr>
               <td>{{ credential.label }}</td>
               <td>{{ 'Synced' if credential.backedUp else 'Single device' }}</td>
-              <td>{{ credential.createdAt.toISOString().slice(0, 10) }}</td>
-              <td>
+              <td data-label="Added">{{ credential.createdAt.toISOString().slice(0, 10) }}</td>
+              <td data-label="Last used">
                 {{ credential.lastUsedAt.toISOString().slice(0, 10) if credential.lastUsedAt else 'Never' }}
               </td>
               <td class="row-actions">
@@ -61,6 +61,7 @@
 
     <div
       id="passkey-register"
+      class="passkey-register"
       data-csrf="{{ csrfToken }}"
       data-options-url="/auth/passkey/register/options"
       data-verify-url="/auth/passkey/register/verify"
