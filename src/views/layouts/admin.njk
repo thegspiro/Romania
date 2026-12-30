@@ -33,8 +33,8 @@
             <h2 id="admin-group-{{ loop.index }}">{{ group[0] }}</h2>
             <ul aria-labelledby="admin-group-{{ loop.index }}">
               {% for page in group[1] %}
-                {% set here = currentPath.startsWith('/admin/' + page[0]) or (page[0] == 'essays' and currentPath.startsWith('/admin/imports')) %}
-                <li><a href="/admin/{{ page[0] }}"{% if here %} aria-current="page"{% endif %}>{{ icon(page[0]) }}{{ page[1] }}</a></li>
+                {% set isCurrentPage = currentPath.startsWith('/admin/' + page[0]) or (page[0] == 'essays' and currentPath.startsWith('/admin/imports')) %}
+                <li><a href="/admin/{{ page[0] }}"{% if isCurrentPage %} aria-current="page"{% endif %}>{{ icon(page[0]) }}{{ page[1] }}</a></li>
               {% endfor %}
             </ul>
           </div>

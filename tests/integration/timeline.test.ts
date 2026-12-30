@@ -979,6 +979,13 @@ describe.skipIf(!available)('timeline', () => {
     expect((await anonymous('/events/a-campaign')).body).toContain('22 June 1944 – 1989');
   });
 
+  it('explains the grey of a private event to the one person who sees it', async () => {
+    await makeEvent('Published event', 'public', { startDate: '1941-06-22' });
+    await makeEvent('Unpublished event', 'private', { startDate: '1942-06-22' });
+    expect((await getPage(harness, '/timeline', admin)).body).toContain('In grey: private');
+    expect((await anonymous('/timeline')).body).not.toContain('In grey');
+  });
+
   it('keeps the place when an event is opened and saved', async () => {
     // The record holds the place's id and the form its slug. The edit form once
     // left the field empty, so correcting a typo in an event erased its place.

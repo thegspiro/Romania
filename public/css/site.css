@@ -2128,6 +2128,10 @@ body:has(.admin-shell) .site-footer .wrap {
   border: 1px solid var(--accent);
 }
 
+.band-key-private {
+  background: var(--ink-muted);
+}
+
 .band-key-uncertain {
   border: 1px dashed var(--accent);
 }
@@ -2219,6 +2223,18 @@ body:has(.admin-shell) .site-footer .wrap {
 
   .admin-body .filter-form .field:has(input[type='search']) {
     grid-column: span 2;
+  }
+}
+
+/* A search alone: its button is beside the box, not at the far side. */
+@media (min-width: 32.01rem) {
+  .filter-form.filter-form:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 32rem) auto;
+    justify-content: start;
+  }
+
+  .filter-form.filter-form:has(> :nth-child(2):last-child) .field {
+    grid-column: auto;
   }
 }
 
@@ -3433,10 +3449,6 @@ main.wrap:has(.essay-workspace) {
 }
 
 /* The footnote stays in view beside the fields that make it. */
-main.wrap:has(.source-form) {
-  max-width: 76rem;
-}
-
 @media (min-width: 68rem) {
   .source-form {
     display: grid;

@@ -200,6 +200,7 @@ describe.skipIf(!available)('claims', () => {
     const book = await makeSource(harness.pool, 'Book', 'private');
     const { id } = await makeEssay(harness.pool, 'Chapter', 'private', 'So. [[my-claim:aa]]');
     const page = await getPage(harness, '/admin/arguments/aa', admin);
+    expect(page.body).toContain('name="returnTo" value="/admin/arguments/aa"');
     const _csrf = page.csrf;
     const returnTo = '/admin/arguments/aa';
     const post = (path: string, fields: Record<string, string>) =>
