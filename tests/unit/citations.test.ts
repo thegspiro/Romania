@@ -12,6 +12,7 @@ import {
   renderBibliography,
   renderBibliographyEntry,
   renderNote,
+  renderNoteSequence,
   sanitizeCitationHtml,
 } from '../../src/citations/render.js';
 import type { CslItem } from '../../src/citations/csl.js';
@@ -52,6 +53,20 @@ const archivalDocument: CslItem = {
 };
 
 describe('Chicago notes-bibliography rendering', () => {
+  it('renders a record again after it was edited, not as it was before', () => {
+    const before = { id: 'same', type: 'book', title: 'First Title' };
+    const after = { ...before, title: 'Second Title' };
+    expect(renderBibliographyEntry(before)).toContain('First Title');
+    expect(renderBibliographyEntry(after)).toContain('Second Title');
+    expect(renderNote(before)).toContain('First Title');
+    expect(renderNote(after)).toContain('Second Title');
+    expect(renderBibliography([before])[0]).toContain('First Title');
+
+    const cite = (csl: CslItem) => renderNoteSequence([{ items: [{ csl }], note: 1 }])[0];
+    expect(cite(before)).toContain('First Title');
+    expect(cite(after)).toContain('Second Title');
+  });
+
   it('renders a book bibliography entry', () => {
     expect(renderBibliographyEntry(book)).toBe(
       'Ionescu, Maria. <i>The Hooligan Year</i>. Bucharest: Humanitas, 1998.',
