@@ -23,7 +23,7 @@
       select a sentence and press <strong>Claim</strong> above the text.{% endif %}
     </p>
   {% else %}
-      <table class="data-table claims-table">
+      <table class="data-table stack-narrow claims-table">
         <thead>
           <tr>
             <th scope="col">Claim</th>
@@ -45,7 +45,7 @@
                   <span class="muted">No longer in the text</span>
                 {% endfor %}
               </td>
-              {% for count in row.counts %}<td class="count">{{ count }}</td>{% endfor %}
+              {% for count in row.counts %}<td class="count" data-label="{{ ['Agrees', 'Partly', 'Disagrees'][loop.index0] }}">{{ count }}</td>{% endfor %}
               <td>
                 {% if row.toDo == 'answer' %}<strong>Answer the disagreement</strong>
                 {% elif row.toDo == 'sources' %}<strong>Find sources</strong>

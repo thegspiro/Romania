@@ -546,6 +546,9 @@
             ? 'No connections recorded for ' + graph.year + '.'
             : 'No connections recorded yet.',
         );
+        // An empty framed box above that sentence read as a drawing that had
+        // failed to load.
+        container.hidden = true;
         return;
       }
 
@@ -598,6 +601,17 @@
       boxes.forEach(function (box) {
         box.closest('label').hidden = !present[box.value];
       });
+
+      // Cytoscape injects a <style> element setting its container to
+      // `position: relative` unless an element with this id already exists.
+      // The CSP refuses that element and logs a violation on every page with
+      // a graph; site.css already gives `.graph-canvas` the rule.
+      var CYTOSCAPE_STYLESHEET = '__________cytoscape_stylesheet';
+      if (!document.getElementById(CYTOSCAPE_STYLESHEET)) {
+        var marker = document.createElement('meta');
+        marker.id = CYTOSCAPE_STYLESHEET;
+        document.head.appendChild(marker);
+      }
 
       var cy = window.cytoscape({
         container: container,

@@ -88,7 +88,7 @@ const ROLE_LABELS = {
   back_matter: 'Back matter',
 } as const;
 
-const STATUS_LABELS = { draft: 'Draft', in_review: 'In review', final: 'Final' } as const;
+export const STATUS_LABELS = { draft: 'Draft', in_review: 'In review', final: 'Final' } as const;
 
 /** Longer than any chapter, and short enough for the column. */
 const MAX_WORD_TARGET = 1_000_000;

@@ -55,7 +55,7 @@
       {%- if flows.undatedLeftOut > 0 %}, and {{ flows.undatedLeftOut }} undated left out of the range{% endif %}.
     </p>
     <div class="reporting-table">
-      <table class="data-table">
+      <table class="data-table stack-narrow">
         <thead>
           <tr>
             <th scope="col">From</th>
@@ -74,14 +74,14 @@
           {% for channel in channels %}
             <tr{% if flows.selected and flows.selected.key == channel.key %} aria-current="true"{% endif %}>
               <td>{% if channel.from.href %}<a href="{{ channel.from.href }}">{{ channel.from.label }}</a>{% else %}{{ channel.from.label }}{% endif %}</td>
-              <td>{% if channel.to.href %}<a href="{{ channel.to.href }}">{{ channel.to.label }}</a>{% else %}{{ channel.to.label }}{% endif %}</td>
-              <td><a href="{{ channel.href }}">{{ channel.documents }}</a></td>
-              <td class="reporting-day">{{ dayOrBlank(channel.first) }}</td>
-              <td class="reporting-day">{{ dayOrBlank(channel.last) }}</td>
+              <td data-label="To">{% if channel.to.href %}<a href="{{ channel.to.href }}">{{ channel.to.label }}</a>{% else %}{{ channel.to.label }}{% endif %}</td>
+              <td data-label="Documents"><a href="{{ channel.href }}">{{ channel.documents }}</a></td>
+              <td class="reporting-day" data-label="First">{{ dayOrBlank(channel.first) }}</td>
+              <td class="reporting-day" data-label="Last">{{ dayOrBlank(channel.last) }}</td>
               {% if cutoff %}
-                <td>{{ channel.timing.before }}</td>
-                <td>{{ channel.timing.after }}</td>
-                <td>{{ channel.timing.uncertain + channel.timing.undated }}</td>
+                <td data-label="Before {{ cutoff }}">{{ channel.timing.before }}</td>
+                <td data-label="After">{{ channel.timing.after }}</td>
+                <td data-label="Can't tell">{{ channel.timing.uncertain + channel.timing.undated }}</td>
               {% endif %}
             </tr>
           {% endfor %}

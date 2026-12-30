@@ -123,6 +123,11 @@ walk in `src/content/markdown.ts`; do not add a second.
 - The precision ladder covers the clock too (`hour`, `minute`). A time is
   stored nullable and shown only when the precision reaches it, so coarsening
   an event's precision withdraws the claim without losing the value.
+- The forms take a date as it is written ("December 1989", "1980s", "c. 1943")
+  and `readTypedDate` takes the precision from it. A date that cannot be read is
+  an error, never dropped. `readEventDates` keeps the stored columns of an end
+  that was left as the form showed it, because they can hold more than they
+  claim; a save that only fixed a title must not lose that.
 - An event the sources will not date but do **place** carries `happened_after`
   edges instead. The chronology puts it at the start of the window its visible
   anchors allow and draws the whole window, marked as uncertain, so a reader
@@ -529,6 +534,40 @@ terms shorter than three characters, and `utf8mb4_0900_ai_ci` already makes
   result and the page says so. Near-misses presented as matches are how the
   wrong person ends up in a footnote, so that flag is not decoration -- do not
   drop it, and do not let the fallback run when the strict pass had hits.
+
+**The source form hides fields, and never drops one.**
+`src/citations/source-fields.ts` says which fields a type shows first, and
+`public/js/source-form.js` does the hiding. A field that holds something is
+always shown, whatever the type: the style prints nearly every variable for
+nearly every type, so a hidden value would be a hidden part of a footnote. A new
+form field goes in one of its two lists, and a test compares them with the
+template.
+
+The names on that form are one text field per role, a name to a line, and the
+boxes the script draws only write into it. A line the operator did not touch
+stays byte for byte as `formatCreators` wrote it, because `carryUneditedCsl`
+matches stored names by their line. `readName` and `writeName` in the script
+follow `parseCreators`; change one and change the other. The footnote beside the
+form comes from `previewCsl`, which must build what `updateSource` stores.
+
+**A government record is a choice on the form, not a stored type.** CSL has no
+such type. `recordType` says what is stored for the choice, and
+`isGovernmentRecord` which sources are shown as one.
+
+**The timeline offers names, and an offer is a disclosure.**
+`listTimelineChoices` reads the connections of `relatedEventIds` from the other
+end, with the same filter at every hop. Change one and change the other. A name
+that was asked for and is not offered is shown as the code in the address, the
+same for a private item as for one that does not exist.
+
+**Languages and countries are chosen by name and stored as codes.**
+`languageField` and `countryField` in `partials/macros.njk` are the only
+dropdowns of them, and both keep a stored value their list does not have.
+
+**On a phone the writing tools stay at the top, on a wide screen the save bar
+does.** `barHeight` in `public/js/writing.js` asks which, so the cursor is never
+under it. The two menus of the page are HTML popovers and need no script; the
+rules that fold them are inside `@supports`, so an old browser shows the links.
 
 **What finds a source is one list.** `src/content/source-search.ts` names the
 authors, years and identifiers inside `csl_json`, and the source list, the
@@ -1013,6 +1052,10 @@ the properties being asserted actually live.
 | Config validation                           | `src/config.ts`                     |
 | Chicago rendering, HTML sanitising          | `src/citations/render.ts`           |
 | CSL-JSON model, form mapping                | `src/citations/csl.ts`              |
+| The first admin page, what is waiting       | `src/content/dashboard.ts`          |
+| Which fields a type of source shows         | `src/citations/source-fields.ts`    |
+| Languages offered by name                   | `src/content/languages.ts`          |
+| Countries offered by name                   | `src/content/countries.ts`          |
 | Passkey ceremonies                          | `src/auth/webauthn.ts`              |
 | Sessions, CSRF comparison, IP packing       | `src/auth/session.ts`               |
 | Security headers, CSP, robots policy        | `src/http/security.ts`              |

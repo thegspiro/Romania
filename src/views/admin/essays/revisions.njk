@@ -28,7 +28,7 @@
       <h2>Every version</h2>
     {% endif %}
 
-    <table class="data-table">
+    <table class="data-table stack-narrow">
       <thead>
         <tr>
           <th scope="col">Revision</th>
@@ -61,7 +61,7 @@
             </td>
             <td>{{ revision.title }}</td>
             <td>{{ revision.status | replace('_', ' ') }}</td>
-            <td class="numeric">{{ revision.wordCount }}</td>
+            <td class="numeric" data-label="Words">{{ revision.wordCount }}</td>
             <td class="row-actions">
               <a href="/admin/essays/{{ essay.id }}/revisions/{{ revision.revisionNumber }}">Compare or name</a>
               {% if revision.revisionNumber != currentRevision %}

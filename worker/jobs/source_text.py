@@ -397,10 +397,29 @@ def _degree(text: str) -> str:
 PARTICLES = frozenset({"von", "van", "de", "der", "zu", "del", "di", "da"})
 
 
+# "Popescu, Ion", but not "Ana Popa, Ion Pop".
+FAMILY_FIRST = re.compile(r"[^\s,]+,\s*[^,]+")
+
+
+def _people(people: str) -> list[str]:
+    """Who is named, each as written."""
+    found: list[str] = []
+    for part in re.split(r"\s*;\s*", people.strip()):
+        if FAMILY_FIRST.fullmatch(part) and not re.search(r"\sand\s", part):
+            found.append(re.sub(r"\s+", " ", part))
+        else:
+            found.extend(re.split(r",\s*(?:and\s+)?|\s+and\s+", part))
+    return found
+
+
 def _names(people: str) -> str:
     """One "Family, Given" to a line, which is what the source form takes."""
     lines = []
-    for person in re.split(r",\s*(?:and\s+)?|\s+and\s+|;\s*", people):
+    for person in _people(people):
+        # Written family name first already, so it is one person and not two.
+        if "," in person:
+            lines.append(person)
+            continue
         words = person.split()
         # "Joachim von Puttkamer": the particle goes with the family name.
         family = next(

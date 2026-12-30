@@ -34,7 +34,7 @@
     <p class="empty">{{ 'No essays match.' if search or visibilityFilter else 'No essays yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} essay{{ 's' if total != 1 }}</p>
-    <table class="data-table">
+    <table class="data-table stack-narrow">
       <thead>
         <tr>
           <th scope="col">Title</th>
@@ -49,7 +49,7 @@
           <tr>
             <td><a href="/admin/essays/{{ essay.id }}/edit">{{ essay.title }}</a></td>
             <td>{{ essay.status | replace('_', ' ') }}</td>
-            <td>{{ essay.wordCount }}</td>
+            <td data-label="Words">{{ essay.wordCount }}</td>
             <td>{{ ui.badge(essay.visibility) }}</td>
             <td class="row-actions">{{ ui.rowActions('/admin/essays', essay, csrfToken) }}</td>
           </tr>

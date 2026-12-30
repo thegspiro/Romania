@@ -78,6 +78,7 @@ import {
   parseId,
   readCheckbox,
   readInteger,
+  readLanguage,
   readString,
 } from './form.js';
 
@@ -97,7 +98,7 @@ function readEssayForm(body: unknown): { input: EssayInput; errors: string[] } {
     input: {
       title,
       titleOriginal: readString(body, 'titleOriginal'),
-      language: readString(body, 'language'),
+      language: readLanguage(body, 'language', errors),
       summary: readString(body, 'summary'),
       visibility: isVisibility(visibilityRaw) ? visibilityRaw : 'private',
       noindex: readCheckbox(body, 'noindex'),

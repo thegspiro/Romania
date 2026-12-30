@@ -7,6 +7,7 @@
  * into a query.
  */
 import type { FastifyRequest } from 'fastify';
+import { LANGUAGE_MAX_LENGTH } from '../content/languages.js';
 import { notFound } from '../http/errors.js';
 
 export function readString(body: unknown, field: string): string {
@@ -22,6 +23,18 @@ export function readCheckbox(body: unknown, field: string): boolean {
 export function readInteger(body: unknown, field: string, fallback: number): number {
   const parsed = Number(readString(body, field));
   return Number.isSafeInteger(parsed) ? parsed : fallback;
+}
+
+/**
+ * A language from one of the dropdowns.
+ *
+ * Not checked against the list, because an import may have stored a value the
+ * list does not have; only one the column cannot hold is refused.
+ */
+export function readLanguage(body: unknown, field: string, errors: string[]): string {
+  const language = readString(body, field).trim();
+  if (language.length > LANGUAGE_MAX_LENGTH) errors.push('Choose a language from the list.');
+  return language;
 }
 
 /**
@@ -174,6 +187,10 @@ export const FLASH_MESSAGES: Readonly<Record<string, Flash>> = Object.freeze({
     text: 'That role or position is too long (255 characters maximum).',
   },
   relationship_invalid: { kind: 'error', text: 'Choose a different item and a relationship type.' },
+  relationship_date_unread: {
+    kind: 'error',
+    text: 'Nothing was added, because a date could not be read. Write it as 1940, September 1940 or 6 September 1940.',
+  },
   relationship_kind_mismatch: {
     kind: 'error',
     text: 'That relationship type does not connect those two kinds of item. The list of relationships shows what each one accepts.',

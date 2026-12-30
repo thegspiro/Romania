@@ -44,13 +44,20 @@ import {
   setRelationshipVisibility,
   type KindSet,
   type LinkableKind,
+  type PeriodPrecision,
 } from '../content/relationships.js';
 import { listSourcesLinkedTo, type LinkedItem } from '../content/source-links.js';
 import {
+  eventDateFields,
   findEventBoundSlugs,
+  isDatePrecision,
   parseSlugList,
+  readEventDates,
+  readTypedDate,
   setEventBounds,
+  type DatePrecision,
   type EventBoundsInput,
+  type EventDates,
 } from '../content/timeline.js';
 import { recordAudit } from '../content/audit.js';
 import { requestGeocode } from '../content/places.js';
@@ -60,6 +67,7 @@ import {
   flashFor,
   parseId,
   readCheckbox,
+  readLanguage,
   readString,
   safeReturn,
 } from './form.js';
@@ -122,6 +130,15 @@ function readEventBounds(kind: EntityKind, body: unknown): EventBoundsInput | nu
   };
 }
 
+/** The bounds as they were typed, for a form given back with an error. */
+function typedBounds(kind: EntityKind, body: unknown): Record<string, string> {
+  if (kind !== 'event') return {};
+  return {
+    afterSlugs: readString(body, 'afterSlugs'),
+    beforeSlugs: readString(body, 'beforeSlugs'),
+  };
+}
+
 /**
  * What an event's form shows by slug and its record holds by id: the place and
  * the two comma-separated bounds.
@@ -133,7 +150,7 @@ async function eventFields(
   pool: AppContext['pool'],
   viewer: Viewer,
   event: EntityRecord,
-): Promise<{ placeSlug: string; afterSlugs: string; beforeSlugs: string }> {
+): Promise<Record<string, string>> {
   const { placeItemId } = event.detail;
   const place =
     typeof placeItemId === 'number'
@@ -141,13 +158,68 @@ async function eventFields(
       : null;
   const bounds = await findEventBoundSlugs(pool, event.id);
   return {
+    ...eventDateFields(storedDates(event)),
     placeSlug: place?.slug ?? '',
     afterSlugs: bounds.afterSlugs.join(', '),
     beforeSlugs: bounds.beforeSlugs.join(', '),
   };
 }
 
-function readEntityForm(kind: EntityKind, body: unknown): { input: EntityInput; errors: string[] } {
+/** An event's stored dates; see `EventDates`. */
+function storedDates(event: EntityRecord): EventDates {
+  const { detail } = event;
+  const word = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+  const precision = (value: unknown): DatePrecision => (isDatePrecision(value) ? value : 'unknown');
+  return {
+    startDate: word(detail.startDate),
+    endDate: word(detail.endDate),
+    startTime: word(detail.startTime),
+    endTime: word(detail.endTime),
+    startPrecision: precision(detail.startPrecision),
+    endPrecision: precision(detail.endPrecision),
+    isCirca: detail.isCirca === 1,
+  };
+}
+
+/**
+ * Reads the form's dates into the event's columns.
+ *
+ * A post that names a precision itself is one from before the form read dates
+ * as they are written, or from a script. Its values are taken as they are.
+ */
+function readDatesInto(
+  detail: Record<string, string>,
+  body: unknown,
+  existing: EntityRecord | null,
+): string[] {
+  if (readString(body, 'startPrecision') !== '') return [];
+  const field = (name: string): string => detail[name] ?? '';
+  const { dates, errors } = readEventDates(
+    {
+      startDate: field('startDate'),
+      startTime: field('startTime'),
+      endDate: field('endDate'),
+      endTime: field('endTime'),
+    },
+    existing === null ? null : storedDates(existing),
+  );
+  // Left as typed, so that the form can be given back with what was written.
+  if (errors.length > 0) return errors;
+  detail.startDate = dates.startDate ?? '';
+  detail.startTime = dates.startTime ?? '';
+  detail.startPrecision = dates.startPrecision;
+  detail.endDate = dates.endDate ?? '';
+  detail.endTime = dates.endTime ?? '';
+  detail.endPrecision = dates.endPrecision;
+  if (dates.isCirca) detail.isCirca = 'on';
+  return [];
+}
+
+function readEntityForm(
+  kind: EntityKind,
+  body: unknown,
+  existing: EntityRecord | null = null,
+): { input: EntityInput; typed: Record<string, string>; errors: string[] } {
   const errors: string[] = [];
 
   const title = readString(body, 'title').trim();
@@ -158,18 +230,53 @@ function readEntityForm(kind: EntityKind, body: unknown): { input: EntityInput; 
 
   const detail: Record<string, string> = {};
   for (const field of DETAIL_FIELDS[kind]) detail[field] = readString(body, field);
+  const typed = { ...detail };
+  if (kind === 'event') errors.push(...readDatesInto(detail, body, existing));
 
   return {
     input: {
       title,
       titleOriginal: readString(body, 'titleOriginal'),
-      language: readString(body, 'language'),
+      language: readLanguage(body, 'language', errors),
       summary: readString(body, 'summary'),
       visibility: isVisibility(visibilityRaw) ? visibilityRaw : 'private',
       noindex: readCheckbox(body, 'noindex'),
       detail,
     },
+    typed,
     errors,
+  };
+}
+
+/** Coarse to fine, as far as a period goes. */
+const PERIOD_LADDER = ['decade', 'year', 'month', 'day'] as const;
+
+/**
+ * The period of a relationship as it was typed; null when an end of it cannot
+ * be read.
+ *
+ * The two ends share one precision, so the less exact of them speaks for both.
+ * There is no column for an approximate date here, so "c. 1940" is not read
+ * rather than read as 1940.
+ */
+function readPeriod(
+  body: unknown,
+): { startDate: string; endDate: string; datePrecision: PeriodPrecision } | null {
+  const startDate = readString(body, 'startDate').trim();
+  const endDate = readString(body, 'endDate').trim();
+  const posted = readString(body, 'datePrecision');
+  if (isPeriodPrecision(posted)) return { startDate, endDate, datePrecision: posted };
+
+  const ends = [startDate, endDate].map((typed) => (typed === '' ? '' : readTypedDate(typed)));
+  const [start, end] = ends;
+  if (start === null || end === null) return null;
+  const read = [start, end].filter((value) => typeof value === 'object');
+  if (read.some((value) => value.isCirca)) return null;
+  return {
+    startDate: typeof start === 'object' ? start.date : '',
+    endDate: typeof end === 'object' ? end.date : '',
+    datePrecision:
+      PERIOD_LADDER.find((rung) => read.some((value) => value.precision === rung)) ?? 'unknown',
   };
 }
 
@@ -234,7 +341,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
     });
 
     admin.post(`/admin/${path}`, async (request, reply) => {
-      const { input, errors } = readEntityForm(kind, request.body);
+      const { input, typed, errors } = readEntityForm(kind, request.body);
       if (errors.length > 0) {
         return renderPage(
           config,
@@ -247,7 +354,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
             labels,
             mode: 'create',
             action: `/admin/${path}`,
-            values: { ...input, ...input.detail },
+            values: { ...input, ...typed, ...typedBounds(kind, request.body) },
             errors,
           },
           { status: 400, noindex: true },
@@ -346,7 +453,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
       const existing = await findEntityById(pool, kind, id, request.viewer);
       if (existing === null) throw notFound(`${kind} ${id}`);
 
-      const { input, errors } = readEntityForm(kind, request.body);
+      const { input, typed, errors } = readEntityForm(kind, request.body, existing);
       if (errors.length > 0) {
         return renderPage(
           config,
@@ -360,7 +467,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
             mode: 'edit',
             action: `/admin/${path}/${id}`,
             record: existing,
-            values: { ...input, ...input.detail },
+            values: { ...input, ...typed, ...typedBounds(kind, request.body) },
             errors,
             relationships: await listRelationshipsFor(pool, id, request.viewer),
             predicateChoices: await listPredicateChoices(pool, kind),
@@ -478,7 +585,10 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
     if (roleTitle.length > MAX_ROLE_TITLE) {
       return reply.redirect(`${safeReturn(returnTo)}?msg=relationship_role_long`);
     }
-    const datePrecision = readString(request.body, 'datePrecision');
+    const period = readPeriod(request.body);
+    if (period === null) {
+      return reply.redirect(`${safeReturn(returnTo)}?msg=relationship_date_unread`);
+    }
 
     const target = await findItemIdBySlug(targetKindRaw, targetSlug);
     if (target === null) return reply.redirect(`${safeReturn(returnTo)}?msg=relationship_invalid`);
@@ -493,9 +603,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
       toItemId,
       predicateId: choice.predicateId,
       roleTitle,
-      startDate: readString(request.body, 'startDate'),
-      endDate: readString(request.body, 'endDate'),
-      datePrecision: isPeriodPrecision(datePrecision) ? datePrecision : 'unknown',
+      ...period,
       note: readString(request.body, 'note').trim() || null,
       visibility: isVisibility(visibility) ? visibility : 'private',
     });

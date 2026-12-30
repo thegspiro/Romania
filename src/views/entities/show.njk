@@ -52,7 +52,7 @@
             </dd>
           {% endif %}
           {% if record.detail.adminArea %}<dt>Region</dt><dd>{{ record.detail.adminArea }}</dd>{% endif %}
-          {% if record.detail.countryCode %}<dt>Country</dt><dd>{{ record.detail.countryCode }}</dd>{% endif %}
+          {% if record.detail.countryCode %}<dt>Country</dt><dd>{{ countryName(record.detail.countryCode) }}</dd>{% endif %}
           {% if record.detail.historicalNames %}
             <dt>Also known as</dt><dd>{{ record.detail.historicalNames }}</dd>
           {% endif %}

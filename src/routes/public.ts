@@ -11,10 +11,11 @@ import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { notFound } from '../http/errors.js';
 import { listUsesOfSource } from '../content/mentions.js';
+import { languageName } from '../content/languages.js';
 import { findSourceBySlug, listSources } from '../content/sources.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
-import { naraLocation } from '../content/government-records.js';
-import { creatorSummary, sourceTypeLabel } from '../citations/csl.js';
+import { naraLocation, sourceKindLabel } from '../content/government-records.js';
+import { creatorSummary } from '../citations/csl.js';
 
 function slugParam(request: FastifyRequest): string {
   const slug = (request.params as { slug?: string }).slug ?? '';
@@ -49,7 +50,7 @@ export function registerPublicRoutes(app: FastifyInstance, context: AppContext):
     return renderPage(config, request, reply, 'sources/index', {
       sources: result.items.map((source) => ({
         ...source,
-        typeLabel: sourceTypeLabel(source.cslType),
+        typeLabel: sourceKindLabel(source),
         creators: creatorSummary(source.csl.author ?? source.csl.editor),
         entry: renderBibliographyEntry(source.citableCsl),
       })),
@@ -77,9 +78,10 @@ export function registerPublicRoutes(app: FastifyInstance, context: AppContext):
       'sources/show',
       {
         source,
-        typeLabel: sourceTypeLabel(source.cslType),
+        typeLabel: sourceKindLabel(source),
         bibliographyEntry: renderBibliographyEntry(source.citableCsl),
         note: renderNote(source.citableCsl),
+        languageName: source.language === null ? null : languageName(source.language),
         naraLocation: source.government === null ? null : naraLocation(source.government),
         uses,
         canonicalUrl: `${config.PUBLIC_BASE_URL}/sources/${encodeURIComponent(source.slug)}`,
