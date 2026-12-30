@@ -1,49 +1,47 @@
 {% extends "layouts/base.njk" %}
+{% from "partials/icons.njk" import icon %}
 
 {% block title %}{% block adminTitle %}Admin{% endblock %} — Dissertation Research{% endblock %}
 
 {% block content %}
   <div class="admin-shell">
-    <nav class="admin-nav" aria-label="Administration">
+    <div class="admin-side">
       <form method="get" action="/admin/search" role="search" class="admin-find">
         <label for="admin-find" class="visually-hidden">Search everything</label>
         <input type="search" id="admin-find" name="q" placeholder="Search everything" />
       </form>
-      <a href="/admin"{% if currentPath == '/admin' %} aria-current="page"{% endif %}>Dashboard</a>
-      <div class="admin-group">
-        <h2 id="admin-group-1">Writing</h2>
-        <ul aria-labelledby="admin-group-1">
-          <li><a href="/admin/essays"{% if currentPath.startsWith('/admin/essays') or currentPath.startsWith('/admin/imports') %} aria-current="page"{% endif %}>Essays</a></li>
-          <li><a href="/admin/manuscripts"{% if currentPath.startsWith('/admin/manuscripts') %} aria-current="page"{% endif %}>Manuscripts</a></li>
-          <li><a href="/admin/arguments"{% if currentPath.startsWith('/admin/arguments') %} aria-current="page"{% endif %}>Arguments</a></li>
-          <li><a href="/admin/to-finish"{% if currentPath.startsWith('/admin/to-finish') %} aria-current="page"{% endif %}>To finish</a></li>
-        </ul>
-      </div>
-      <div class="admin-group">
-        <h2 id="admin-group-2">Sources</h2>
-        <ul aria-labelledby="admin-group-2">
-          <li><a href="/admin/sources"{% if currentPath.startsWith('/admin/sources') %} aria-current="page"{% endif %}>Sources</a></li>
-          <li><a href="/admin/source-texts"{% if currentPath.startsWith('/admin/source-texts') %} aria-current="page"{% endif %}>Texts of sources</a></li>
-          <li><a href="/admin/artifacts"{% if currentPath.startsWith('/admin/artifacts') %} aria-current="page"{% endif %}>Artifacts</a></li>
-        </ul>
-      </div>
-      <div class="admin-group">
-        <h2 id="admin-group-3">People and events</h2>
-        <ul aria-labelledby="admin-group-3">
-          <li><a href="/admin/people"{% if currentPath.startsWith('/admin/people') %} aria-current="page"{% endif %}>People</a></li>
-          <li><a href="/admin/organizations"{% if currentPath.startsWith('/admin/organizations') %} aria-current="page"{% endif %}>Organizations</a></li>
-          <li><a href="/admin/places"{% if currentPath.startsWith('/admin/places') %} aria-current="page"{% endif %}>Places</a></li>
-          <li><a href="/admin/events"{% if currentPath.startsWith('/admin/events') %} aria-current="page"{% endif %}>Events</a></li>
-        </ul>
-      </div>
-      <div class="admin-group">
-        <h2 id="admin-group-4">Settings</h2>
-        <ul aria-labelledby="admin-group-4">
-          <li><a href="/admin/vocabulary"{% if currentPath.startsWith('/admin/vocabulary') %} aria-current="page"{% endif %}>Vocabulary</a></li>
-          <li><a href="/admin/security"{% if currentPath.startsWith('/admin/security') %} aria-current="page"{% endif %}>Security</a></li>
-        </ul>
-      </div>
-    </nav>
+      {% set groups = [
+        ['Writing', [
+          ['essays', 'Essays'], ['manuscripts', 'Manuscripts'],
+          ['arguments', 'Arguments'], ['to-finish', 'To finish']
+        ]],
+        ['Sources', [
+          ['sources', 'Sources'], ['source-texts', 'Texts of sources'], ['artifacts', 'Artifacts']
+        ]],
+        ['People and events', [
+          ['people', 'People'], ['organizations', 'Organizations'],
+          ['places', 'Places'], ['events', 'Events']
+        ]],
+        ['Settings', [['vocabulary', 'Vocabulary'], ['security', 'Security']]]
+      ] %}
+      {# Hidden behind its button on a phone; see the menu in base.njk. #}
+      <button type="button" class="menu-button" popovertarget="admin-menu">{{ icon('menu') }}Admin menu</button>
+      <nav id="admin-menu" class="admin-nav" aria-label="Administration" popover>
+        <a href="/admin"{% if currentPath == '/admin' %} aria-current="page"{% endif %}>{{ icon('dashboard') }}Dashboard</a>
+        {% for group in groups %}
+          <div class="admin-group">
+            <h2 id="admin-group-{{ loop.index }}">{{ group[0] }}</h2>
+            <ul aria-labelledby="admin-group-{{ loop.index }}">
+              {% for page in group[1] %}
+                {% set here = currentPath.startsWith('/admin/' + page[0]) or (page[0] == 'essays' and currentPath.startsWith('/admin/imports')) %}
+                <li><a href="/admin/{{ page[0] }}"{% if here %} aria-current="page"{% endif %}>{{ icon(page[0]) }}{{ page[1] }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+        <button type="button" class="menu-close" popovertarget="admin-menu" popovertargetaction="hide">Close</button>
+      </nav>
+    </div>
     <div class="admin-body">
       {% block adminContent %}{% endblock %}
     </div>
