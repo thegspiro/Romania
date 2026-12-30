@@ -2771,3 +2771,53 @@ main.wrap:has(.essay-workspace) {
   font-size: 0.875rem;
   font-weight: normal;
 }
+
+/* --- Who reported to whom ------------------------------------------------- */
+
+.reporting-table {
+  overflow-x: auto;
+}
+
+.reporting-table tr[aria-current='true'] {
+  background: var(--accent-soft);
+}
+
+.reporting-chart {
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+
+.reporting-bar {
+  fill: var(--accent);
+}
+
+.reporting-label {
+  font-family: var(--sans);
+  font-size: 9px;
+  fill: var(--ink-muted);
+}
+
+.reporting-documents {
+  padding-left: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.reporting-documents li {
+  margin: 0.25rem 0;
+}
+
+.reporting-day {
+  white-space: nowrap;
+}
+
+.reporting-alias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.reporting-alias select {
+  width: auto;
+  max-width: 100%;
+}
