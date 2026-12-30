@@ -180,8 +180,10 @@
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/parts">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
       {{ partSwitches(parts, switchable) }}
-      <button type="submit">Save switches</button>
-      <a href="/admin/manuscripts/{{ manuscript.id }}/edit">Write the parts</a>
+      <div class="form-actions">
+        <button type="submit">Save switches</button>
+        <a href="/admin/manuscripts/{{ manuscript.id }}/edit">Write the parts</a>
+      </div>
     </form>
 
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/appendix" class="filter-form">
