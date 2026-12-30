@@ -14,7 +14,7 @@ import {
   type Harness,
 } from './helpers.js';
 import { execute, queryOne } from '../../src/db/pool.js';
-import { findSourceById, listSources } from '../../src/content/sources.js';
+import { findSourceById, listSources, listSourceSuggestions } from '../../src/content/sources.js';
 import { searchAllEntities } from '../../src/content/entities.js';
 import { listUsesOfSource } from '../../src/content/mentions.js';
 import { searchCorpus } from '../../src/content/search.js';
@@ -64,6 +64,94 @@ describe.skipIf(!available)('sources', () => {
     expect(source?.csl.type).toBe('book');
     expect(source?.csl.author).toEqual([{ family: 'Ionescu', given: 'Maria' }]);
     expect(source?.issuedYear).toBe(1998);
+  });
+
+  it('offers languages by name and keeps one the list does not have', async () => {
+    const id = await create({ title: 'Istoria Securității', language: 'ro' });
+    const page = await getPage(harness, `/admin/sources/${id}/edit`, admin);
+    expect(page.body).toContain('<option value="ro" selected>Romanian</option>');
+
+    // What a Zotero import may hold. Losing it to a save would be silent.
+    await execute(harness.pool, `UPDATE content_item SET language = 'en-US' WHERE id = ?`, [id]);
+    const imported = await getPage(harness, `/admin/sources/${id}/edit`, admin);
+    expect(imported.body).toContain('<option value="en-US" selected>');
+    expect(imported.body).not.toContain('<option value="ro" selected>');
+  });
+
+  it('refuses a language too long to store, instead of failing', async () => {
+    const page = await getPage(harness, '/admin/sources/new', admin);
+    const result = await postForm(harness, '/admin/sources', admin, {
+      ...sourceForm({ language: 'x'.repeat(21) }),
+      _csrf: page.csrf,
+    });
+    expect(result.statusCode).toBe(400);
+    expect(result.body).toContain('Choose a language from the list.');
+  });
+
+  it('stores the day of access when the month is written out', async () => {
+    const id = await create({ accessed: '3 May 2024', issued: 'December 1989' });
+    const source = await findSourceById(harness.pool, id, adminViewer(harness.userId));
+    expect(source?.accessedOn).toBe('2024-05-03');
+    expect(source?.issuedYear).toBe(1989);
+  });
+
+  it('offers the names already used, to the administrator only', async () => {
+    await create({ title: 'One', containerTitle: 'Slavic Review', publisher: 'Humanitas' });
+    await create({ title: 'Two', containerTitle: 'Slavic Review' });
+    const page = await getPage(harness, '/admin/sources/new', admin);
+    expect(page.body.match(/<option value="Slavic Review">/g)).toHaveLength(1);
+    expect(page.body).toContain('<option value="Humanitas">');
+
+    const none = await listSourceSuggestions(harness.pool, ANONYMOUS);
+    expect(Object.values(none).flat()).toEqual([]);
+  });
+
+  describe('the footnote shown before saving', () => {
+    async function preview(fields: Record<string, string>, jar = admin) {
+      const page = await getPage(harness, '/admin/sources/new', admin);
+      return postForm(harness, '/admin/sources/preview', jar, {
+        ...sourceForm(fields),
+        _csrf: page.csrf,
+      });
+    }
+
+    it('is the one a save would give, and stores nothing', async () => {
+      const result = await preview({
+        title: 'Ceausescu and the Securitate',
+        authors: 'Deletant, Dennis',
+      });
+      const cited = JSON.parse(result.body) as { note: string; missing: string[] };
+      expect(cited.note).toContain('Dennis Deletant, <i>Ceausescu and the Securitate</i>');
+      expect(cited.missing).toContain('publisher');
+      expect((await listSources(harness.pool, adminViewer(harness.userId))).total).toBe(0);
+    });
+
+    it('keeps what the form has no box for', async () => {
+      const id = await create({ title: 'Memoirs', authors: 'Gaulle, Charles' });
+      await execute(
+        harness.pool,
+        `UPDATE source_detail
+            SET csl_json = JSON_SET(csl_json, '$.author[0]."non-dropping-particle"', 'de')
+          WHERE content_item_id = ?`,
+        [id],
+      );
+      const result = await preview({
+        title: 'Memoirs',
+        authors: 'Gaulle, Charles',
+        sourceId: String(id),
+      });
+      expect((JSON.parse(result.body) as { note: string }).note).toContain('Charles de Gaulle');
+    });
+
+    it('escapes what is typed', async () => {
+      const result = await preview({ title: '<img src=x onerror=alert(1)>' });
+      expect((JSON.parse(result.body) as { note: string }).note).not.toContain('<img');
+    });
+
+    it('is for the administrator only', async () => {
+      const result = await preview({ title: 'T' }, new Map());
+      expect(result.statusCode).not.toBe(200);
+    });
   });
 
   it('derives the scalar columns from the CSL record', async () => {

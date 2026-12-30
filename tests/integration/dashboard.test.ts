@@ -177,7 +177,7 @@ describe.skipIf(!available)('dashboard and timeline choices', () => {
     });
 
     it('opens the government record when it holds something', async () => {
-      const details = /<details class="form-group"( open)?>/;
+      const details = /<details class="form-group" id="government-record"( open)?>/;
       const blank = await getPage(harness, '/admin/sources/new', admin);
       expect(details.exec(blank.body)?.[1]).toBeUndefined();
 

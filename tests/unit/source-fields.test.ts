@@ -16,8 +16,9 @@ const template = readFileSync(
 
 /** The form's own fields, without the government record, which folds by itself. */
 const inForm = [
-  ...template.matchAll(/\{\{ (?:field|area)\('(\w+)', '[^']*', values/g),
+  ...template.matchAll(/\{\{ (?:field|area|people)\('(\w+)', '[^']*', values/g),
   ...template.matchAll(/<input type="text" id="(title)"/g),
+  ...template.matchAll(/<select id="(language)"/g),
 ].map((match) => String(match[1]));
 
 /** What a full footnote is checked for, as the form names it. See NEEDED in csl.ts. */

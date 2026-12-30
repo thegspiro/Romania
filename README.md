@@ -435,9 +435,9 @@ while a source was public stops working the moment it is unpublished.
 ### Released government records
 
 A declassified State Department cable or CIA report is a source like any
-other: one item, holding its PDF, cited with `[[cite:slug]]`. The source editor
-has a **Released government record** section for the identifiers it is found
-again by: originating agency, document type, from and to, original
+other: one item, holding its PDF, cited with `[[cite:slug]]`. It has its own
+entry in the source editor's list of types, **Released government record**,
+which opens a section for the identifiers it is found again by: originating agency, document type, from and to, original
 classification, cable number, CREST document number, FOIA case number, FRUS
 volume and document, NARA record group, entry, box and folder, declassification
 and release dates, and the collection the released copy came from.
@@ -455,7 +455,8 @@ and release dates, and the collection the released copy came from.
   Records Administration when the NARA location was filled -- Chicago prints
   the two as one place -- and with the release collection otherwise.
 - FRUS documents are chapters of published volumes and are cited through the
-  ordinary fields. A chapter in a volume, or an article in a journal, takes no
+  ordinary fields: choose **Book chapter**, and **Show all fields** for the
+  FRUS volume and document number. A chapter in a volume, or an article in a journal, takes no
   number from the original record, and no document type where the style would
   print it as "Telegram to _Foreign Relations…_".
 - The export writes the record into `sources/provenance.json` and the filled

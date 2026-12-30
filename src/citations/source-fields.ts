@@ -118,6 +118,17 @@ const NAMES: Readonly<
   webpage: { containerTitle: 'Name of the website' },
 };
 
+/**
+ * What the form shows for a released government record.
+ *
+ * Its document type and number come from its own section, and fill the
+ * footnote from there, so the general boxes for them are not among these.
+ */
+export const GOVERNMENT_RECORD_FORM: SourceTypeForm = {
+  fields: ARCHIVAL,
+  names: { authors: 'Who wrote it' },
+};
+
 export interface SourceTypeForm {
   fields: readonly OptionalSourceField[];
   names: Partial<Record<OptionalSourceField | 'authors', string>>;
