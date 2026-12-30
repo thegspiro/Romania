@@ -2843,3 +2843,24 @@ main.wrap:has(.essay-workspace) {
   max-width: 45rem;
   white-space: pre-line;
 }
+
+/* Dashboard: one heading per kind of thing waiting, quieter than the
+   section heading above them, so the list reads as one list. */
+.attention h3 {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0;
+}
+
+.attention .item-list {
+  margin-top: 0.25rem;
+}
+
+.attention time {
+  white-space: nowrap;
+}
+
+.attention .item-list p.small {
+  margin: 0.25rem 0 0;
+}

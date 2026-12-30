@@ -5,6 +5,12 @@
  * The guard is a route-level hook rather than a check inside each handler, so
  * adding a handler cannot accidentally leave it unprotected.
  */
+import {
+  SHARE_EXPIRY_WARNING_DAYS,
+  nothingNeedsAttention,
+  readAttention,
+} from '../content/attention.js';
+import { MARK_KINDS, MARK_LABELS } from '../content/marks.js';
 import type { FastifyInstance } from 'fastify';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { ResolvedContext } from '../http/server.js';
@@ -219,6 +225,7 @@ export async function registerAdminRoutes(
              SUM(kind = 'essay') AS essays
            FROM content_item`,
         );
+        const attention = await readAttention(pool, request.viewer);
 
         return renderPage(
           config,
@@ -231,6 +238,11 @@ export async function registerAdminRoutes(
               publicSources: Number(counts?.publicSources ?? 0),
               essays: Number(counts?.essays ?? 0),
             },
+            attention,
+            allClear: nothingNeedsAttention(attention),
+            shareWarningDays: SHARE_EXPIRY_WARNING_DAYS,
+            markKinds: MARK_KINDS,
+            markLabels: MARK_LABELS,
           },
           { noindex: true, flash: flashFor(request) },
         );
