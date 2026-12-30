@@ -18,14 +18,14 @@
 
   {% if page %}
     <div class="text-tools">
-      <form method="get" action="{{ here }}" class="inline-form" role="search">
+      <form method="get" action="{{ here }}" class="search-form" role="search">
         <label for="q">Search this text</label>
         <input type="search" id="q" name="q" value="{{ query }}" />
         <button type="submit">Search</button>
       </form>
-      <form method="get" action="{{ here }}" class="inline-form">
+      <form method="get" action="{{ here }}" class="search-form">
         <label for="jump">Go to page</label>
-        <input type="text" id="jump" name="label" size="6" maxlength="{{ maxLabel }}" />
+        <input type="text" id="jump" name="label" class="short-field" maxlength="{{ maxLabel }}" />
         <button type="submit">Go</button>
       </form>
     </div>

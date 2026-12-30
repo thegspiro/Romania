@@ -29,14 +29,16 @@
       data-options-url="/auth/passkey/register/options"
       data-verify-url="/auth/passkey/register/verify"
     >
-      <label for="passkey-label">Name for this passkey</label>
-      <input
-        type="text"
-        id="passkey-label"
-        maxlength="190"
-        placeholder="Bitwarden, iPhone, YubiKey…"
-        autocomplete="off"
-      />
+      <p class="field">
+        <label for="passkey-label">Name for this passkey</label>
+        <input
+          type="text"
+          id="passkey-label"
+          maxlength="190"
+          placeholder="Bitwarden, iPhone, YubiKey…"
+          autocomplete="off"
+        />
+      </p>
       <button type="button" id="passkey-button">Register passkey</button>
     </div>
 

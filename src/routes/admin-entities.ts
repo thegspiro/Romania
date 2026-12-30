@@ -24,6 +24,7 @@ import {
   updateEntity,
   type EntityInput,
   type EntityKind,
+  type EntityRecord,
 } from '../content/entities.js';
 import { KIND_PATHS } from '../content/references.js';
 import { listMentionsOf } from '../content/mentions.js';
@@ -120,13 +121,26 @@ function readEventBounds(kind: EntityKind, body: unknown): EventBoundsInput | nu
   };
 }
 
-/** The bounds already recorded, as the two comma-separated form fields. */
-async function boundFields(
+/**
+ * What an event's form shows by slug and its record holds by id: the place and
+ * the two comma-separated bounds.
+ *
+ * Saving writes every field of the form, so one left out here is erased by the
+ * next save.
+ */
+async function eventFields(
   pool: AppContext['pool'],
-  eventId: number,
-): Promise<{ afterSlugs: string; beforeSlugs: string }> {
-  const bounds = await findEventBoundSlugs(pool, eventId);
+  viewer: Viewer,
+  event: EntityRecord,
+): Promise<{ placeSlug: string; afterSlugs: string; beforeSlugs: string }> {
+  const { placeItemId } = event.detail;
+  const place =
+    typeof placeItemId === 'number'
+      ? await findEntityById(pool, 'place', placeItemId, viewer)
+      : null;
+  const bounds = await findEventBoundSlugs(pool, event.id);
   return {
+    placeSlug: place?.slug ?? '',
     afterSlugs: bounds.afterSlugs.join(', '),
     beforeSlugs: bounds.beforeSlugs.join(', '),
   };
@@ -278,7 +292,7 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
           values: {
             ...record,
             ...record.detail,
-            ...(kind === 'event' ? await boundFields(pool, id) : {}),
+            ...(kind === 'event' ? await eventFields(pool, request.viewer, record) : {}),
           },
           errors: [],
           relationships: await listRelationshipsFor(pool, id, request.viewer),

@@ -882,6 +882,33 @@ describe.skipIf(!available)('timeline', () => {
     expect(record?.detail.startDate).toBe('1943-06-01');
   });
 
+  it('keeps the place when an event is opened and saved', async () => {
+    // The record holds the place's id and the form its slug. The edit form once
+    // left the field empty, so correcting a typo in an event erased its place.
+    const placeId = await makeEntity(harness.pool, 'place', 'Palace Square', 'private');
+    const id = await makeEvent('A rally', 'private', {
+      startDate: '1989-12-21',
+      placeSlug: 'palace-square',
+    });
+
+    const form = await getPage(harness, `/admin/events/${id}/edit`, admin);
+    const placeSlug = /name="placeSlug"[^>]*?value="([^"]*)"/.exec(form.body)?.[1];
+    expect(placeSlug).toBe('palace-square');
+
+    await postForm(harness, `/admin/events/${id}`, admin, {
+      _csrf: form.csrf,
+      title: 'A rally in the square',
+      startDate: '1989-12-21',
+      startPrecision: 'day',
+      placeSlug: placeSlug ?? '',
+      visibility: 'private',
+    });
+
+    const record = await findEntityById(harness.pool, 'event', id, adminViewer(harness.userId));
+    expect(record?.title).toBe('A rally in the square');
+    expect(record?.detail.placeItemId).toBe(placeId);
+  });
+
   // --- Compilation ---------------------------------------------------------
 
   it('assembles a public build with no private event in its timeline block', async () => {
