@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   UNDATED_LABEL,
   claimsTime,
+  eventDateFields,
   formatEventBounds,
   formatEventDate,
   formatRecordedDate,
@@ -21,6 +22,8 @@ import {
   normaliseBoundary,
   parseSlugList,
   parseTimelineDirective,
+  readEventDates,
+  readTypedDate,
   sortEntries,
   timelineDirectiveKey,
   type EventBoundAnchor,
@@ -41,6 +44,77 @@ function dates(overrides: Partial<EventDates> = {}): EventDates {
     ...overrides,
   };
 }
+
+describe('a date as it is typed', () => {
+  it.each([
+    ['1944', '1944-01-01', 'year', false],
+    ['December 1989', '1989-12-01', 'month', false],
+    ['22 December 1989', '1989-12-22', 'day', false],
+    ['1989-12-22', '1989-12-22', 'day', false],
+    ['1980s', '1980-01-01', 'decade', false],
+    ['the 1980s', '1980-01-01', 'decade', false],
+    ['c. 1943', '1943-01-01', 'year', true],
+    ['circa June 1943', '1943-06-01', 'month', true],
+  ])('reads %s', (typed, date, precision, isCirca) => {
+    expect(readTypedDate(typed)).toEqual({ date, precision, isCirca });
+  });
+
+  it.each(['', 'soon', '31 June 1944', '1985s', 'spring 1944', '1940-1944'])(
+    'does not guess at "%s"',
+    (typed) => {
+      expect(readTypedDate(typed)).toBeNull();
+    },
+  );
+
+  const typed = { startDate: '', startTime: '', endDate: '', endTime: '' };
+
+  it('reads an hour as less exact than a minute', () => {
+    const read = (startTime: string) =>
+      readEventDates({ ...typed, startDate: '22 December 1989', startTime }, null).dates;
+    expect(read('14')).toMatchObject({ startTime: '14:00', startPrecision: 'hour' });
+    expect(read('14:30')).toMatchObject({ startTime: '14:30', startPrecision: 'minute' });
+  });
+
+  it('refuses a time that nothing can be made of', () => {
+    const errors = (fields: Partial<typeof typed>) =>
+      readEventDates({ ...typed, ...fields }, null).errors;
+    expect(errors({ startTime: '14:30' })).toEqual(['The start time needs a date.']);
+    expect(errors({ startDate: '1989', startTime: '14:30' })).toHaveLength(1);
+    expect(errors({ startDate: '22 December 1989', startTime: '25:00' })).toHaveLength(1);
+  });
+
+  it('does not take an end in the month of its start for an earlier date', () => {
+    const { dates: read } = readEventDates(
+      { ...typed, startDate: '22 December 1989', endDate: 'December 1989' },
+      null,
+    );
+    expect(formatEventDate(read)).toBe('22 December 1989 – December 1989');
+    expect(read.endDate).toBe('1989-12-22');
+  });
+
+  it('gives back every stored date it shows', () => {
+    for (const precision of [
+      'decade',
+      'year',
+      'month',
+      'day',
+      'hour',
+      'minute',
+      'unknown',
+    ] as const)
+      for (const time of [null, '09:15:00']) {
+        const stored = dates({
+          startDate: '1943-06-17',
+          startTime: time,
+          startPrecision: precision,
+          endPrecision: precision,
+        });
+        const { dates: read, errors } = readEventDates(eventDateFields(stored), stored);
+        expect(errors).toEqual([]);
+        expect(read).toEqual(stored);
+      }
+  });
+});
 
 describe('formatEventDate', () => {
   it('renders a day-precision date in full', () => {

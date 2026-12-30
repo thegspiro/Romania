@@ -77,6 +77,9 @@
       <li><span class="band-key band-key-period"></span>A recorded period</li>
       <li><span class="band-key band-key-point"></span>A single date, at the precision known</li>
       <li><span class="band-key band-key-uncertain"></span>A window between other events</li>
+      {% if (band.spans | groupby('visibility')).private %}
+        <li><span class="band-key band-key-private"></span>In grey: private, only you see it</li>
+      {% endif %}
     </ul>
 
     {% if band.overflow > 0 %}

@@ -69,7 +69,7 @@
   {% endif %}
 
   {% if isAdmin and editable %}
-    <form method="post" action="/admin/relationships" class="relationship-form">
+    <form method="post" action="/admin/relationships" class="relationship-form field-pairs">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
       <input type="hidden" name="fromItemId" value="{{ record.id }}" />
       <input type="hidden" name="returnTo" value="{{ returnTo }}" />
@@ -120,14 +120,11 @@
         is what this field always was.
       #}
       <p class="field">
-        <label for="targetSlug">Slug</label>
-        <input type="text" id="targetSlug" name="targetSlug" required
+        <label for="targetSlug">Which one</label>
+        <input type="text" id="targetSlug" name="targetSlug" placeholder="Start typing a name" required
                list="targetSlug-options" autocomplete="off"
                data-slug-picker="person" data-slug-picker-kind-from="targetKind" />
         <datalist id="targetSlug-options"></datalist>
-        <span class="hint">
-          Start typing the other item's name; the field stores its URL segment.
-        </span>
       </p>
 
       <p class="field">
@@ -142,29 +139,15 @@
       </p>
 
       <p class="field">
-        <label for="startDate">From</label>
-        <input type="date" id="startDate" name="startDate" />
-        <span class="hint">Leave blank when the date is not known.</span>
+        <label for="relationshipStart">From</label>
+        <input type="text" id="relationshipStart" name="startDate" autocomplete="off" />
+        <span class="hint">As much as you know: 1989, December 1989 or 22 December 1989.</span>
       </p>
 
       <p class="field">
-        <label for="endDate">Until</label>
-        <input type="date" id="endDate" name="endDate" />
-      </p>
-
-      <p class="field">
-        <label for="datePrecision">Date precision</label>
-        <select id="datePrecision" name="datePrecision">
-          <option value="unknown">Unknown</option>
-          <option value="day">Day</option>
-          <option value="month">Month</option>
-          <option value="year">Year</option>
-          <option value="decade">Decade</option>
-        </select>
-        <span class="hint">
-          How much of the dates above is actually known. A date entered as
-          1989-01-01 with year precision reads as “1989”.
-        </span>
+        <label for="relationshipEnd">Until</label>
+        <input type="text" id="relationshipEnd" name="endDate" autocomplete="off" />
+        <span class="hint">If one of the two is less exact, both are shown that way.</span>
       </p>
 
       <p class="field">
@@ -183,7 +166,7 @@
         </span>
       </p>
 
-      <button type="submit">Add relationship</button>
+      <p><button type="submit">Add relationship</button></p>
     </form>
   {% endif %}
 </section>

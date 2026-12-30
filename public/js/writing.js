@@ -734,6 +734,18 @@
     },
   });
 
+  /**
+   * The height of the bar that stays at the top while the text scrolls: the save
+   * bar on a wide screen, the tools on a phone. The cursor is kept clear of it.
+   */
+  function barHeight() {
+    var bars = document.querySelectorAll('.writing-bar, .writing-tools');
+    for (var i = 0; i < bars.length; i += 1) {
+      if (window.getComputedStyle(bars[i]).position === 'sticky') return bars[i].offsetHeight + 8;
+    }
+    return 0;
+  }
+
   var view = new kit.EditorView({
     state: kit.EditorState.create({
       doc: textarea.value,
@@ -752,6 +764,9 @@
         kit.keymap.of(kit.historyKeymap),
         kit.keymap.of(kit.defaultKeymap),
         kit.EditorView.lineWrapping,
+        kit.EditorView.scrollMargins.of(function () {
+          return { top: barHeight() };
+        }),
         kit.EditorView.contentAttributes.of({
           'aria-label': 'Text',
           spellcheck: 'true',

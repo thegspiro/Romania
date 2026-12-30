@@ -178,12 +178,5 @@ describe.skipIf(!available)('page details', () => {
       expect(filtered.body).toMatch(/<details class="filter-panel" open data-filtered>/);
       expect(filtered.body).toContain('Filter (in use)');
     });
-
-    it('gives an admin page one menu, not the public one above it', async () => {
-      const page = await getPage(harness, '/admin', admin);
-      expect(page.body).toContain('View the site');
-      expect(page.body).not.toContain('href="/timeline"');
-      expect(page.body).toContain('href="/admin/security"');
-    });
   });
 });

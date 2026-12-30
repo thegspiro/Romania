@@ -20,22 +20,22 @@
         <input type="text" id="title" name="title" value="{{ values.title | default('') }}" required maxlength="500" />
       </p>
       {{ ui.field('titleOriginal', 'Name in original language or script', values) }}
-      {{ ui.field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en, de, hu.') }}
+      {{ ui.languageField('language', 'Language', values, 'The language of the original name.') }}
       {{ ui.area('summary', 'Summary', values, 'Shown on the public page. Markdown.', 4) }}
     </fieldset>
 
     {% if kind == 'person' %}
-      <fieldset>
+      <fieldset class="field-pairs">
         <legend>Person</legend>
-        {{ ui.field('familyName', 'Family name', values) }}
-        {{ ui.field('givenName', 'Given name', values) }}
+        {{ ui.field('givenName', 'First name', values) }}
+        {{ ui.field('familyName', 'Last name', values) }}
         {{ ui.area('alternateNames', 'Other names', values, 'One per line: maiden names, pseudonyms, transliterations.', 3) }}
-        {{ ui.field('birthDate', 'Born', values, 'text', 'Free text: "1918", "c. 1918", "n.d." are all fine.') }}
+        {{ ui.field('birthDate', 'Born', values, 'text', 'As you want it to read: 1930, c. 1930, 3 March 1930.') }}
         {{ ui.field('deathDate', 'Died', values) }}
         {{ ui.field('occupation', 'Occupation or role', values) }}
       </fieldset>
     {% elif kind == 'organization' %}
-      <fieldset>
+      <fieldset class="field-pairs">
         <legend>Organization</legend>
         {{ ui.area('alternateNames', 'Other names', values, 'One per line.', 3) }}
         {{ ui.field('foundedDate', 'Founded', values) }}
@@ -43,7 +43,7 @@
         {{ ui.field('occupation', 'Type or sector', values) }}
       </fieldset>
     {% elif kind == 'place' %}
-      <fieldset>
+      <fieldset class="field-pairs">
         <legend>Place</legend>
         {{ ui.field('latitude', 'Latitude', values, 'text', 'Decimal degrees. Leave both blank if unknown.') }}
         {{ ui.field('longitude', 'Longitude', values) }}
@@ -53,38 +53,23 @@
           { value: 'approximate', label: 'Approximate' },
           { value: 'region', label: 'Region' }
         ]) }}
-        {{ ui.field('countryCode', 'Country code', values, 'text', 'Two letters, e.g. RO.') }}
+        {{ ui.countryField('countryCode', 'Country today', values) }}
         {{ ui.field('adminArea', 'Region or county', values) }}
         {{ ui.area('historicalNames', 'Historical names', values, 'One per line. Borders and regimes change names.', 3) }}
       </fieldset>
     {% elif kind == 'event' %}
-      <fieldset>
+      <fieldset class="field-pairs">
         <legend>Event</legend>
-        {{ ui.field('startDate', 'Start date', values, 'text', 'YYYY-MM-DD. For a year you only know as 1989, write 1989-01-01 and set the precision to Year.') }}
-        {{ ui.field('startTime', 'Start time', values, 'text', 'HH:MM, optional. Shown only at Hour or Minute precision.') }}
-        {{ ui.choose('startPrecision', 'Start precision', values, [
-          { value: 'unknown', label: 'Unknown' },
-          { value: 'decade', label: 'Decade' },
-          { value: 'year', label: 'Year' },
-          { value: 'month', label: 'Month' },
-          { value: 'day', label: 'Day' },
-          { value: 'hour', label: 'Hour' },
-          { value: 'minute', label: 'Minute' }
-        ], 'How much of the instant is actually known. 1989-01-01 at Year reads as "1989"; 14:37 at Hour reads as "14:00", meaning that hour.') }}
-        {{ ui.field('endDate', 'End date', values, 'text', 'YYYY-MM-DD. Leave blank for a single moment.') }}
-        {{ ui.field('endTime', 'End time', values, 'text', 'HH:MM, optional.') }}
-        {{ ui.choose('endPrecision', 'End precision', values, [
-          { value: '', label: 'Same as the start' },
-          { value: 'unknown', label: 'Unknown' },
-          { value: 'decade', label: 'Decade' },
-          { value: 'year', label: 'Year' },
-          { value: 'month', label: 'Month' },
-          { value: 'day', label: 'Day' },
-          { value: 'hour', label: 'Hour' },
-          { value: 'minute', label: 'Minute' }
-        ], 'A range is often known at two different precisions: "from June 1989 until 1990".') }}
-        {{ ui.check('isCirca', 'Approximate', values, 'Renders as "c. 1989". Approximate is not the same as imprecise: a date can be known to the day and still be a guess.') }}
-        {{ ui.slugField('placeSlug', 'Place', values, 'place', "Start typing a place's name; the field stores its URL segment.") }}
+        <p class="hint">
+          Write as much of the date as you know: 1989, December 1989,
+          22 December 1989 or 1980s. It is shown exactly that way.
+        </p>
+        {{ ui.field('startDate', 'Date', values, 'text', 'Or the start, if it lasted.') }}
+        {{ ui.field('startTime', 'Time', values, 'text', 'Optional: 14:30, or 14 if you only know the hour.') }}
+        {{ ui.field('endDate', 'End date', values, 'text', 'Leave blank for a single moment.') }}
+        {{ ui.field('endTime', 'End time', values) }}
+        {{ ui.check('isCirca', 'Approximate', values, 'Shown as "c. 1943". A date can be known to the day and still be a guess.') }}
+        {{ ui.slugField('placeSlug', 'Place', values, 'place', "Start typing the place's name and pick it.") }}
       </fieldset>
 
       {#

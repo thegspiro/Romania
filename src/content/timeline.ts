@@ -33,6 +33,7 @@ import {
   type PoolConnection,
   type SqlParam,
 } from '../db/pool.js';
+import { parseCslDate } from '../citations/csl.js';
 import { referenceHref } from './references.js';
 import { visibilityFilter, type Viewer, type Visibility } from './visibility.js';
 
@@ -273,6 +274,162 @@ export function formatRecordedDate(text: string | null | undefined): string | nu
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatEndpoint(value, null, 'day') ?? value;
   if (/^\d{4}-\d{2}$/.test(value)) return formatEndpoint(`${value}-01`, null, 'month') ?? value;
   return value;
+}
+
+// --- Dates as they are typed ------------------------------------------------
+
+export interface TypedDate {
+  /** 'YYYY-MM-DD', the first day of what was typed. */
+  date: string;
+  precision: DatePrecision;
+  isCirca: boolean;
+}
+
+/**
+ * Reads a date typed the way it is shown: "1980s", "1989", "December 1989",
+ * "22 December 1989", each with "c." before it if it is approximate.
+ *
+ * How exact the date is comes from how much of it was typed, so nobody has to
+ * write 1989-01-01 and then say that only the year is meant. Null for anything
+ * else, which the form has to say: a date dropped in silence is a date the
+ * author believes is recorded.
+ */
+export function readTypedDate(input: string): TypedDate | null {
+  const circa = /^(?:c\.|ca\.?\s|c\s|circa\s|about\s|around\s)\s*/i;
+  const isCirca = circa.test(input.trim());
+  const typed = input.trim().replace(circa, '');
+
+  const decade = /^(?:the\s+)?(\d{3}0)s$/i.exec(typed)?.[1];
+  if (decade !== undefined) return { date: `${decade}-01-01`, precision: 'decade', isCirca };
+
+  const parts = parseCslDate(typed)?.['date-parts']?.[0];
+  if (parts === undefined) return null;
+  const [year = 0, month = 1, day = 1] = parts;
+  const pad = (value: number, width: number): string => String(value).padStart(width, '0');
+  const date = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+  if (!isCalendarDate(date)) return null;
+  const precision = parts.length === 1 ? 'year' : parts.length === 2 ? 'month' : 'day';
+  return { date, precision, isCirca };
+}
+
+/** The four boxes of an event's form that say when it happened. */
+export interface EventDateFields {
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+}
+
+/** What the form shows for a stored event: what `readTypedDate` reads back. */
+export function eventDateFields(dates: EventDates): EventDateFields {
+  const day = (iso: string | null, precision: DatePrecision): string =>
+    formatEndpoint(iso, null, claimsTime(precision) ? 'day' : precision) ?? '';
+  const time = (value: string | null, precision: DatePrecision): string => {
+    if (value === null || !claimsTime(precision)) return '';
+    return precision === 'minute' ? value.slice(0, 5) : value.slice(0, 2);
+  };
+  return {
+    startDate: day(dates.startDate, dates.startPrecision),
+    startTime: time(dates.startTime, dates.startPrecision),
+    endDate: day(dates.endDate, dates.endPrecision),
+    endTime: time(dates.endTime, dates.endPrecision),
+  };
+}
+
+interface Endpoint {
+  date: string | null;
+  time: string | null;
+  precision: DatePrecision;
+}
+
+/**
+ * What an event's form says about its dates, in the shape its columns have.
+ *
+ * `stored` is the event being edited. An end left as the form showed it keeps
+ * its stored values untouched: the columns can hold a month, a day or a time
+ * that the precision does not claim, and a save that changed only the title
+ * must not lose it, nor turn a date of unknown exactness into an exact one.
+ */
+export function readEventDates(
+  fields: EventDateFields,
+  stored: EventDates | null,
+): { dates: EventDates; errors: string[] } {
+  const errors: string[] = [];
+  const shown = stored === null ? null : eventDateFields(stored);
+  let isCirca = false;
+
+  const read = (which: 'start' | 'end', label: string): Endpoint => {
+    const typedDate = fields[`${which}Date`].trim();
+    const typedTime = fields[`${which}Time`].trim();
+    if (
+      stored !== null &&
+      typedDate === shown?.[`${which}Date`] &&
+      typedTime === shown[`${which}Time`]
+    ) {
+      return {
+        date: stored[`${which}Date`],
+        time: stored[`${which}Time`],
+        precision: stored[`${which}Precision`],
+      };
+    }
+
+    const none: Endpoint = { date: null, time: null, precision: 'unknown' };
+    if (typedDate === '') {
+      if (typedTime !== '') errors.push(`${label} time needs a date.`);
+      return none;
+    }
+    const date = readTypedDate(typedDate);
+    if (date === null) {
+      errors.push(
+        `${label} date could not be read. Write it as 1989, December 1989, 22 December 1989 or 1980s.`,
+      );
+      return none;
+    }
+    isCirca ||= date.isCirca;
+    if (typedTime === '') return { date: date.date, time: null, precision: date.precision };
+
+    const clock = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(typedTime);
+    const hour = Number(clock?.[1]);
+    const minute = Number(clock?.[2] ?? '0');
+    if (clock === null || hour > 23 || minute > 59) {
+      errors.push(`${label} time could not be read. Write it as 14:30, or 14 for the hour alone.`);
+      return none;
+    }
+    if (date.precision !== 'day') {
+      errors.push(`${label} time needs a full date, with the day.`);
+      return none;
+    }
+    return {
+      date: date.date,
+      time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      precision: clock[2] === undefined ? 'hour' : 'minute',
+    };
+  };
+
+  const start = read('start', 'The start');
+  const end = read('end', 'The end');
+
+  // "22 December 1989 – December 1989" is in order, though the first of the
+  // month is stored for its end. The start's day is stored instead: the
+  // precision still says that only the month is known.
+  if (start.date !== null && end.date !== null && end.date < start.date) {
+    const from = endpointUnit(start.date, start.time, start.precision);
+    const until = endpointUnit(end.date, end.time, end.precision);
+    if (from !== null && until !== null && until.end > from.start) end.date = start.date;
+  }
+
+  return {
+    dates: {
+      startDate: start.date,
+      endDate: end.date,
+      startTime: start.time,
+      endTime: end.time,
+      startPrecision: start.precision,
+      endPrecision: end.date === null ? start.precision : end.precision,
+      isCirca,
+    },
+    errors,
+  };
 }
 
 // --- Instants on an axis ---------------------------------------------------
@@ -1221,6 +1378,92 @@ async function relatedEventIds(
   );
 
   return rows.map((row) => Number(row.event_id));
+}
+
+export interface TimelineChoice {
+  kind: string;
+  slug: string;
+  title: string;
+}
+
+/**
+ * The names the chronology can be narrowed by: the places events happened at,
+ * and everything an event is connected to.
+ *
+ * The same connections as `relatedEventIds`, read from the other end and
+ * filtered at every hop in the same way. A name is offered only if this viewer
+ * could follow it to an event: a person joined to one by a private edge is
+ * left out, because offering the name would say that the edge exists.
+ */
+export async function listTimelineChoices(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+): Promise<{ places: TimelineChoice[]; subjects: TimelineChoice[] }> {
+  const edge = visibilityFilter(viewer, 'r');
+  const near = visibilityFilter(viewer, 'ci');
+  const far = visibilityFilter(viewer, 'other');
+  const both = [...near.params, ...far.params];
+
+  const rows = await queryRows<RowDataPacket & TimelineChoice & { is_place: number }>(
+    db,
+    `SELECT ci.kind, ci.slug, ci.title, MAX(link.is_place) AS is_place
+       FROM (SELECT r.from_item_id AS item_id, 0 AS is_place
+               FROM relationship r
+               JOIN content_item ci ON ci.id = r.from_item_id
+               JOIN content_item other ON other.id = r.to_item_id
+              WHERE other.kind = 'event' AND ${edge.sql} AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT r.to_item_id, 0
+               FROM relationship r
+               JOIN content_item ci ON ci.id = r.to_item_id
+               JOIN content_item other ON other.id = r.from_item_id
+              WHERE other.kind = 'event' AND ${edge.sql} AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT m.from_item_id, 0
+               FROM mention m
+               JOIN content_item ci ON ci.id = m.from_item_id
+               JOIN content_item other ON other.id = m.to_item_id
+              WHERE other.kind = 'event' AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT m.to_item_id, 0
+               FROM mention m
+               JOIN content_item ci ON ci.id = m.to_item_id
+               JOIN content_item other ON other.id = m.from_item_id
+              WHERE other.kind = 'event' AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT d.place_item_id, 1
+               FROM event_detail d
+               JOIN content_item ci ON ci.id = d.place_item_id
+               JOIN content_item other ON other.id = d.content_item_id
+              WHERE ${near.sql} AND ${far.sql}) link
+       JOIN content_item ci ON ci.id = link.item_id
+      WHERE ci.kind IN (${ABOUT_KINDS.map(() => '?').join(', ')}) AND ${near.sql}
+      GROUP BY ci.id, ci.kind, ci.slug, ci.title
+      ORDER BY ci.title ASC, ci.id ASC`,
+    [
+      ...edge.params,
+      ...both,
+      ...edge.params,
+      ...both,
+      ...both,
+      ...both,
+      ...both,
+      ...ABOUT_KINDS,
+      ...near.params,
+    ],
+  );
+
+  const choices = rows.map((row) => ({
+    kind: String(row.kind),
+    slug: String(row.slug),
+    title: String(row.title),
+    isPlace: Number(row.is_place) === 1,
+  }));
+  const strip = ({ kind, slug, title }: TimelineChoice): TimelineChoice => ({ kind, slug, title });
+  return {
+    places: choices.filter((choice) => choice.isPlace).map(strip),
+    subjects: choices.map(strip),
+  };
 }
 
 /** The chronology panel for a person, organization, place or event page. */

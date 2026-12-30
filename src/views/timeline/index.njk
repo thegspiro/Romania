@@ -25,6 +25,12 @@
     “1989” means the year, not the first of January.
   </p>
 
+  {% if entries.length == 0 and not isFiltered %}
+    <p class="empty">
+      {% if isAdmin %}No events yet. <a href="/admin/events/new">Add the first one</a>.{% else %}Nothing published yet.{% endif %}
+    </p>
+  {% else %}
+
   {#
     A GET form, so a filtered chronology has a URL that can be linked and
     bookmarked. No visibility control here: `listTimeline` refuses one from a
@@ -58,20 +64,27 @@
     </p>
     <p class="field">
       <label for="timeline-place">Place</label>
-      <input type="text" id="timeline-place" name="place" value="{{ place }}"
- />
-      <span class="hint">
-        The end of the place's page address: timisoara for /places/timisoara.
-      </span>
+      <select id="timeline-place" name="place">
+        <option value="">Anywhere</option>
+        {% if place and not placeIsOffered %}<option value="{{ place }}" selected>{{ place }}</option>{% endif %}
+        {% for choice in places %}
+          <option value="{{ choice.slug }}"{% if choice.slug == place %} selected{% endif %}>{{ choice.title }}</option>
+        {% endfor %}
+      </select>
     </p>
     <p class="field">
       <label for="timeline-related">Connected to</label>
-      <input type="text" id="timeline-related" name="related" value="{{ related }}"
- />
-      <span class="hint">
-        Written as in a reference, for example person:ion-iliescu. Works for a
-        person, organization, place or event.
-      </span>
+      <select id="timeline-related" name="related">
+        <option value="">Anyone or anything</option>
+        {% if related and not relatedIsOffered %}<option value="{{ related }}" selected>{{ related }}</option>{% endif %}
+        {% for group in subjects %}
+          <optgroup label="{{ group.label }}">
+            {% for choice in group.options %}
+              <option value="{{ choice.value }}"{% if choice.value == related %} selected{% endif %}>{{ choice.label }}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
     </p>
     <p class="field filter-submit">
       <button type="submit">Filter</button>
@@ -97,7 +110,7 @@
   {% include "partials/timeline-band.njk" %}
 
   {% if entries.length == 0 %}
-    <p class="empty">Nothing matches those filters.</p>
+    <p class="empty">No events match. <a href="/timeline">Show all events</a></p>
   {% else %}
     {#
       Headings from `groupEntries`, which decides how wide one may be: never
@@ -119,6 +132,8 @@
     {% endif %}
 
     {{ ui.pagination('/timeline', page, pageCount, search, filterQuery) }}
+  {% endif %}
+
   {% endif %}
 {% endblock %}
 

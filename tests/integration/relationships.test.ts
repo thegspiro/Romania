@@ -473,6 +473,40 @@ describe.skipIf(!available)('relationship roles and periods', () => {
       });
     }
 
+    it('reads a period as it is written, as exact as its less exact end', async () => {
+      const { person } = await pair();
+      const jar = await signIn(harness);
+      const posted = await submit(jar, person, {
+        predicate: await choiceValue('member_of', false),
+        targetKind: 'organization',
+        targetSlug: 'council-of-ministers',
+        startDate: '6 September 1940',
+        endDate: 'January 1941',
+      });
+      expect(posted.location).toContain('msg=relationship_added');
+      const [edge] = await listRelationshipsFor(harness.pool, person, ANONYMOUS);
+      expect(edge?.period).toEqual({
+        startDate: '1940-09-06',
+        endDate: '1941-01-01',
+        precision: 'month',
+      });
+    });
+
+    it('adds nothing when a date of the period cannot be read', async () => {
+      const { person } = await pair();
+      const jar = await signIn(harness);
+      for (const startDate of ['wartime', 'c. 1940', '31 June 1940']) {
+        const posted = await submit(jar, person, {
+          predicate: await choiceValue('member_of', false),
+          targetKind: 'organization',
+          targetSlug: 'council-of-ministers',
+          startDate,
+        });
+        expect(posted.location, startDate).toContain('msg=relationship_date_unread');
+      }
+      expect(await listRelationshipsFor(harness.pool, person, ANONYMOUS)).toHaveLength(0);
+    });
+
     it('offers both readings of an asymmetric predicate', async () => {
       const choices = await listPredicateChoices(harness.pool);
       const labels = choices.map((choice) => choice.label);

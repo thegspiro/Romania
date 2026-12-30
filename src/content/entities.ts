@@ -260,6 +260,11 @@ const DETAIL_SPECS: Readonly<Record<EntityKind, DetailSpec>> = Object.freeze({
       const startTime = clockTime(input.startTime);
       const endTime = clockTime(input.endTime);
       const orderedTimes = swap ? [endTime, startTime] : [startTime, endTime];
+      // And so does what is claimed for each, or "1989 to 22 June 1944" would
+      // come back as "1944 to 1 January 1989".
+      const [firstPrecision, lastPrecision] = swap
+        ? [endPrecision, startPrecision]
+        : [startPrecision, endPrecision];
 
       return [
         ordered[0] ?? null,
@@ -270,9 +275,9 @@ const DETAIL_SPECS: Readonly<Record<EntityKind, DetailSpec>> = Object.freeze({
         // anything written before them. Keeping it equal to the start's
         // precision keeps it a true answer to the question it always answered,
         // and is what makes migration 0007's backfill safe to re-run.
-        startPrecision,
-        startPrecision,
-        endPrecision,
+        firstPrecision,
+        firstPrecision,
+        lastPrecision,
         readBoolean(input.isCirca) ? 1 : 0,
         text(input.bodyMarkdown),
         placeId,

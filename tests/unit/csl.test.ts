@@ -72,6 +72,14 @@ describe('parseCreators', () => {
     const text = 'Ionescu, Maria\nMinisterul de Interne';
     expect(formatCreators(parseCreators(text))).toBe(text);
   });
+
+  it.each([
+    [{ family: 'Ionescu' }, 'Ionescu,'],
+    [{ literal: 'Ministry of Culture, Bucharest' }, ', Ministry of Culture, Bucharest'],
+  ])('writes a line that is read back as the same kind of name: %j', (name, line) => {
+    expect(formatCreators([name])).toBe(line);
+    expect(parseCreators(line)).toEqual([name]);
+  });
 });
 
 describe('creatorSummary', () => {
@@ -95,6 +103,24 @@ describe('creatorSummary', () => {
 });
 
 describe('parseCslDate', () => {
+  it.each([
+    ['December 1989', [1989, 12]],
+    ['january 1990', [1990, 1]],
+    ['22 December 1989', [1989, 12, 22]],
+    ['December 22, 1989', [1989, 12, 22]],
+    ['3 Sept. 1947', [1947, 9, 3]],
+    ['May 1989', [1989, 5]],
+  ])('reads a month written out: %s', (typed, parts) => {
+    expect(parseCslDate(typed)).toEqual({ 'date-parts': [parts] });
+  });
+
+  it.each(['Spring 1989', 'c. May 1989', 'Mayo 1989', '45 May 1989', 'December 1989?'])(
+    'keeps what is not quite a date as it was typed: %s',
+    (typed) => {
+      expect(parseCslDate(typed)).toEqual({ literal: typed });
+    },
+  );
+
   it('parses year, year-month and full dates', () => {
     expect(parseCslDate('1998')).toEqual({ 'date-parts': [[1998]] });
     expect(parseCslDate('1998-06')).toEqual({ 'date-parts': [[1998, 6]] });

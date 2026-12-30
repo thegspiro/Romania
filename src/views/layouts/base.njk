@@ -4,7 +4,7 @@
   Autoescaping is on. Any value printed with `| safe` must be HTML this
   application generated -- currently only citeproc output, which passes through
   sanitizeCitationHtml() first. Never mark user-supplied text safe.
-#}<!doctype html>
+#}{% from "partials/icons.njk" import icon %}<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -19,43 +19,35 @@
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 
+    {% set siteSections = [
+      ['/essays', 'Essays'], ['/manuscripts', 'Manuscripts'], ['/timeline', 'Timeline'],
+      ['/people', 'People'], ['/organizations', 'Organizations'], ['/places', 'Places'],
+      ['/events', 'Events'], ['/map', 'Map'], ['/artifacts', 'Artifacts'], ['/sources', 'Sources']
+    ] %}
     <header class="site-header">
       <div class="wrap">
-        <a class="site-title" href="/">Dissertation Research</a>
-        {#
-          On an admin page the sidebar is the menu. The public links stood
-          above it as a second menu of twelve that wrapped onto two rows, so
-          the administrator faced about twenty-five links before any work.
-        #}
-        {% if isAdmin and currentPath.startsWith('/admin') %}
-        <nav aria-label="Main">
-          <a href="/">View the site</a>
-          <form method="post" action="/logout" class="inline-form">
-            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-            <button type="submit" class="link-button">Sign out</button>
-          </form>
-        </nav>
-        {% else %}
-        <nav aria-label="Main">
-          <a href="/essays"{% if currentPath.startsWith('/essays') %} aria-current="page"{% endif %}>Essays</a>
-          <a href="/manuscripts"{% if currentPath.startsWith('/manuscripts') %} aria-current="page"{% endif %}>Manuscripts</a>
-          <a href="/timeline"{% if currentPath.startsWith('/timeline') %} aria-current="page"{% endif %}>Timeline</a>
-          <a href="/people"{% if currentPath.startsWith('/people') %} aria-current="page"{% endif %}>People</a>
-          <a href="/organizations"{% if currentPath.startsWith('/organizations') %} aria-current="page"{% endif %}>Organizations</a>
-          <a href="/places"{% if currentPath.startsWith('/places') %} aria-current="page"{% endif %}>Places</a>
-          <a href="/events"{% if currentPath.startsWith('/events') %} aria-current="page"{% endif %}>Events</a>
-          <a href="/map"{% if currentPath.startsWith('/map') %} aria-current="page"{% endif %}>Map</a>
-          <a href="/artifacts"{% if currentPath.startsWith('/artifacts') %} aria-current="page"{% endif %}>Artifacts</a>
-          <a href="/sources"{% if currentPath.startsWith('/sources') %} aria-current="page"{% endif %}>Sources</a>
+        <a class="site-title" href="/">{{ icon('book') }}Dissertation Research</a>
+        {# `popover` hides the links on a narrow screen until the button is
+           pressed, without a script. A wide screen shows them always, and so
+           does a browser that does not know the attribute. #}
+        <button type="button" class="menu-button" popovertarget="site-menu">{{ icon('menu') }}Menu</button>
+        <nav id="site-menu" class="site-menu" aria-label="Main" popover>
+          <ul class="site-links">
+            {% for section in siteSections %}
+              <li><a href="{{ section[0] }}"{% if currentPath.startsWith(section[0]) %} aria-current="page"{% endif %}>{{ section[1] }}</a></li>
+            {% endfor %}
+          </ul>
           {% if isAdmin %}
-            <a href="/admin">Admin</a>
-            <form method="post" action="/logout" class="inline-form">
-              <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-              <button type="submit" class="link-button">Sign out</button>
-            </form>
+            <div class="site-account">
+              <a href="/admin"{% if currentPath.startsWith('/admin') %} aria-current="true"{% endif %}>Admin</a>
+              <form method="post" action="/logout" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                <button type="submit" class="link-button">Sign out</button>
+              </form>
+            </div>
           {% endif %}
+          <button type="button" class="menu-close" popovertarget="site-menu" popovertargetaction="hide">Close</button>
         </nav>
-        {% endif %}
       </div>
     </header>
 

@@ -7,8 +7,9 @@
  * holding the identifiers it is found again by. Migration 0016 records why
  * that is a separate table rather than columns on `source_detail`.
  *
- * This module owns three things:
+ * This module owns four things:
  *
+ *   * saying which sources are government records first of all,
  *   * reading and validating the form fields,
  *   * writing the row inside the source's own save transaction,
  *   * `citableCsl`, the one place catalogue fields reach a citation.
@@ -19,7 +20,7 @@
  */
 import type { RowDataPacket } from 'mysql2/promise';
 import { execute, type PoolConnection } from '../db/pool.js';
-import type { CslItem } from '../citations/csl.js';
+import { sourceTypeLabel, type CslItem } from '../citations/csl.js';
 
 /**
  * Field name, column and length limit, in the order the form shows them.
@@ -204,7 +205,58 @@ export function parseCalendarDay(value: string): string | null {
   return date.toISOString().slice(0, 10) === value ? value : null;
 }
 
-function isBlank(input: GovernmentRecordInput): boolean {
+/**
+ * What the source form offers in its list of types for a government record.
+ *
+ * CSL has no such type and the style would not know one, so this is a choice
+ * on the form and never a stored type: the source is stored as one of the
+ * types below, with the record beside it.
+ */
+export const GOVERNMENT_RECORD_CHOICE = 'government-record';
+
+/** The types that print a record as a document of its own; the first is the one given. */
+const RECORD_TYPES: readonly string[] = ['manuscript', 'document'];
+
+/** The type to store for that choice: the one the source has, if it is one of them. */
+export function recordType(stored: string | undefined): string {
+  return stored !== undefined && RECORD_TYPES.includes(stored) ? stored : RECORD_TYPES[0]!;
+}
+
+/**
+ * Whether a source is a government record first of all.
+ *
+ * One catalogued as a chapter of a FRUS volume is not: it is cited as a
+ * chapter, and keeps that type with its record beside it.
+ */
+export function isGovernmentRecord(source: {
+  cslType: string;
+  government: GovernmentRecord | null;
+}): boolean {
+  return source.government !== null && RECORD_TYPES.includes(source.cslType);
+}
+
+/** What the lists and pages call this source's type. */
+export function sourceKindLabel(source: {
+  cslType: string;
+  government: GovernmentRecord | null;
+}): string {
+  return isGovernmentRecord(source)
+    ? 'Released government record'
+    : sourceTypeLabel(source.cslType);
+}
+
+/** What a form would store, for showing a footnote before it is saved. */
+export function governmentRecordFromInput(input: GovernmentRecordInput): GovernmentRecord | null {
+  if (isBlankGovernmentRecord(input)) return null;
+  const record = {} as GovernmentRecord;
+  for (const entry of GOVERNMENT_TEXT_FIELDS) record[entry.field] = blankToNull(input[entry.field]);
+  for (const entry of GOVERNMENT_DATE_FIELDS) {
+    record[entry.field] = parseCalendarDay(input[entry.field].trim());
+  }
+  return record;
+}
+
+export function isBlankGovernmentRecord(input: GovernmentRecordInput): boolean {
   return Object.values(input).every((value) => value.trim() === '');
 }
 
@@ -222,7 +274,7 @@ export async function saveGovernmentRecord(
   sourceId: number,
   input: GovernmentRecordInput,
 ): Promise<void> {
-  if (isBlank(input)) {
+  if (isBlankGovernmentRecord(input)) {
     await execute(connection, 'DELETE FROM source_government_record WHERE content_item_id = ?', [
       sourceId,
     ]);

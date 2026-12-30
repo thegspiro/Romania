@@ -17,17 +17,19 @@
         <label for="title">Title</label>
         <input type="text" id="title" name="title" value="{{ values.title | default('') }}" required maxlength="500" />
       </p>
+      <div class="field-pairs">
       {{ ui.field('titleOriginal', 'Title in original language', values) }}
-      {{ ui.field('language', 'Language', values) }}
+      {{ ui.languageField('language', 'Language of this record', values) }}
+      </div>
       {{ ui.area('summary', 'Description', values, 'Markdown.', 4) }}
     </fieldset>
 
-    <fieldset>
+    <fieldset class="field-pairs">
       <legend>Provenance</legend>
       {{ ui.area('provenance', 'Provenance', values, 'How this came to be where it is.', 3) }}
       {{ ui.field('repositoryName', 'Repository', values, 'text', 'For example Arhivele Naționale ale României.') }}
       {{ ui.field('physicalLocation', 'Location within the repository', values, 'text', 'Fond, dosar, file.') }}
-      {{ ui.field('dateCreated', 'Date created', values, 'text', 'Free text: "c. 1989", "n.d." are fine.') }}
+      {{ ui.field('dateCreated', 'Date created', values, 'text', 'As you want it to read: 1989, c. 1989, n.d.') }}
       {{ ui.field('creditLine', 'Credit line', values) }}
       {{ ui.field('rightsStatement', 'Rights', values) }}
     </fieldset>
@@ -46,21 +48,7 @@
           photograph searchable and quotable.
         </span>
       </p>
-      <p class="field">
-        <label for="transcriptionLanguage">Language of the text</label>
-        <input
-          type="text"
-          id="transcriptionLanguage"
-          name="transcriptionLanguage"
-          value="{{ values.transcriptionLanguage | default('') }}"
-          maxlength="20"
-          placeholder="ro"
-        />
-        <span class="hint">
-          A BCP-47 tag. Need not match the record's language: a German order in
-          a Romanian archive has a Romanian catalogue entry and a German text.
-        </span>
-      </p>
+      {{ ui.languageField('transcriptionLanguage', 'Language of the text', values, 'A German order in a Romanian archive has a Romanian record and a German text.') }}
     </fieldset>
 
     <div class="form-actions">

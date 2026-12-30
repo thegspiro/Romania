@@ -2,118 +2,95 @@
 
 {% block adminTitle %}Dashboard{% endblock %}
 
-{% macro day(date) %}<time datetime="{{ date.toISOString() }}">{{ date.toISOString().slice(0, 10) }}</time>{% endmacro %}
-
 {% block adminContent %}
-  <h1>Dashboard</h1>
+  <div class="page-heading">
+    <h1>Dashboard</h1>
+    <a href="/admin/sources/new">Add source</a>
+    <a href="/admin/essays/new">New essay</a>
+  </div>
 
-  <section class="attention" aria-labelledby="attention-heading">
-    <h2 id="attention-heading">Needs attention</h2>
+  {# Only until each has been done once. After that the page is about the work. #}
+  {% if steps %}
+    <section class="first-steps">
+      <h2>First steps</h2>
+      <ol>
+        <li{% if steps.writing %} class="is-done"{% endif %}>
+          <strong>Bring in your writing.</strong>{% if steps.writing %} <span class="done-word">Done</span>{% else %}
+          <a href="/admin/imports">Bring in a Word document</a>, which is cut into chapters for you to check, or
+          <a href="/admin/essays/new">start with an empty page</a>.{% endif %}
+        </li>
+        <li{% if steps.sources %} class="is-done"{% endif %}>
+          <strong>Add your sources.</strong>{% if steps.sources %} <span class="done-word">Done</span>{% else %}
+          <a href="/admin/sources/new">Describe one</a>, or
+          <a href="/admin/source-texts">bring in the texts</a> of articles to search and quote from.{% endif %}
+        </li>
+        <li{% if steps.outline %} class="is-done"{% endif %}>
+          <strong>Put the chapters in order.</strong>{% if steps.outline %} <span class="done-word">Done</span>{% elif manuscripts.length %}
+          <a href="/admin/manuscripts/{{ manuscripts[0].id }}/outline">Open the outline</a> and add them.{% else %}
+          <a href="/admin/manuscripts/new">Create the dissertation</a>, then add them to its outline.{% endif %}
+        </li>
+      </ol>
+    </section>
+  {% endif %}
 
-    {% if allClear %}
-      <p class="muted">Nothing is waiting on you.</p>
-    {% else %}
-      {% set marks = attention.marks %}
-      {% if marks['source-needed'] > 0 or marks['come-back'] > 0 or marks['re-edit'] > 0 %}
-        <h3>Marked in the text</h3>
+  {% if pieces.length %}
+    <section>
+      <h2>Carry on writing</h2>
+      <div class="carry-on">
+        <div>
+          <a class="carry-on-title" href="{{ pieces[0].href }}">{{ pieces[0].title }}</a>
+          <span class="muted small">{{ pieces[0].facts }}</span>
+        </div>
+        <a class="button" href="{{ pieces[0].href }}" aria-label="Continue: {{ pieces[0].title }}">Continue</a>
+      </div>
+      {% if pieces.length > 1 %}
         <ul class="item-list">
-          {% for kind in markKinds %}
-            {% if marks[kind] > 0 %}
-              <li>
-                <a href="/admin/to-finish?kind={{ kind }}">{{ markLabels[kind] }}</a>
-                <span class="muted small"><span class="count">{{ marks[kind] }}</span> place{{ 's' if marks[kind] != 1 }}</span>
-              </li>
-            {% endif %}
+          {% for piece in pieces.slice(1) %}
+            <li><a href="{{ piece.href }}">{{ piece.title }}</a> <div class="muted small">{{ piece.facts }}</div></li>
           {% endfor %}
         </ul>
       {% endif %}
+    </section>
+  {% endif %}
 
-      {% if attention.drafts.length > 0 %}
-        <h3>Typing not saved as a version</h3>
-        <ul class="item-list">
-          {% for draft in attention.drafts %}
-            <li>
-              <a href="/admin/essays/{{ draft.essayId }}/edit">{{ draft.title }}</a>
-              <span class="muted small">last typed {{ day(draft.updatedAt) }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+  {% if attention.length %}
+    <section>
+      <h2>Waiting for you</h2>
+      <ul class="item-list">
+        {% for item in attention %}<li><a href="{{ item.href }}">{{ item.text }}</a>{% if item.detail %} <div class="muted small">{{ item.detail }}</div>{% endif %}</li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
 
-      {% if attention.failedBuilds.length > 0 %}
-        <h3>Documents that failed to compile</h3>
-        <ul class="item-list">
-          {% for build in attention.failedBuilds %}
-            <li>
-              <a href="/admin/manuscripts/{{ build.manuscriptId }}/outline#compile">{{ build.title }}</a>
-              <span class="muted small">failed {{ day(build.failedAt) }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-
-      {% if attention.comments.length > 0 %}
-        <h3>Comments from reviewers</h3>
-        <ul class="item-list">
-          {% for item in attention.comments %}
-            <li>
-              <a href="/admin/essays/{{ item.essayId }}/edit#reviewer-comments">{{ item.title }}</a>
-              <span class="muted small"><span class="count">{{ item.open }}</span> open</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-
-      {% if attention.expiringShares.length > 0 %}
-        <h3>Share links ending within {{ shareWarningDays }} days</h3>
-        <ul class="item-list">
-          {% for share in attention.expiringShares %}
-            <li>
-              <a href="/admin/essays/{{ share.essayId }}/edit#shares">{{ share.title }}</a>
-              <span class="muted small">{% if share.label %}{{ share.label }}, {% endif %}ends {{ day(share.expiresAt) }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-
-      {% if attention.imports.length > 0 %}
-        <h3>Word imports</h3>
-        <ul class="item-list">
-          {% for item in attention.imports %}
-            <li>
-              <a href="/admin/imports/{{ item.id }}">{{ item.filename }}</a>
-              <span class="muted small">{{ 'ready to review' if item.state == 'ready' else 'could not be read' }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-
-      {% if attention.zoteroSync %}
-        <h3>Zotero</h3>
-        <ul class="item-list">
-          <li>
-            <a href="/admin/sources">The last sync failed</a>
-            <span class="muted small">{{ day(attention.zoteroSync.failedAt) }}</span>
-            {% if attention.zoteroSync.error %}
-              <p class="muted small">{{ attention.zoteroSync.error | truncate(300) }}</p>
-            {% endif %}
-          </li>
-        </ul>
-      {% endif %}
+  {% for manuscript in manuscripts %}
+    {% if manuscript.pieces %}
+      <section class="manuscript-progress">
+        <h2><a href="/admin/manuscripts/{{ manuscript.id }}/outline">{{ manuscript.title }}</a></h2>
+        <p>
+          {{ manuscript.facts }}
+          <a href="/admin/manuscripts/{{ manuscript.id }}/check">Final check</a>
+        </p>
+        {% if manuscript.target %}
+          <p class="target-line">
+            <progress max="{{ manuscript.target.wanted }}" value="{{ manuscript.target.shown }}" aria-label="Written of the length you set"></progress>
+            <span class="muted small">
+              {{ manuscript.target.facts }}
+            </span>
+          </p>
+        {% endif %}
+      </section>
     {% endif %}
+  {% endfor %}
+
+  <section>
+    <h2>Your research</h2>
+    <ul class="holdings">
+      {% for item in holdings %}
+        <li>
+          <a href="{{ item.href }}"><span class="stat-value">{{ item.count }}</span> {{ item.label }}</a>
+          <a class="small" href="{{ item.addHref }}">{{ item.addLabel }}</a>
+        </li>
+      {% endfor %}
+    </ul>
   </section>
-
-  <h2>The corpus</h2>
-  <ul class="stat-grid">
-    <li><span class="stat-value">{{ counts.sources }}</span><span class="stat-label">Sources</span></li>
-    <li><span class="stat-value">{{ counts.publicSources }}</span><span class="stat-label">Public sources</span></li>
-    <li><span class="stat-value">{{ counts.essays }}</span><span class="stat-label">Essays</span></li>
-  </ul>
-
-  <h2>Next steps</h2>
-  <ul class="item-list">
-    <li><a href="/admin/sources/new">Add a source</a></li>
-    <li><a href="/admin/sources">Review the bibliography</a></li>
-    <li><a href="/admin/security">Manage passkeys and recovery codes</a></li>
-  </ul>
 {% endblock %}

@@ -24,7 +24,15 @@ import { listPredicateChoices, listRelationshipsFor } from '../content/relations
 import { UnsupportedFileTypeError, UploadTooLargeError, storeStream } from '../files/storage.js';
 import { enqueueDerivatives, insertFileObject } from '../files/repository.js';
 import { recordAudit } from '../content/audit.js';
-import { actorId, filterQuery, flashFor, parseId, readCheckbox, readString } from './form.js';
+import {
+  actorId,
+  filterQuery,
+  flashFor,
+  parseId,
+  readCheckbox,
+  readLanguage,
+  readString,
+} from './form.js';
 
 function readArtifactForm(body: unknown): { input: ArtifactInput; errors: string[] } {
   const errors: string[] = [];
@@ -39,7 +47,7 @@ function readArtifactForm(body: unknown): { input: ArtifactInput; errors: string
     input: {
       title,
       titleOriginal: readString(body, 'titleOriginal'),
-      language: readString(body, 'language'),
+      language: readLanguage(body, 'language', errors),
       summary: readString(body, 'summary'),
       visibility: isVisibility(visibilityRaw) ? visibilityRaw : 'private',
       noindex: readCheckbox(body, 'noindex'),
@@ -50,7 +58,7 @@ function readArtifactForm(body: unknown): { input: ArtifactInput; errors: string
       creditLine: readString(body, 'creditLine'),
       rightsStatement: readString(body, 'rightsStatement'),
       transcription: readString(body, 'transcription'),
-      transcriptionLanguage: readString(body, 'transcriptionLanguage'),
+      transcriptionLanguage: readLanguage(body, 'transcriptionLanguage', errors),
     },
     errors,
   };
