@@ -65,7 +65,7 @@ export interface Graph {
 const MAX_NODES = 150;
 const MAX_DEPTH = 3;
 
-interface NeighbourRow extends RowDataPacket {
+export interface NeighbourRow extends RowDataPacket {
   other_id: number;
   other_kind: string;
   other_title: string;
@@ -98,12 +98,18 @@ interface NeighbourRow extends RowDataPacket {
  * edges. `buildGraph` then collapses it on the edge's own identity.
  *
  * Placeholders are generated from the batch size; every id is bound.
+ *
+ * Exported for `connections.ts`, which walks the same edges between two chosen
+ * items. Sharing this one query is the point: a second copy of the joins would
+ * be a second place where the filter could be forgotten on one branch.
+ * `relations: 'asserted'` leaves the two mention branches out of the union.
  */
-async function neighboursOf(
+export async function neighboursOf(
   db: Pool | PoolConnection,
   ids: readonly number[],
   viewer: Viewer,
   year: number | null,
+  relations: 'all' | 'asserted' = 'all',
 ): Promise<NeighbourRow[]> {
   if (ids.length === 0) return [];
 
@@ -126,9 +132,7 @@ async function neighboursOf(
       ? []
       : [`${String(year).padStart(4, '0')}-12-31`, `${String(year).padStart(4, '0')}-01-01`];
 
-  return queryRows<NeighbourRow>(
-    db,
-    `SELECT other.id AS other_id, other.kind AS other_kind, other.title AS other_title,
+  const assertedSql = `SELECT other.id AS other_id, other.kind AS other_kind, other.title AS other_title,
             p.label AS label, r.role_title AS role_title,
             r.start_date AS start_date, r.end_date AS end_date,
             r.date_precision AS date_precision, 'asserted' AS relation,
@@ -152,6 +156,24 @@ async function neighboursOf(
        JOIN content_item other ON other.id = r.from_item_id
       WHERE r.to_item_id IN (${placeholders})
         AND ${edge.sql} AND ${near.sql} AND ${far.sql}${period}
+`;
+  const assertedParams = [
+    ...ids,
+    ...edge.params,
+    ...near.params,
+    ...far.params,
+    ...periodParams,
+    ...ids,
+    ...edge.params,
+    ...near.params,
+    ...far.params,
+    ...periodParams,
+  ];
+  if (relations === 'asserted') return queryRows<NeighbourRow>(db, assertedSql, assertedParams);
+
+  return queryRows<NeighbourRow>(
+    db,
+    `${assertedSql}
 
       UNION ALL
 
@@ -175,16 +197,7 @@ async function neighboursOf(
       WHERE m.to_item_id IN (${placeholders})
         AND ${near.sql} AND ${far.sql}`,
     [
-      ...ids,
-      ...edge.params,
-      ...near.params,
-      ...far.params,
-      ...periodParams,
-      ...ids,
-      ...edge.params,
-      ...near.params,
-      ...far.params,
-      ...periodParams,
+      ...assertedParams,
       ...ids,
       ...near.params,
       ...far.params,

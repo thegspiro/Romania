@@ -1,0 +1,178 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}How are these connected?{% endblock %}
+
+{#
+  Shortest routes between two items, each step with its date and what it rests
+  on. Everything printed here came through `findConnections`, which walks the
+  same filtered query the graph walks, so an item reachable only by way of a
+  private one is simply not on any route. All of it is plain text under
+  autoescape; nothing here is marked safe.
+#}
+
+{% macro timingBadge(timing) %}
+  {% if timing == 'before' %}
+    <span class="badge timing-before">Before</span>
+  {% elif timing == 'after' %}
+    <span class="badge timing-after">After</span>
+  {% elif timing == 'uncertain' %}
+    <span class="badge timing-uncertain">Can't tell</span>
+  {% elif timing == 'undated' %}
+    <span class="badge timing-undated">Undated</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro endChoice(field, side) %}
+  {% if side.state == 'missing' %}
+    <p class="empty">Nothing you can see matches the {{ field }} item.</p>
+  {% elif side.state == 'choose' %}
+    <div class="connection-choice">
+      <p>Which {{ field }} item did you mean?</p>
+      <ul>
+        {% for candidate in side.candidates %}
+          <li>
+            <a href="{{ candidate.href }}">{{ candidate.title }}</a>
+            <span class="muted small">{{ candidate.label }}{% if candidate.byline %} · {{ candidate.byline }}{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% block adminContent %}
+  <div class="page-heading">
+    <h1>How are these connected?</h1>
+  </div>
+
+  <p class="hint">
+    Finds the shortest chains between two people, places, events, organizations
+    or artifacts, up to six steps. Type a name, or a reference such as
+    <code>person:ion-iliescu</code>. A chapter is never used as a link in the
+    middle of a chain: two people named in your own writing are not connected by it.
+  </p>
+
+  <form method="get" action="/admin/connections" class="filter-form">
+    <p class="field">
+      <label for="from">From</label>
+      <input type="search" id="from" name="from" value="{{ fromText }}" placeholder="A name or reference" />
+    </p>
+    <p class="field">
+      <label for="to">To</label>
+      <input type="search" id="to" name="to" value="{{ toText }}" placeholder="A name or reference" />
+    </p>
+    <p class="field">
+      <label for="before">Compare with a date</label>
+      <input type="date" id="before" name="before" value="{{ beforeText }}" />
+      <span class="hint">Each step is marked as begun before or after it, e.g. 1989-12-16.</span>
+    </p>
+    <p class="field">
+      <label class="checkbox">
+        <input type="checkbox" name="recorded" value="1"{% if recordedOnly %} checked{% endif %} />
+        Recorded relationships only
+      </label>
+      <span class="hint">Leave out links that rest only on a mention in a text.</span>
+    </p>
+    <p class="field filter-submit">
+      <button type="submit">Find connections</button>
+    </p>
+  </form>
+
+  {% if cutoffInvalid %}
+    <p class="empty">That date could not be read, so no step is compared with it.</p>
+  {% endif %}
+
+  {{ endChoice('first', from) }}
+  {{ endChoice('second', to) }}
+
+  {% if result %}
+    {% if result.length == null %}
+      <p class="empty">
+        No chain of {{ 'recorded relationships' if result.recordedOnly else 'links' }}
+        joins {{ result.from.title }} and {{ result.to.title }} within six steps.
+      </p>
+      {% if result.recordedOnly %}
+        <p><a href="{{ toggleHref }}">Include links that rest on mentions</a></p>
+      {% endif %}
+      <p class="hint">
+        That is a statement about what has been recorded here, not about history.
+        A chain the sources show but nobody has entered will not be found.
+      </p>
+    {% else %}
+      <p class="muted">
+        {{ result.routes.length + result.moreRoutes }} shortest
+        chain{{ 's' if (result.routes.length + result.moreRoutes) != 1 }} of
+        {{ result.length }} step{{ 's' if result.length != 1 }}
+        between <a href="{{ result.from.href }}">{{ result.from.title }}</a>
+        and <a href="{{ result.to.href }}">{{ result.to.title }}</a>.
+        {% if not result.recordedOnly %}
+          <a href="{{ toggleHref }}">Recorded relationships only</a>
+        {% endif %}
+      </p>
+      {% if result.cutoff %}
+        <p class="hint">
+          Compared with {{ result.cutoff }}. "Before" means the record says the link
+          had begun by then even read at its latest; a date recorded only as a year or
+          month that could fall either side is "can't tell". A mention is never dated.
+        </p>
+      {% endif %}
+
+      <ol class="found-routes">
+        {% for route in result.routes %}
+          <li class="found-route">
+            <p class="found-route-summary">
+              {% for item in route.items %}
+                {% if not loop.first %}<span class="muted"> → </span>{% endif %}<a href="{{ item.href }}">{{ item.title }}</a>
+              {% endfor %}
+            </p>
+            <p class="muted small">
+              {% if route.mentionOnly == 0 %}
+                Every step is a recorded relationship.
+              {% else %}
+                {{ route.mentionOnly }} of {{ route.steps.length }} step{{ 's' if route.steps.length != 1 }} rest{{ 's' if route.mentionOnly == 1 }} only on a mention.
+              {% endif %}
+              {% if route.timing %}
+                {% if route.timing.before == route.steps.length %}
+                  Every step had begun by {{ result.cutoff }}.
+                {% else %}
+                  {{ route.timing.before }} before, {{ route.timing.after }} after,
+                  {{ route.timing.uncertain + route.timing.undated }} undated or can't tell.
+                {% endif %}
+              {% endif %}
+            </p>
+            <ul class="route-list">
+              {% for step in route.steps %}
+                {% for evidence in step.evidence %}
+                  <li class="hop hop-{{ evidence.relation }}">
+                    <span class="hop-end">{{ evidence.from.title }}</span>
+                    <span class="hop-label">{{ evidence.display }}</span>
+                    <span class="hop-end">{{ evidence.to.title }}</span>
+                    {% if evidence.relation == 'mentioned' %}
+                      <span class="muted small">· a mention in its text</span>
+                    {% elif evidence.dateFromEvent %}
+                      <span class="muted small">· the event: {{ evidence.date }}</span>
+                    {% endif %}
+                    {{ timingBadge(evidence.timing) }}
+                  </li>
+                {% endfor %}
+              {% endfor %}
+            </ul>
+          </li>
+        {% endfor %}
+      </ol>
+
+      {% if result.moreRoutes > 0 %}
+        <p class="muted small">
+          and {{ result.moreRoutes }} more chain{{ 's' if result.moreRoutes != 1 }} of the same length.
+        </p>
+      {% endif %}
+    {% endif %}
+
+    {% if result.truncated %}
+      <p class="hint">
+        The search stopped before it had looked everywhere, because these items are
+        very widely connected. A chain it did not reach may exist.
+      </p>
+    {% endif %}
+  {% endif %}
+{% endblock %}

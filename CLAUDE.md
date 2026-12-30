@@ -171,6 +171,24 @@ described graph, and the page lists the same sources as text for a reader
 without the script. A chapter's graph is `buildWritingGraph`: what the text
 names, with the second hop walked only for the edges between them.
 
+**"How are these two connected?" walks the graph's own query.**
+`src/content/connections.ts` searches from both ends through `neighboursOf`,
+exported from `graph.ts` for it, so the filter on the edge and both of its ends
+is the graph's and nobody else's. Three rules:
+
+- **Writing is never a waypoint.** Two people named in one chapter are joined
+  by the author's prose, which is not evidence about them. An essay may be an
+  end someone asks about, never a step in the middle.
+- **A step says what it rests on and when.** Routes that lean on mentions rank
+  below routes that do not, and a mention is never dated. Against a cutoff, a
+  step is `before` only if the latest reading of its date is; "1989" against
+  16 December 1989 is `uncertain`. Do not round that to `before`: the page
+  exists to test claims of prior involvement, and a year does not vouch for its
+  month.
+- **It is an administrator's page.** Whether a visitor is offered a reading of
+  the corpus as routes between named people is a publishing decision nobody has
+  made. The read takes a `Viewer` anyway, so moving it out costs no second rule.
+
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
 joins; migration 0014 seeds them and `/admin/vocabulary` edits them. Three
@@ -1002,6 +1020,7 @@ the properties being asserted actually live.
 | Appendices started from the records         | `src/content/appendix-drafts.ts`    |
 | Page layouts, contents, numbering           | `worker/filters/layout.lua`         |
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
+| Routes between two chosen items             | `src/content/connections.ts`        |
 | Sources and details on the graph            | `src/content/graph-details.ts`      |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |

@@ -2722,3 +2722,45 @@ main.wrap:has(.essay-workspace) {
   max-width: 45rem;
   white-space: pre-line;
 }
+
+/* --- How two items are connected ----------------------------------------- */
+
+.found-routes {
+  padding-left: 1.25rem;
+}
+
+.found-route {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.found-route-summary {
+  margin: 0 0 0.25rem;
+}
+
+.connection-choice ul {
+  padding-left: 1.25rem;
+}
+
+/* Where a step sits against the date asked about. Filled for a known answer,
+   outlined for "can't tell", plain for nothing recorded. */
+.timing-before {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.timing-after {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.timing-uncertain {
+  background: transparent;
+  color: var(--ink-muted);
+  border: 1px solid currentColor;
+}
+
+.timing-undated {
+  background: transparent;
+  color: var(--ink-muted);
+}

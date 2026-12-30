@@ -177,6 +177,9 @@
     {% if connected.items.length > 0 %}
       {% include "partials/connected-through.njk" %}
     {% endif %}
+    <p>
+      <a href="/admin/connections?from={{ (kind + ':' + record.slug) | urlencode }}">How is this connected to…?</a>
+    </p>
 
     <form method="post" action="/admin/{{ path }}/{{ record.id }}/delete" class="danger-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />

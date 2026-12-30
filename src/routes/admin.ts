@@ -68,6 +68,7 @@ import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
 import { registerAdminSearchRoutes } from './admin-search.js';
+import { registerAdminConnectionRoutes } from './admin-connections.js';
 
 /** Collects the source form into the repository's input shape. */
 function readSourceForm(body: unknown): { input: SourceInput; errors: string[] } {
@@ -203,6 +204,7 @@ export async function registerAdminRoutes(
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
       registerAdminSearchRoutes(admin, context);
+      registerAdminConnectionRoutes(admin, context);
 
       admin.get('/admin', async (request, reply) => {
         const counts = await queryOne<
