@@ -322,6 +322,59 @@ describe.skipIf(!available)('government records', () => {
       expect(listing.body).toContain('<option value="Central Intelligence Agency"');
     });
 
+    it('is a type of its own in the list, stored as a type the style knows', async () => {
+      const page = await getPage(harness, '/admin/sources/new', jar);
+      const result = await postForm(harness, '/admin/sources', jar, {
+        ...sourceForm({ title: 'Situation in Romania', cslType: 'government-record' }),
+        _csrf: page.csrf,
+        documentType: 'Telegram',
+      });
+      const id = Number(/\/admin\/sources\/(\d+)\/edit/.exec(result.location ?? '')?.[1]);
+      expect((await findSourceById(harness.pool, id, admin))?.cslType).toBe('manuscript');
+
+      const edit = await getPage(harness, `/admin/sources/${id}/edit`, jar);
+      expect(edit.body).toMatch(/<option value="government-record"[^>]* selected>/);
+      const listing = await getPage(harness, '/admin/sources', jar);
+      expect(listing.body).toContain('<td>Released government record</td>');
+
+      // One entered as "Other document" before is shown the same way, and
+      // saving it does not change what it is stored as.
+      await updateSource(
+        harness.pool,
+        id,
+        sourceInput({ cslType: 'document', government: government({ documentType: 'Telegram' }) }),
+      );
+      await postForm(harness, `/admin/sources/${id}`, jar, {
+        ...sourceForm({ title: 'Situation in Romania', cslType: 'government-record' }),
+        _csrf: edit.csrf,
+        documentType: 'Telegram',
+      });
+      expect((await findSourceById(harness.pool, id, admin))?.cslType).toBe('document');
+    });
+
+    it('leaves a record catalogued as a chapter a chapter', async () => {
+      const id = await makeRecord('Document 312', 'private', { frusVolume: '1947, Volume IV' });
+      await updateSource(
+        harness.pool,
+        id,
+        sourceInput({ cslType: 'chapter', government: government({ frusVolume: '1947' }) }),
+      );
+      const edit = await getPage(harness, `/admin/sources/${id}/edit`, jar);
+      expect(edit.body).toMatch(/<option value="chapter"[^>]* selected>/);
+      expect(edit.body).toContain('id="government-record" open');
+    });
+
+    it('asks for a detail when a record has none', async () => {
+      const page = await getPage(harness, '/admin/sources/new', jar);
+      const result = await postForm(harness, '/admin/sources', jar, {
+        ...sourceForm({ cslType: 'government-record' }),
+        _csrf: page.csrf,
+      });
+      expect(result.statusCode).toBe(400);
+      expect(result.body).toContain('at least one detail of the government record');
+      expect(result.body).toMatch(/<option value="government-record"[^>]* selected>/);
+    });
+
     it('rejects a partial release date rather than guessing a day', async () => {
       const page = await getPage(harness, '/admin/sources/new', jar);
       const result = await postForm(harness, '/admin/sources', jar, {

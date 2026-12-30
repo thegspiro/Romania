@@ -2872,6 +2872,79 @@ main.wrap:has(.essay-workspace) {
   color: var(--warn);
 }
 
+.name-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+
+.name-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 0.75rem;
+}
+
+.name-whole {
+  grid-column: 1 / -1;
+}
+
+.name-part label {
+  font-weight: 400;
+}
+
+.name-actions {
+  grid-column: 2;
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.source-preview h3 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* The footnote stays in view beside the fields that make it. */
+main.wrap:has(.source-form) {
+  max-width: 76rem;
+}
+
+@media (min-width: 68rem) {
+  .source-form {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(14rem, 1fr);
+    gap: 0 2rem;
+    max-width: none;
+  }
+
+  .source-form .source-fields,
+  .source-form .form-actions {
+    grid-column: 1;
+  }
+
+  .source-form .source-preview {
+    grid-area: 1 / 2;
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    margin-top: 0.6rem;
+  }
+}
+
+@media (max-width: 32rem) {
+  .name-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .name-actions {
+    grid-column: 1;
+    margin-top: 0;
+  }
+}
+
 /* Short fields two to a row. A box for several lines keeps the whole width. */
 @media (min-width: 48rem) {
   .field-pairs {

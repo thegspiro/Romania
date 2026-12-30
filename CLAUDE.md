@@ -489,6 +489,17 @@ nearly every type, so a hidden value would be a hidden part of a footnote. A new
 form field goes in one of its two lists, and a test compares them with the
 template.
 
+The names on that form are one text field per role, a name to a line, and the
+boxes the script draws only write into it. A line the operator did not touch
+stays byte for byte as `formatCreators` wrote it, because `carryUneditedCsl`
+matches stored names by their line. `readName` and `writeName` in the script
+follow `parseCreators`; change one and change the other. The footnote beside the
+form comes from `previewCsl`, which must build what `updateSource` stores.
+
+**A government record is a choice on the form, not a stored type.** CSL has no
+such type. `recordType` says what is stored for the choice, and
+`isGovernmentRecord` which sources are shown as one.
+
 **The timeline offers names, and an offer is a disclosure.**
 `listTimelineChoices` reads the connections of `relatedEventIds` from the other
 end, with the same filter at every hop. Change one and change the other. A name
@@ -980,6 +991,7 @@ the properties being asserted actually live.
 | CSL-JSON model, form mapping                | `src/citations/csl.ts`              |
 | The first admin page, what is waiting       | `src/content/dashboard.ts`          |
 | Which fields a type of source shows         | `src/citations/source-fields.ts`    |
+| Languages offered by name                   | `src/content/languages.ts`          |
 | Passkey ceremonies                          | `src/auth/webauthn.ts`              |
 | Sessions, CSRF comparison, IP packing       | `src/auth/session.ts`               |
 | Security headers, CSP, robots policy        | `src/http/security.ts`              |

@@ -8,9 +8,10 @@
 import type { FastifyInstance } from 'fastify';
 import type { ResolvedContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
+import type { Pool } from '../db/pool.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { isAdmin } from '../content/visibility.js';
-import { isVisibility, type Visibility } from '../content/visibility.js';
+import { isVisibility, type Viewer, type Visibility } from '../content/visibility.js';
 import {
   createSource,
   deleteSource,
@@ -23,8 +24,24 @@ import {
   attachSourceFile,
   detachSourceFile,
   listGovernmentFacets,
+  listSourceSuggestions,
+  previewCsl,
 } from '../content/sources.js';
-import { governmentFormValues, readGovernmentForm } from '../content/government-records.js';
+import {
+  GOVERNMENT_RECORD_CHOICE,
+  governmentFormValues,
+  isBlankGovernmentRecord,
+  isGovernmentRecord,
+  readGovernmentForm,
+  recordType,
+  sourceKindLabel,
+} from '../content/government-records.js';
+import {
+  LANGUAGE_MAX_LENGTH,
+  OTHER_LANGUAGES,
+  USUAL_LANGUAGES,
+  unlistedLanguage,
+} from '../content/languages.js';
 import { storeStream, UnsupportedFileTypeError, UploadTooLargeError } from '../files/storage.js';
 import { enqueueDerivatives, insertFileObject } from '../files/repository.js';
 import {
@@ -35,7 +52,11 @@ import {
   missingDetails,
   type CslItem,
 } from '../citations/csl.js';
-import { OPTIONAL_SOURCE_FIELDS, sourceTypeForm } from '../citations/source-fields.js';
+import {
+  GOVERNMENT_RECORD_FORM,
+  OPTIONAL_SOURCE_FIELDS,
+  sourceTypeForm,
+} from '../citations/source-fields.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
 import { POSITION_LABELS, listStandsOf } from '../content/claims.js';
 import { countPages } from '../content/source-text.js';
@@ -72,19 +93,67 @@ import { registerAdminSearchRoutes } from './admin-search.js';
 
 /** The types, each with the fields the form shows for it. */
 const TYPE_CHOICES = {
-  sourceTypes: SOURCE_TYPES.map((type) => ({ ...type, form: sourceTypeForm(type.value) })),
+  sourceTypes: SOURCE_TYPES.flatMap((type) => {
+    const own = { ...type, form: sourceTypeForm(type.value), government: false };
+    // After the archival document, which is what it was entered as before.
+    return type.value === 'manuscript'
+      ? [
+          own,
+          {
+            value: GOVERNMENT_RECORD_CHOICE,
+            label: 'Released government record',
+            form: GOVERNMENT_RECORD_FORM,
+            government: true,
+          },
+        ]
+      : [own];
+  }),
   optionalFields: OPTIONAL_SOURCE_FIELDS,
 };
 
-/** Collects the source form into the repository's input shape. */
-function readSourceForm(body: unknown): { input: SourceInput; errors: string[] } {
+/** What the form needs beside its values: the types, the languages, names to complete. */
+async function sourceFormChoices(
+  pool: Pool,
+  viewer: Viewer,
+  language: string,
+): Promise<Record<string, unknown>> {
+  return {
+    ...TYPE_CHOICES,
+    usualLanguages: USUAL_LANGUAGES,
+    otherLanguages: OTHER_LANGUAGES,
+    unlistedLanguage: unlistedLanguage(language),
+    suggestions: await listSourceSuggestions(pool, viewer),
+  };
+}
+
+/** The footnote and bibliography entry of a record, and what they still lack. */
+function citationPreview(csl: CslItem): { bibliography: string; note: string; missing: string[] } {
+  return {
+    bibliography: renderBibliographyEntry(csl),
+    note: renderNote(csl),
+    missing: missingDetails(csl),
+  };
+}
+
+/**
+ * Collects the source form into the repository's input shape.
+ *
+ * `typeChoice` is what was picked in the list, which for a government record is
+ * not the type that is stored. `storedType` is the type of the source being
+ * edited, so that saving one again does not change it.
+ */
+function readSourceForm(
+  body: unknown,
+  storedType?: string,
+): { input: SourceInput; typeChoice: string; errors: string[] } {
   const errors: string[] = [];
 
   const title = readString(body, 'title').trim();
   if (title === '') errors.push('A title is required.');
   if (title.length > 500) errors.push('The title is too long (500 characters maximum).');
 
-  const cslType = readString(body, 'cslType').trim();
+  const typeChoice = readString(body, 'cslType').trim();
+  const cslType = typeChoice === GOVERNMENT_RECORD_CHOICE ? recordType(storedType) : typeChoice;
   if (!isSourceType(cslType)) errors.push('Choose a source type.');
 
   const visibilityRaw = readString(body, 'visibility') || 'private';
@@ -92,6 +161,14 @@ function readSourceForm(body: unknown): { input: SourceInput; errors: string[] }
 
   const government = readGovernmentForm((name) => readString(body, name));
   errors.push(...government.errors);
+  // The record is what makes it one: without any detail the source would come
+  // back as an archival document, and look as if the choice had been lost.
+  if (typeChoice === GOVERNMENT_RECORD_CHOICE && isBlankGovernmentRecord(government.input)) {
+    errors.push('Fill in at least one detail of the government record, such as its agency.');
+  }
+
+  const language = readString(body, 'language').trim();
+  if (language.length > LANGUAGE_MAX_LENGTH) errors.push('Choose a language from the list.');
 
   const input: SourceInput = {
     government: government.input,
@@ -99,7 +176,7 @@ function readSourceForm(body: unknown): { input: SourceInput; errors: string[] }
     cslType,
     titleOriginal: readString(body, 'titleOriginal'),
     summary: readString(body, 'summary'),
-    language: readString(body, 'language'),
+    language,
     visibility,
     noindex: readCheckbox(body, 'noindex'),
     authors: readString(body, 'authors'),
@@ -126,7 +203,7 @@ function readSourceForm(body: unknown): { input: SourceInput; errors: string[] }
     note: readString(body, 'note'),
   };
 
-  return { input, errors };
+  return { input, typeChoice, errors };
 }
 
 /** Turns a stored record back into the flat shape the form template expects. */
@@ -139,7 +216,7 @@ function formValuesFrom(source: SourceRecord): Record<string, unknown> {
     language: source.language ?? '',
     visibility: source.visibility,
     noindex: source.noindex,
-    cslType: source.cslType,
+    typeChoice: isGovernmentRecord(source) ? GOVERNMENT_RECORD_CHOICE : source.cslType,
     authors: formatCreators(csl.author),
     editors: formatCreators(csl.editor),
     translators: formatCreators(csl.translator),
@@ -257,7 +334,10 @@ export async function registerAdminRoutes(
           reply,
           'admin/sources/index',
           {
-            sources: result.items,
+            sources: result.items.map((source) => ({
+              ...source,
+              typeLabel: sourceKindLabel(source),
+            })),
             total: result.total,
             page: pageNumber,
             perPage,
@@ -311,8 +391,8 @@ export async function registerAdminRoutes(
           {
             mode: 'create',
             action: '/admin/sources',
-            ...TYPE_CHOICES,
-            values: { visibility: 'private', cslType: 'book', noindex: false },
+            ...(await sourceFormChoices(pool, request.viewer, '')),
+            values: { visibility: 'private', typeChoice: 'book', noindex: false },
             errors: [],
           },
           { noindex: true },
@@ -320,7 +400,7 @@ export async function registerAdminRoutes(
       });
 
       admin.post('/admin/sources', async (request, reply) => {
-        const { input, errors } = readSourceForm(request.body);
+        const { input, typeChoice, errors } = readSourceForm(request.body);
 
         if (errors.length > 0) {
           return renderPage(
@@ -331,8 +411,8 @@ export async function registerAdminRoutes(
             {
               mode: 'create',
               action: '/admin/sources',
-              ...TYPE_CHOICES,
-              values: input,
+              ...(await sourceFormChoices(pool, request.viewer, input.language)),
+              values: { ...input, typeChoice },
               errors,
             },
             { status: 400, noindex: true },
@@ -355,6 +435,22 @@ export async function registerAdminRoutes(
         return reply.redirect(`/admin/sources/${id}/edit?msg=source_created`);
       });
 
+      /**
+       * The footnote of what is in the form now, before it is saved.
+       *
+       * Reads and stores nothing. What is wrong with the form is said when it
+       * is saved; half a form is what a preview is always given.
+       */
+      admin.post('/admin/sources/preview', async (request, reply) => {
+        const raw = readString(request.body, 'sourceId');
+        const stored = /^\d{1,15}$/.test(raw)
+          ? await findSourceById(pool, Number(raw), request.viewer)
+          : null;
+        const { input } = readSourceForm(request.body, stored?.cslType);
+        if (!isSourceType(input.cslType)) throw badRequest('Choose a source type.');
+        return reply.type('application/json').send(citationPreview(previewCsl(input, stored)));
+      });
+
       admin.get('/admin/sources/:id/edit', async (request, reply) => {
         const id = parseId(request);
         const source = await findSourceById(pool, id, request.viewer);
@@ -369,7 +465,7 @@ export async function registerAdminRoutes(
             mode: 'edit',
             action: `/admin/sources/${id}`,
             source,
-            ...TYPE_CHOICES,
+            ...(await sourceFormChoices(pool, request.viewer, source.language ?? '')),
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
             uses: await listUsesOfSource(pool, source, request.viewer),
@@ -378,11 +474,7 @@ export async function registerAdminRoutes(
             positionLabels: POSITION_LABELS,
             errors: [],
             maxUploadBytes: config.UPLOAD_MAX_BYTES,
-            preview: {
-              bibliography: renderBibliographyEntry(source.citableCsl),
-              note: renderNote(source.citableCsl),
-              missing: missingDetails(source.citableCsl),
-            },
+            preview: citationPreview(source.citableCsl),
           },
           { noindex: true, flash: flashFor(request) },
         );
@@ -393,7 +485,7 @@ export async function registerAdminRoutes(
         const existing = await findSourceById(pool, id, request.viewer);
         if (existing === null) throw notFound(`source ${id}`);
 
-        const { input, errors } = readSourceForm(request.body);
+        const { input, typeChoice, errors } = readSourceForm(request.body, existing.cslType);
         if (errors.length > 0) {
           return renderPage(
             config,
@@ -409,8 +501,8 @@ export async function registerAdminRoutes(
               stands: await listStandsOf(pool, request.viewer, id),
               textPages: (await countPages(pool, request.viewer, id)).pages,
               positionLabels: POSITION_LABELS,
-              ...TYPE_CHOICES,
-              values: input,
+              ...(await sourceFormChoices(pool, request.viewer, input.language)),
+              values: { ...input, typeChoice },
               errors,
               maxUploadBytes: config.UPLOAD_MAX_BYTES,
             },
