@@ -288,7 +288,7 @@
       </form>
 
       {% if shares.length > 0 %}
-        <table class="data-table">
+        <table class="data-table stack-narrow">
           <thead>
             <tr>
               <th scope="col">For</th>
@@ -302,8 +302,8 @@
             {% for share in shares %}
               <tr>
                 <td>{{ share.label if share.label else '—' }}</td>
-                <td class="muted small">{{ share.expiresAt.toISOString().slice(0, 10) }}</td>
-                <td class="muted small">
+                <td class="muted small" data-label="Expires">{{ share.expiresAt.toISOString().slice(0, 10) }}</td>
+                <td class="muted small" data-label="Opened">
                   {% if share.viewCount > 0 %}
                     {{ share.viewCount }} time{{ 's' if share.viewCount != 1 }},
                     last {{ share.lastViewedAt.toISOString().slice(0, 10) }}

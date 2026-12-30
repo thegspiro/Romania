@@ -264,7 +264,7 @@
     </form>
 
     {% if builds.length > 0 %}
-      <table class="data-table">
+      <table class="data-table stack-narrow">
         <thead>
           <tr>
             <th scope="col">Requested</th>
@@ -289,8 +289,8 @@
                   <p class="muted small">Without {{ build.leftOut | join(', ') }}</p>
                 {% endif %}
               </td>
-              <td>{{ build.audience }}</td>
-              <td>{{ build.sectionCount }}</td>
+              <td data-label="Audience">{{ build.audience }}</td>
+              <td data-label="Sections">{{ build.sectionCount }}</td>
               <td>
                 {{ build.state }}
                 {% if build.sourceNeededCount > 0 %}

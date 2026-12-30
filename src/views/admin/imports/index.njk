@@ -29,7 +29,7 @@
 
   {% if imports.length > 0 %}
     <h2>Uploads</h2>
-    <table class="data-table import-uploads">
+    <table class="data-table stack-narrow import-uploads">
       <thead>
         <tr>
           <th scope="col">File</th>
@@ -42,7 +42,7 @@
         {% for item in imports %}
           <tr>
             <td><a href="/admin/imports/{{ item.id }}">{{ item.filename }}</a></td>
-            <td class="muted small">{{ item.createdAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC</td>
+            <td class="muted small" data-label="Uploaded">{{ item.createdAt.toISOString().slice(0, 16) | replace('T', ' ') }} UTC</td>
             <td>
               {% if item.state == 'pending' %}Being read
               {% elif item.state == 'ready' %}Ready to review
