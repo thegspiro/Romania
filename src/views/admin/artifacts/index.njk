@@ -33,7 +33,7 @@
     <p class="empty">{{ 'No artifacts match.' if search or visibilityFilter else 'No artifacts yet.' }}</p>
   {% else %}
     <p class="muted">{{ total }} artifact{{ 's' if total != 1 }}</p>
-    <table class="data-table">
+    <table class="data-table stack-narrow">
       <thead>
         <tr>
           <th scope="col">Title</th>
@@ -47,8 +47,8 @@
         {% for artifact in artifacts %}
           <tr>
             <td><a href="/admin/artifacts/{{ artifact.id }}/edit">{{ artifact.title }}</a></td>
-            <td class="muted small">{{ artifact.mimeType if artifact.mimeType else '—' }}</td>
-            <td class="muted small">{{ artifact.repositoryName if artifact.repositoryName else '—' }}</td>
+            <td class="muted small" data-label="File">{{ artifact.mimeType if artifact.mimeType else '—' }}</td>
+            <td class="muted small" data-label="Repository">{{ artifact.repositoryName if artifact.repositoryName else '—' }}</td>
             <td>{{ ui.badge(artifact.visibility) }}</td>
             <td class="row-actions">{{ ui.rowActions('/admin/artifacts', artifact, csrfToken) }}</td>
           </tr>

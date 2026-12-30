@@ -42,6 +42,9 @@ body {
   font-family: var(--serif);
   font-size: 1.0625rem;
   line-height: 1.6;
+  /* A slug, a call number or a URL is one long word. Without this it runs out
+     of its column, and on a phone the whole page scrolls sideways. */
+  overflow-wrap: break-word;
   /* A short page still reaches the bottom of the window. */
   display: flex;
   flex-direction: column;
@@ -273,6 +276,12 @@ h2 {
   padding: 0.6rem 0.75rem 0.6rem 0;
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
+}
+
+/* `break-word` above does not lower a cell's minimum width, so a long title
+   would still widen the table past its column. */
+.data-table td:first-child {
+  overflow-wrap: anywhere;
 }
 
 .data-table th {
@@ -518,6 +527,7 @@ textarea {
 
 .hint {
   display: block;
+  font-family: var(--sans);
   font-size: 0.8125rem;
   color: var(--ink-muted);
   margin-top: 0.25rem;
@@ -569,14 +579,40 @@ button.danger {
   display: inline;
 }
 
+/* After it and not before, so one that wraps starts at the edge. */
+.relationship-list .inline-form:has(+ .inline-form) {
+  margin-right: 0.75rem;
+}
+
+button + .hint {
+  margin-top: 0.5rem;
+}
+
+.share-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1.25rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.share-form .field {
+  margin: 0;
+}
+
+.share-form .share-for {
+  flex: 1 1 16rem;
+}
+
 .stacked-form {
   max-width: var(--measure);
 }
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem 1.25rem;
   margin-bottom: 2rem;
 }
 
@@ -634,7 +670,7 @@ button.danger {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 1.25rem;
+  gap: 0.5rem 1.25rem;
 }
 
 /* The heading takes the room, so that links sit beside the button. */
@@ -644,6 +680,13 @@ button.danger {
 
 .page-heading .button {
   margin-bottom: 0.75rem;
+}
+
+/* A long title takes the whole line before a button may narrow it. */
+@media (max-width: 40rem) {
+  .page-heading > :first-child {
+    flex-basis: auto;
+  }
 }
 
 .stat-grid {
@@ -681,6 +724,12 @@ button.danger {
   font-family: var(--mono);
   font-size: 1rem;
   columns: 2;
+}
+
+/* Not a form, because a script reads it, so it is given a form's lettering. */
+.passkey-register {
+  margin-bottom: 1rem;
+  font-family: var(--sans);
 }
 
 .recovery-codes {
@@ -1008,6 +1057,9 @@ button.danger {
 }
 
 .graph-canvas {
+  /* Cytoscape needs a positioned container. It tries to inject a <style> rule
+     saying so, which the CSP refuses; graph.js tells it this rule is here. */
+  position: relative;
   height: 420px;
   margin: 1rem 0 0.5rem;
   border: 1px solid var(--rule);
@@ -1098,6 +1150,11 @@ button.danger {
 
 .graph-item[hidden] {
   display: none;
+}
+
+.graph-item label {
+  flex: none;
+  margin: 0;
 }
 
 .graph-item select {
@@ -1195,8 +1252,16 @@ button.danger {
 }
 
 .editor-toolbar input[type='search'] {
-  flex: 1 1 18rem;
+  flex: 1 1 11rem;
   width: auto;
+  min-width: 0;
+}
+
+/* A line of its own on a phone, so that the two buttons stay together. */
+@media (max-width: 40rem) {
+  .editor-toolbar input[type='search'] {
+    flex-basis: 100%;
+  }
 }
 
 .editor-toolbar select {
@@ -1287,6 +1352,90 @@ button.danger {
   }
 }
 
+/* On a phone the title column alone would fill the screen, and Publish, View
+   and the visibility badge sat past the edge with nothing to say they were
+   there. The title gets less room and the actions stack, so every column
+   fits. */
+@media (max-width: 40rem) {
+  .admin-body .data-table {
+    font-size: 0.875rem;
+  }
+
+  .admin-body .data-table th,
+  .admin-body .data-table td {
+    padding-right: 0.5rem;
+  }
+
+  .admin-body .data-table td:first-child {
+    min-width: 7rem;
+  }
+
+  .admin-body .row-actions {
+    white-space: normal;
+  }
+
+  .admin-body .row-actions > * {
+    display: block;
+  }
+
+  .admin-body .row-actions > * + * {
+    margin-left: 0;
+    margin-top: 0.35rem;
+  }
+
+  /* Tables with more than three columns cannot fit a phone even so. Each row
+     becomes a block: the first cell on its own line, the rest after it on
+     one line, with the column's name where the value alone does not say what
+     it is. The headings stay in the markup for a screen reader. */
+  .admin-body .data-table.stack-narrow {
+    display: block;
+  }
+
+  .stack-narrow thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .stack-narrow tbody,
+  .stack-narrow tr {
+    display: block;
+  }
+
+  .stack-narrow tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .admin-body .stack-narrow td {
+    display: inline-block;
+    padding: 0.15rem 1rem 0.15rem 0;
+    border-bottom: none;
+  }
+
+  .admin-body .stack-narrow td:first-child {
+    display: block;
+    min-width: 0;
+  }
+
+  .stack-narrow td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--ink-muted);
+  }
+
+  .admin-body .stack-narrow .row-actions > * {
+    display: inline;
+  }
+
+  .admin-body .stack-narrow .row-actions > * + * {
+    margin-left: 0.75rem;
+    margin-top: 0;
+  }
+}
+
 .part-switches {
   columns: 18rem;
   list-style: none;
@@ -1294,9 +1443,11 @@ button.danger {
   padding: 0;
 }
 
+/* A long name wraps beside its box, not under it. */
 .part-switches li {
   break-inside: avoid;
-  padding: 0.2rem 0;
+  padding: 0.2rem 0 0.2rem 1.4rem;
+  text-indent: -1.4rem;
 }
 
 .part-switches label {
@@ -1458,14 +1609,11 @@ button.danger {
   content: '';
 }
 
+/* Four fields, so two rows of two rather than three and one over. */
 .margin-fields {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1.5rem;
-}
-
-.margin-fields .field {
-  flex: 1 1 10rem;
 }
 
 .version-names {
@@ -1708,6 +1856,14 @@ button.danger {
   }
 }
 
+/* On a phone a third of the drawing shows, and an event outside that third
+   leaves an empty strip. The list below it says the same, so it stands alone. */
+@media (max-width: 40rem) {
+  .timeline-band {
+    display: none;
+  }
+}
+
 .band-span {
   fill: var(--accent);
 }
@@ -1887,6 +2043,23 @@ button.danger {
 .filter-form .field {
   margin: 0;
   min-width: 0;
+}
+
+/* The search box is given two cells, because what can be searched is written in
+   it and was cut off in one. */
+@media (min-width: 48rem) {
+  .admin-body .filter-form:has(input[type='search']) {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  }
+
+  .admin-body .filter-form .field:has(input[type='search']) {
+    grid-column: span 2;
+  }
+}
+
+.filter-form > .hint {
+  grid-column: 1 / -1;
+  margin-top: 0;
 }
 
 /* Level with the controls beside it: down by one label's height. */
@@ -2512,8 +2685,13 @@ main.wrap:has(.essay-workspace) {
   width: 100%;
 }
 
+.claim-form label {
+  margin: 0.4rem 0 0;
+}
+
 .claim-form button {
   justify-self: start;
+  margin-top: 0.6rem;
 }
 
 .claims-table .count {
@@ -2607,6 +2785,10 @@ main.wrap:has(.essay-workspace) {
   white-space: pre-line;
 }
 
+.import-sample {
+  margin-bottom: 1.5rem;
+}
+
 /* --- Reviewing a Word import --------------------------------------------- */
 
 .import-summary {
@@ -2682,7 +2864,7 @@ main.wrap:has(.essay-workspace) {
   max-width: 100%;
 }
 
-.import-uploads td {
+.import-uploads td:first-child {
   overflow-wrap: anywhere;
 }
 

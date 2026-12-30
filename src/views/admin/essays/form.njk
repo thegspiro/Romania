@@ -149,7 +149,7 @@
           <input
             type="search"
             id="reference-search"
-            placeholder="Find a person, place or source to insert…"
+            placeholder="Name or title to insert"
             autocomplete="off"
           />
         </div>
@@ -269,26 +269,29 @@
         from any visitor.
       </p>
 
-      <form method="post" action="/admin/essays/{{ essay.id }}/shares" class="inline-form">
+      <form method="post" action="/admin/essays/{{ essay.id }}/shares" class="stacked-form share-form">
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-        <label for="shareLabel">For</label>
-        <input type="text" id="shareLabel" name="label" maxlength="190" placeholder="Prof. Ionescu, draft 2" />
-        <label for="expiresInDays">Expires in</label>
-        <input
-          type="number"
-          id="expiresInDays"
-          name="expiresInDays"
-          value="{{ defaultExpiryDays }}"
-          min="{{ minExpiryDays }}"
-          max="{{ maxExpiryDays }}"
-          step="1"
-        />
-        <span class="hint">days</span>
+        <p class="field share-for">
+          <label for="shareLabel">For</label>
+          <input type="text" id="shareLabel" name="label" maxlength="190" placeholder="Prof. Ionescu, draft 2" />
+        </p>
+        <p class="field">
+          <label for="expiresInDays">Expires in, days</label>
+          <input
+            type="number"
+            id="expiresInDays"
+            name="expiresInDays"
+            value="{{ defaultExpiryDays }}"
+            min="{{ minExpiryDays }}"
+            max="{{ maxExpiryDays }}"
+            step="1"
+          />
+        </p>
         <button type="submit">Create link</button>
       </form>
 
       {% if shares.length > 0 %}
-        <table class="data-table">
+        <table class="data-table stack-narrow">
           <thead>
             <tr>
               <th scope="col">For</th>
@@ -302,8 +305,8 @@
             {% for share in shares %}
               <tr>
                 <td>{{ share.label if share.label else '—' }}</td>
-                <td class="muted small">{{ share.expiresAt.toISOString().slice(0, 10) }}</td>
-                <td class="muted small">
+                <td class="muted small" data-label="Expires">{{ share.expiresAt.toISOString().slice(0, 10) }}</td>
+                <td class="muted small" data-label="Opened">
                   {% if share.viewCount > 0 %}
                     {{ share.viewCount }} time{{ 's' if share.viewCount != 1 }},
                     last {{ share.lastViewedAt.toISOString().slice(0, 10) }}
