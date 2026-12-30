@@ -49,7 +49,7 @@
 
   {% if imports.length > 0 %}
     <h2>Files</h2>
-    <table class="data-table import-uploads">
+    <table class="data-table stack-narrow import-uploads">
       <thead>
         <tr>
           <th scope="col">File</th>
@@ -62,7 +62,7 @@
         {% for item in imports %}
           <tr>
             <td><a href="/admin/source-texts/{{ item.id }}">{{ item.filename }}</a></td>
-            <td>{{ item.pageCount if item.pageCount }}</td>
+            <td data-label="Pages">{{ item.pageCount if item.pageCount }}</td>
             <td>
               {% if item.state == 'pending' %}Being read
               {% elif item.state == 'ready' %}<strong>Ready to review</strong>
