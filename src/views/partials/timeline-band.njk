@@ -17,6 +17,9 @@
   the accessible content; a mouse click on a bar still works.
 #}
 {% if band %}
+  {# Shown only where the band is wider than the screen (see site.css). Hidden
+     from screen readers like the drawing it describes. #}
+  <p class="band-scroll-hint muted small" aria-hidden="true">Scroll sideways to see the whole band →</p>
   <figure class="timeline-band">
     <figcaption class="visually-hidden">
       A chronology covering {{ band.rangeLabel }}, drawn as {{ band.spans.length }}

@@ -31,6 +31,15 @@
     non-administrator, because `?visibility=private` would be a way to
     enumerate unpublished material.
   #}
+  {#
+    Rendered open, so without the script every filter is on the page. On a
+    phone `filters.js` folds it behind its summary unless a filter is in use,
+    so the events are on the first screen. Above the breakpoint the summary is
+    hidden and the panel stays open.
+  #}
+  {% set filtered = search or from or to or place or related %}
+  <details class="filter-panel" open{% if filtered %} data-filtered{% endif %}>
+  <summary>Filter{% if filtered %} (in use){% endif %}</summary>
   <form method="get" action="/timeline" class="filter-form">
     <p class="field">
       <label for="timeline-q">Search</label>
@@ -69,6 +78,7 @@
       <a href="/timeline">Clear</a>
     </p>
   </form>
+  </details>
 
   {#
     Both exports honour exactly the filters this page honours -- the links carry
@@ -110,4 +120,8 @@
 
     {{ ui.pagination('/timeline', page, pageCount, search, filterQuery) }}
   {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script nonce="{{ nonce }}" src="{{ asset('js/filters.js') }}"></script>
 {% endblock %}

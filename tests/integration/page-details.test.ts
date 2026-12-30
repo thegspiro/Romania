@@ -161,6 +161,24 @@ describe.skipIf(!available)('page details', () => {
       expect(author.body).toContain('badge-public');
     });
 
+    it('puts the timeline filters in a panel a phone can fold, open by default', async () => {
+      await makeEntity(harness.pool, 'event', 'Founding of the front', 'public', {
+        startDate: '1989-12-22',
+        datePrecision: 'day',
+      });
+      const plain = await getPage(harness, '/timeline', new Map());
+      // Open in the markup, so without the script every filter is on the page.
+      expect(plain.body).toMatch(/<details class="filter-panel" open>/);
+      expect(plain.body).toContain('js/filters');
+      // The drawing is wider than a phone; the hint says it scrolls.
+      expect(plain.body).toContain('Scroll sideways to see the whole band');
+
+      // A filter in use keeps the panel open on a phone too.
+      const filtered = await getPage(harness, '/timeline?q=front', new Map());
+      expect(filtered.body).toMatch(/<details class="filter-panel" open data-filtered>/);
+      expect(filtered.body).toContain('Filter (in use)');
+    });
+
     it('gives an admin page one menu, not the public one above it', async () => {
       const page = await getPage(harness, '/admin', admin);
       expect(page.body).toContain('View the site');
