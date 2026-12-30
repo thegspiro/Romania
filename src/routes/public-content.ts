@@ -39,6 +39,7 @@ import { renderProse, renderFragment } from '../content/markdown.js';
 import { resolveForRender, resolveProse } from '../content/render-context.js';
 import {
   findTimelineEntry,
+  formatRecordedDate,
   groupEntries,
   layoutTimelineBand,
   listEventsAround,
@@ -139,6 +140,7 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
         2,
         { year: graphYear },
       );
+      const graphSources = await findGraphSources(pool, graph, request.viewer);
 
       return renderPage(
         config,
@@ -150,6 +152,8 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
           path,
           labels,
           record,
+          // Free-text dates, put into words where they are plain ISO dates.
+          recordedDates: recordedDatesOf(record.detail),
           summaryHtml: record.summary === null ? null : renderFragment(record.summary),
           rendered,
           event,
@@ -169,7 +173,14 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
           // count above is of what was reached rather than of what there is.
           graphTruncated: graph.truncated,
           // The sources the drawing adds, as text, for the same reason.
-          graphSources: await findGraphSources(pool, graph, request.viewer),
+          graphSources,
+          // A visitor is not told that nothing is connected. With a year chosen
+          // the section stays, or there would be no way back from an empty one.
+          hasGraph:
+            graph.nodes.length > 1 ||
+            graphSources.items.length > 0 ||
+            graphYear !== null ||
+            isAdmin(request.viewer),
           // Carried into the graph's data URL so the year survives a reload
           // without JavaScript.
           graphYear,
@@ -505,4 +516,20 @@ export function registerPublicContentRoutes(app: FastifyInstance, context: Resol
       .header('Cache-Control', 'private, no-store')
       .send(await describeGraph(pool, graph, request.viewer));
   });
+}
+
+/** The agent date fields of a detail row, each as a reader should see it. */
+function recordedDatesOf(
+  detail: Record<string, string | number | null>,
+): Record<string, string | null> {
+  const field = (key: string): string | null => {
+    const value = detail[key];
+    return typeof value === 'string' ? formatRecordedDate(value) : null;
+  };
+  return {
+    birth: field('birthDate'),
+    death: field('deathDate'),
+    founded: field('foundedDate'),
+    dissolved: field('dissolvedDate'),
+  };
 }

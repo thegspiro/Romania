@@ -11,6 +11,8 @@
   `record` is whichever item's page this is. Every kind that may be an end of
   an edge sets it before including this, so one form serves them all.
 #}
+{# Empty, the section is noise to a reader; the administrator keeps it, because they can act on it. #}
+{% if relationships.length > 0 or isAdmin %}
 <section class="relationships">
   <h2>Roles and relationships</h2>
 
@@ -139,7 +141,7 @@
       <p class="field">
         <label for="relationshipStart">From</label>
         <input type="text" id="relationshipStart" name="startDate" autocomplete="off" />
-        <span class="hint">As much as you know: 1940, September 1940 or 6 September 1940.</span>
+        <span class="hint">As much as you know: 1989, December 1989 or 22 December 1989.</span>
       </p>
 
       <p class="field">
@@ -168,3 +170,4 @@
     </form>
   {% endif %}
 </section>
+{% endif %}

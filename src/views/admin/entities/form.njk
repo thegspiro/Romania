@@ -30,7 +30,7 @@
         {{ ui.field('givenName', 'First name', values) }}
         {{ ui.field('familyName', 'Last name', values) }}
         {{ ui.area('alternateNames', 'Other names', values, 'One per line: maiden names, pseudonyms, transliterations.', 3) }}
-        {{ ui.field('birthDate', 'Born', values, 'text', 'As you want it to read: 1882, c. 1882, 26 January 1918.') }}
+        {{ ui.field('birthDate', 'Born', values, 'text', 'As you want it to read: 1918, c. 1918, 26 January 1918.') }}
         {{ ui.field('deathDate', 'Died', values) }}
         {{ ui.field('occupation', 'Occupation or role', values) }}
       </fieldset>
@@ -68,7 +68,7 @@
         {{ ui.field('startTime', 'Time', values, 'text', 'Optional: 14:30, or 14 if you only know the hour.') }}
         {{ ui.field('endDate', 'End date', values, 'text', 'Leave blank for a single moment.') }}
         {{ ui.field('endTime', 'End time', values) }}
-        {{ ui.check('isCirca', 'Approximate', values, 'Shown as "c. 1943". A date can be known to the day and still be a guess.') }}
+        {{ ui.check('isCirca', 'Approximate', values, 'Shown as "c. 1989". A date can be known to the day and still be a guess.') }}
         {{ ui.slugField('placeSlug', 'Place', values, 'place', "Start typing the place's name and pick it.") }}
       </fieldset>
 

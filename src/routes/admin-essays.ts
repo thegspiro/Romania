@@ -5,6 +5,7 @@
  * what the operator checks is what visitors get -- including citations and
  * how a reference to something still private will appear.
  */
+import { agoLabel } from '../content/dashboard.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../http/server.js';
 import {
@@ -258,7 +259,10 @@ export function registerAdminEssayRoutes(admin: FastifyInstance, context: AppCon
         errors: state.errors ?? [],
         baseRevision: state.expectation.revision,
         draftVersion: state.expectation.draftVersion,
-        workingCopy: state.workingCopy ?? null,
+        workingCopy:
+          state.workingCopy === undefined
+            ? null
+            : { ...state.workingCopy, saved: agoLabel(state.workingCopy.updatedAt) },
         unresolved: [...new Set(unresolved)],
         privateCitations: [...new Set(privateCitations)],
         shown: SHOWN,

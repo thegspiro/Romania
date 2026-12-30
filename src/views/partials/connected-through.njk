@@ -34,13 +34,21 @@
               <span class="route-through">
                 through <a href="{{ route.through.href }}">{{ route.through.title }}</a>
               </span>
-              {% for hop in route.hops %}
-                <span class="hop hop-{{ hop.relation }}">
-                  <span class="hop-end">{{ hop.from.title }}</span>
-                  <span class="hop-label">{{ hop.label }}</span>
-                  <span class="hop-end">{{ hop.to.title }}</span>
-                </span>
-              {% endfor %}
+              {#
+                Folded: each hop names the item in the middle again, so four
+                connections through one essay printed its title eight more
+                times. The line above already says the route; this says how.
+              #}
+              <details class="route-hops">
+                <summary>How</summary>
+                {% for hop in route.hops %}
+                  <span class="hop hop-{{ hop.relation }}">
+                    <span class="hop-end">{{ hop.from.title }}</span>
+                    <span class="hop-label">{{ hop.label }}</span>
+                    <span class="hop-end">{{ hop.to.title }}</span>
+                  </span>
+                {% endfor %}
+              </details>
             </li>
           {% endfor %}
           {% if connection.moreRoutes > 0 %}

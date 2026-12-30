@@ -17,11 +17,16 @@ import {
   countHoldings,
   countWaitingImports,
   countWaitingTexts,
+  findFailedSync,
   listCommentedPieces,
+  listEndingShares,
+  listFailedBuilds,
   listManuscriptProgress,
   listRecentPieces,
+  listUnsavedDrafts,
 } from '../../src/content/dashboard.js';
 import { saveDraft } from '../../src/content/drafts.js';
+import { issueShare, revokeShare } from '../../src/content/sharing.js';
 import { setEssayVisibility } from '../../src/content/essays.js';
 import { addSection } from '../../src/content/manuscripts.js';
 import { createRelationship, listPredicates } from '../../src/content/relationships.js';
@@ -134,6 +139,74 @@ describe.skipIf(!available)('dashboard and timeline choices', () => {
 
       const editor = await getPage(harness, `/admin/essays/${essay.id}/edit`, admin);
       expect(editor.body).toContain('id="comments"');
+    });
+
+    it('warns of what failed or is about to end, until it is put right', async () => {
+      const broken = await makeManuscript(harness.pool, 'Broken thesis', 'private');
+      const mended = await makeManuscript(harness.pool, 'Mended thesis', 'private');
+      const build = (manuscript: number, state: string) =>
+        execute(
+          harness.pool,
+          `INSERT INTO manuscript_build (manuscript_item_id, format, audience, state)
+           VALUES (?, 'pdf', 'admin', ?)`,
+          [manuscript, state],
+        );
+      await build(broken, 'failed');
+      await build(mended, 'failed');
+      await build(mended, 'succeeded');
+
+      const { id } = await makeEssay(harness.pool, 'Shared chapter', 'private', 'Text.');
+      const share = (label: string, expiresInDays: number) =>
+        issueShare(harness.pool, { essayId: id, label, expiresInDays });
+      await share('Prof. Soon', 3);
+      await share('Prof. Later', 60);
+      const revoked = await share('Prof. Revoked', 2);
+      await revokeShare(harness.pool, id, revoked.share.id);
+
+      const sync = (state: string, error: string | null, at: string) =>
+        execute(
+          harness.pool,
+          `INSERT INTO job (kind, payload, state, last_error, updated_at)
+           VALUES ('zotero.sync', CAST('{}' AS JSON), ?, ?, ?)`,
+          [state, error, at],
+        );
+      await sync('failed', 'Key <rejected>', '2026-01-01 10:00:00');
+
+      const { body } = await getPage(harness, '/admin', admin);
+      expect(body).toContain(`href="/admin/manuscripts/${broken}/outline#compile"`);
+      expect(body).not.toContain(`href="/admin/manuscripts/${mended}/outline#compile"`);
+      expect(body).toContain(`href="/admin/essays/${id}/edit#shares"`);
+      expect(body).toMatch(/for Prof\. Soon ends in [23] days/);
+      expect(body).not.toMatch(/Prof\. (Later|Revoked)/);
+      expect(body).toContain('The last Zotero sync failed');
+      expect(body).toContain('Key &lt;rejected&gt;');
+
+      await sync('succeeded', null, '2026-01-02 10:00:00');
+      expect((await getPage(harness, '/admin', admin)).body).not.toContain('sync failed');
+
+      for (const read of [listFailedBuilds, listEndingShares, listUnsavedDrafts]) {
+        expect(await read(harness.pool, ANONYMOUS)).toEqual([]);
+      }
+      expect(await findFailedSync(harness.pool, ANONYMOUS)).toBeNull();
+    });
+
+    it('names a piece with unsaved typing that the recent ones have pushed out', async () => {
+      const old = await makeEssay(harness.pool, 'Half typed', 'private', 'First.');
+      await saveDraft(harness.pool, old.id, {
+        title: 'Half typed',
+        bodyMarkdown: 'First, and more.',
+        baseRevision: 1,
+        seenVersion: 0,
+      });
+      const text = '“Half typed” has changes not saved as a version';
+      expect((await getPage(harness, '/admin', admin)).body).not.toContain(text);
+
+      await execute(harness.pool, "UPDATE essay_draft SET updated_at = '2020-01-01'");
+      await execute(harness.pool, "UPDATE essay_revision SET created_at = '2020-01-01'");
+      for (const title of ['One', 'Two', 'Three', 'Four', 'Five']) {
+        await makeEssay(harness.pool, title, 'private', 'Text.');
+      }
+      expect((await getPage(harness, '/admin', admin)).body).toContain(text);
     });
 
     it('tells a visitor nothing, even about what is published', async () => {

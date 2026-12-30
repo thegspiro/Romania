@@ -13,9 +13,14 @@ import {
   countHoldings,
   countWaitingImports,
   countWaitingTexts,
+  findFailedSync,
   listCommentedPieces,
+  listEndingShares,
+  listFailedBuilds,
   listManuscriptProgress,
   listRecentPieces,
+  listUnsavedDrafts,
+  untilLabel,
   type Holdings,
   type ManuscriptProgress,
   type RecentPiece,
@@ -27,6 +32,8 @@ import { editorHref, flashFor } from './form.js';
 interface Attention {
   text: string;
   href: string;
+  /** What went wrong, in the words of whatever failed. */
+  detail?: string | null;
 }
 
 function many(amount: number, one: string, more: string): string {
@@ -90,7 +97,19 @@ export function registerAdminDashboardRoutes(
 
   admin.get('/admin', async (request, reply) => {
     const { viewer } = request;
-    const [pieces, marks, commented, documents, texts, manuscripts, holdings] = await Promise.all([
+    const [
+      pieces,
+      marks,
+      commented,
+      documents,
+      texts,
+      manuscripts,
+      holdings,
+      drafts,
+      builds,
+      shares,
+      sync,
+    ] = await Promise.all([
       listRecentPieces(pool, viewer),
       countOpenMarks(pool, viewer),
       listCommentedPieces(pool, viewer),
@@ -98,9 +117,41 @@ export function registerAdminDashboardRoutes(
       countWaitingTexts(pool, viewer),
       listManuscriptProgress(pool, viewer),
       countHoldings(pool, viewer),
+      listUnsavedDrafts(pool, viewer),
+      listFailedBuilds(pool, viewer),
+      listEndingShares(pool, viewer),
+      findFailedSync(pool, viewer),
     ]);
 
     const attention: Attention[] = [];
+    for (const build of builds) {
+      attention.push({
+        text: `The document of “${build.title}” could not be made`,
+        href: `/admin/manuscripts/${build.id}/outline#compile`,
+      });
+    }
+    for (const share of shares) {
+      attention.push({
+        text:
+          `The review link to “${share.title}”${share.label === null ? '' : ` for ${share.label}`} ` +
+          `ends ${untilLabel(share.expiresAt)}`,
+        href: `${editorHref('essay', share.essayId)}#shares`,
+      });
+    }
+    // The recent pieces above say this for themselves.
+    for (const draft of drafts.filter(({ id }) => !pieces.some((piece) => piece.id === id))) {
+      attention.push({
+        text: `“${draft.title}” has changes not saved as a version`,
+        href: editorHref('essay', draft.id),
+      });
+    }
+    if (sync !== null) {
+      attention.push({
+        text: 'The last Zotero sync failed',
+        href: '/admin/sources',
+        detail: sync.error,
+      });
+    }
     if (marks['source-needed'] > 0) {
       attention.push({
         text: many(marks['source-needed'], 'passage needs a source', 'passages need a source'),

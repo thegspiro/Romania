@@ -73,7 +73,7 @@
             <td class="row-actions">
               <form method="post" action="/admin/source-texts/{{ item.id }}/discard" class="inline-form">
                 <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-                <button type="submit" class="link-button" aria-label="{{ 'Remove' if item.state == 'imported' else 'Throw away' }} {{ item.filename }}">{{ 'Remove from this list' if item.state == 'imported' else 'Throw away' }}</button>
+                <button type="submit" class="link-button{{ ' danger' if item.state != 'imported' }}" aria-label="{{ 'Remove' if item.state == 'imported' else 'Throw away' }} {{ item.filename }}">{{ 'Remove from this list' if item.state == 'imported' else 'Throw away' }}</button>
               </form>
             </td>
           </tr>
