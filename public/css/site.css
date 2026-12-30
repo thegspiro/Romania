@@ -2764,3 +2764,10 @@ main.wrap:has(.essay-workspace) {
   background: transparent;
   color: var(--ink-muted);
 }
+
+/* The named-together switch reads like the kind switches beside it. */
+.graph-together label {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: normal;
+}

@@ -13,6 +13,7 @@ import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { isVisibility, type Viewer } from '../content/visibility.js';
 import { buildGraph, indirectConnections, type IndirectConnections } from '../content/graph.js';
+import { listOftenNamedWith, type OftenNamedWith } from '../content/named-together.js';
 import {
   ENTITY_KINDS,
   ENTITY_LABELS,
@@ -605,12 +606,14 @@ export function registerAdminEntityRoutes(admin: FastifyInstance, context: AppCo
     connected: IndirectConnections;
     graphTruncated: boolean;
     linkedSources: LinkedItem[];
+    namedWith: OftenNamedWith[];
   }> {
     const graph = await buildGraph(pool, record, viewer, 2);
     return {
       connected: indirectConnections(graph),
       graphTruncated: graph.truncated,
       linkedSources: await listSourcesLinkedTo(pool, record.id, viewer),
+      namedWith: await listOftenNamedWith(pool, record.id, viewer),
     };
   }
 

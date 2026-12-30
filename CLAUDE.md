@@ -189,6 +189,21 @@ is the graph's and nobody else's. Three rules:
   the corpus as routes between named people is a publishing decision nobody has
   made. The read takes a `Viewer` anyway, so moving it out costs no second rule.
 
+**Being named together is counted, never walked.**
+`src/content/named-together.ts` pairs mentions that share a paragraph
+(`from_item_id` and `block_index`) of one text. Three rules:
+
+- The citing text **and** both items are filtered for the viewer. A private
+  chapter naming two public people adds nothing for a visitor; a private person
+  beside a public one is not listed.
+- It never adds an item to a drawing or a route. `describeGraph` draws
+  `together` lines only between nodes `buildGraph` already reached, and the
+  drawing's reachability walk does not follow them. Two people in one paragraph
+  are not connected by it, which is why `connections.ts` does not use it.
+- It is sent to an administrator only: on the drawing, and as "Often named
+  with" in the editor, where "Nothing recorded" marks a pair with no
+  relationship. It points; the operator decides.
+
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
 joins; migration 0014 seeds them and `/admin/vocabulary` edits them. Three
@@ -1021,6 +1036,7 @@ the properties being asserted actually live.
 | Page layouts, contents, numbering           | `worker/filters/layout.lua`         |
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
 | Routes between two chosen items             | `src/content/connections.ts`        |
+| Items named in the same paragraph           | `src/content/named-together.ts`     |
 | Sources and details on the graph            | `src/content/graph-details.ts`      |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |

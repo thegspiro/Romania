@@ -1,0 +1,40 @@
+{#
+  What is named in the same paragraph as this item, and how often.
+
+  A reading of the prose, not a claim: being named together is not being
+  connected. It is listed here because a pair that keeps turning up side by
+  side with nothing recorded between them is worth a look, and the operator
+  decides what, if anything, joins them. Counted only over texts, and between
+  items, the viewer may see. Plain text under autoescape; nothing marked safe.
+#}
+{% if namedWith and namedWith.length > 0 %}
+  <section class="named-together">
+    <h2>Often named with</h2>
+    <p class="hint">
+      Named in the same paragraph of a text: a transcription, a biography or a
+      chapter. Being named together is not being connected; "nothing recorded"
+      marks a pair you have not recorded a relationship for.
+    </p>
+    <ul class="connection-list">
+      {% for item in namedWith %}
+        <li>
+          <a href="{{ item.href }}">{{ item.title }}</a>
+          <span class="muted small">{{ item.kind }}</span>
+          <span class="muted small">
+            · {{ item.paragraphs }} paragraph{{ 's' if item.paragraphs != 1 }}
+            in {{ item.texts }} text{{ 's' if item.texts != 1 }}
+          </span>
+          {% if not item.recorded %}
+            <span class="badge badge-alert">Nothing recorded</span>
+          {% endif %}
+          <a class="small" href="/admin/connections?from={{ (kind + ':' + record.slug) | urlencode }}&amp;to={{ (item.kind + ':' + item.slug) | urlencode }}">How connected?</a>
+          <ul class="route-list">
+            {% for example in item.examples %}
+              <li class="route"><a href="{{ example.href }}">{{ example.title }}</a></li>
+            {% endfor %}
+          </ul>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
