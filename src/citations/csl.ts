@@ -151,16 +151,22 @@ export function parseCreators(input: string): CslName[] {
     });
 }
 
-/** Renders creators back into the one-per-line form used by the form. */
+/**
+ * Renders creators back into the one-per-line form used by the form.
+ *
+ * Each line says what `parseCreators` has to make of it again. A surname alone
+ * keeps its comma, or it would come back as an organization; an organization
+ * with a comma in its name starts with one, or it would come back as a person.
+ */
 export function formatCreators(names: readonly CslName[] | undefined): string {
   if (names === undefined) return '';
   return names
     .map((name) => {
-      if (name.literal !== undefined) return name.literal;
-      if (name.family !== undefined && name.given !== undefined) {
-        return `${name.family}, ${name.given}`;
+      if (name.literal !== undefined) {
+        return name.literal.includes(',') ? `, ${name.literal}` : name.literal;
       }
-      return name.family ?? name.given ?? '';
+      if (name.family !== undefined) return `${name.family}, ${name.given ?? ''}`.trim();
+      return name.given ?? '';
     })
     .filter((line) => line !== '')
     .join('\n');
@@ -184,8 +190,50 @@ export function sourceByline(csl: CslItem, year: number | null): string {
 
 const NUMERIC_DATE = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/;
 
+const MONTHS = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+
+const DAY_MONTH_YEAR = /^(?:(\d{1,2})\s+)?([a-z]{3,9})\.?,?\s+(\d{4})$/i;
+const MONTH_DAY_YEAR = /^([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/i;
+
+/** 12 for "December", "Dec" and "Dec."; undefined for any other word. */
+function monthNumber(word: string): number | undefined {
+  const typed = word.toLowerCase();
+  if (typed === 'sept') return 9;
+  const index = MONTHS.findIndex(
+    (month) => month === typed || (typed.length === 3 && month.startsWith(typed)),
+  );
+  return index === -1 ? undefined : index + 1;
+}
+
+/** "25 December 1989" and "December 25, 1989" as 1989-12-25; "December 1989" as 1989-12. */
+function writtenDate(input: string): string | undefined {
+  const dayFirst = DAY_MONTH_YEAR.exec(input);
+  const monthFirst = dayFirst === null ? MONTH_DAY_YEAR.exec(input) : null;
+  const [day, word, year] =
+    dayFirst !== null
+      ? [dayFirst[1], dayFirst[2], dayFirst[3]]
+      : [monthFirst?.[2], monthFirst?.[1], monthFirst?.[3]];
+  const month = word === undefined ? undefined : monthNumber(word);
+  if (month === undefined || year === undefined) return undefined;
+  return [year, month, day].filter((part) => part !== undefined).join('-');
+}
+
 /**
- * Parses a date entered as YYYY, YYYY-MM or YYYY-MM-DD.
+ * Parses a date entered as YYYY, YYYY-MM or YYYY-MM-DD, or with the month
+ * written out in English.
  *
  * Anything else is preserved verbatim as a CSL literal date, because
  * historical sources are routinely dated "n.d.", "c. 1943" or
@@ -195,7 +243,7 @@ export function parseCslDate(input: string): CslDate | undefined {
   const trimmed = input.trim();
   if (trimmed === '') return undefined;
 
-  const match = NUMERIC_DATE.exec(trimmed);
+  const match = NUMERIC_DATE.exec(writtenDate(trimmed) ?? trimmed);
   if (match === null) return { literal: trimmed };
 
   const year = Number(match[1]);

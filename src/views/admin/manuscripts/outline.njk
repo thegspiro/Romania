@@ -180,8 +180,10 @@
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/parts">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
       {{ partSwitches(parts, switchable) }}
-      <button type="submit">Save switches</button>
-      <a href="/admin/manuscripts/{{ manuscript.id }}/edit">Write the parts</a>
+      <div class="form-actions">
+        <button type="submit">Save switches</button>
+        <a href="/admin/manuscripts/{{ manuscript.id }}/edit">Write the parts</a>
+      </div>
     </form>
 
     <form method="post" action="/admin/manuscripts/{{ manuscript.id }}/appendix" class="filter-form">
@@ -264,7 +266,7 @@
     </form>
 
     {% if builds.length > 0 %}
-      <table class="data-table">
+      <table class="data-table stack-narrow">
         <thead>
           <tr>
             <th scope="col">Requested</th>
@@ -289,8 +291,8 @@
                   <p class="muted small">Without {{ build.leftOut | join(', ') }}</p>
                 {% endif %}
               </td>
-              <td>{{ build.audience }}</td>
-              <td>{{ build.sectionCount }}</td>
+              <td data-label="Audience">{{ build.audience }}</td>
+              <td data-label="Sections">{{ build.sectionCount }}</td>
               <td>
                 {{ build.state }}
                 {% if build.sourceNeededCount > 0 %}

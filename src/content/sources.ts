@@ -24,13 +24,16 @@ import {
 import {
   buildCslItem,
   carryUneditedCsl,
+  formatCslDate,
   issuedYear,
+  parseCslDate,
   parseStoredCslItem,
   type CslItem,
   type SourceFormInput,
 } from '../citations/csl.js';
 import {
   citableCsl,
+  governmentRecordFromInput,
   governmentRecordFromRow,
   governmentSelectColumns,
   saveGovernmentRecord,
@@ -327,6 +330,130 @@ export async function listGovernmentFacets(
   };
 }
 
+/** Names already used in the catalogue, by the form field they belong to. */
+export type SourceSuggestions = Record<
+  | 'containerTitle'
+  | 'collectionTitle'
+  | 'publisher'
+  | 'publisherPlace'
+  | 'archive'
+  /** Not one field: any box that asks for the name of an organization. */
+  | 'organizations',
+  string[]
+>;
+
+const SUGGESTED: Readonly<Record<Exclude<keyof SourceSuggestions, 'organizations'>, string>> = {
+  containerTitle: '$."container-title"',
+  collectionTitle: '$."collection-title"',
+  publisher: '$.publisher',
+  publisherPlace: '$."publisher-place"',
+  archive: '$.archive',
+};
+
+const SUGGESTIONS_MAX = 500;
+
+/**
+ * What the source form offers to complete, so that one journal is spelled one
+ * way throughout a bibliography.
+ *
+ * For the administrator, who is the only one with the form.
+ */
+export async function listSourceSuggestions(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+): Promise<SourceSuggestions> {
+  const suggestions: SourceSuggestions = {
+    containerTitle: [],
+    collectionTitle: [],
+    publisher: [],
+    publisherPlace: [],
+    archive: [],
+    organizations: [],
+  };
+  if (viewer.kind !== 'admin') return suggestions;
+
+  const visible = visibilityFilter(viewer, 'ci');
+  for (const [field, path] of Object.entries(SUGGESTED)) {
+    const rows = await queryRows<RowDataPacket & { value: string }>(
+      db,
+      `SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(sd.csl_json, ?)) AS value
+         FROM source_detail sd
+         JOIN content_item ci ON ci.id = sd.content_item_id
+        WHERE ci.kind = 'source' AND ${visible.sql}
+          AND JSON_TYPE(JSON_EXTRACT(sd.csl_json, ?)) = 'STRING'
+        ORDER BY value ASC
+        ${limitOffsetClause(SUGGESTIONS_MAX, 0)}`,
+      [path, ...visible.params, path],
+    );
+    suggestions[field as keyof SourceSuggestions] = rows.map((row) => row.value);
+  }
+  suggestions.organizations = await listOrganizationNames(db, viewer);
+  return suggestions;
+}
+
+/**
+ * Every organization the catalogue names: those with a page of their own,
+ * those that wrote or edited a source, and the agencies of government records.
+ *
+ * A name in CSL is an organization's when it is stored whole, as `literal`.
+ */
+async function listOrganizationNames(db: Pool | PoolConnection, viewer: Viewer): Promise<string[]> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const limit = limitOffsetClause(SUGGESTIONS_MAX, 0);
+  const read = async (sql: string): Promise<string[]> => {
+    const rows = await queryRows<RowDataPacket & { value: string }>(db, sql, visible.params);
+    return rows.map((row) => row.value.trim());
+  };
+
+  const names = [
+    ...(await read(
+      `SELECT ci.title AS value FROM content_item ci
+        WHERE ci.kind = 'organization' AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+    ...(await read(
+      `SELECT DISTINCT named.value AS value
+         FROM content_item ci
+         JOIN source_detail sd ON sd.content_item_id = ci.id
+         JOIN JSON_TABLE(
+                JSON_ARRAY(
+                  JSON_EXTRACT(sd.csl_json, '$.author'),
+                  JSON_EXTRACT(sd.csl_json, '$.editor'),
+                  JSON_EXTRACT(sd.csl_json, '$.translator')
+                ),
+                '$[*][*]' COLUMNS (value VARCHAR(500) PATH '$.literal')
+              ) named
+        WHERE ci.kind = 'source' AND named.value IS NOT NULL AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+    ...(await read(
+      `SELECT DISTINCT gr.originating_agency AS value
+         FROM content_item ci
+         JOIN source_government_record gr ON gr.content_item_id = ci.id
+        WHERE ci.kind = 'source' AND gr.originating_agency IS NOT NULL AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+  ];
+  return [...new Set(names)].filter((name) => name !== '').sort((a, b) => a.localeCompare(b, 'ro'));
+}
+
+/**
+ * The record a save would leave, for showing its footnote before saving.
+ *
+ * `stored` is the source being edited. What the form has no box for is carried
+ * over from it exactly as `updateSource` does, or the preview would lose the
+ * "de" of "de Gaulle" that the saved footnote keeps.
+ */
+export function previewCsl(input: SourceInput, stored: SourceRecord | null): CslItem {
+  const built = buildCslItem({ ...input, id: stored?.slug ?? 'preview' });
+  return citableCsl(
+    stored === null ? built : carryUneditedCsl(built, stored.csl),
+    input.government === undefined
+      ? (stored?.government ?? null)
+      : governmentRecordFromInput(input.government),
+  );
+}
+
 // --- Writes ----------------------------------------------------------------
 
 /** Form fields shared by create and update. */
@@ -361,10 +488,11 @@ function optionalText(value: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+/** The day as the CSL record holds it, so that the two cannot disagree. */
 function accessedDate(input: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.trim());
-  if (match === null) return null;
-  const date = new Date(`${input.trim()}T00:00:00Z`);
+  const day = formatCslDate(parseCslDate(input));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const date = new Date(`${day}T00:00:00Z`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

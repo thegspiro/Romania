@@ -71,8 +71,8 @@ export function sanitizeCitationHtml(html: string): string {
  * The processor, built once per process.
  *
  * Parsing the 240 KB style file takes long enough that doing it per request
- * would be noticeable. citeproc's registry is replaced by `updateItems` on
- * every render, so reuse does not leak state between items.
+ * would be noticeable. `replaceItems` empties citeproc's registry on every
+ * render, so reuse does not leak state between items.
  *
  * `makeCitationCluster` is used rather than `processCitationCluster` precisely
  * because it does not register the citation: every note renders in its full
@@ -112,10 +112,25 @@ function getEngine(): Engine {
   return engine;
 }
 
+/**
+ * Makes these the processor's only items.
+ *
+ * Emptied first, because citeproc keeps what it made of an id it already has:
+ * a source rendered again after an edit came back with its old bibliography
+ * entry, until some other source had been rendered in between.
+ */
+function replaceItems(target: Engine, ids: string[]): void {
+  target.updateItems([]);
+  target.updateItems(ids);
+}
+
 function load(items: readonly CslItem[]): Engine {
   registry = Object.fromEntries(items.map((item) => [item.id, item]));
   const active = getEngine();
-  active.updateItems(items.map((item) => item.id));
+  replaceItems(
+    active,
+    items.map((item) => item.id),
+  );
   return active;
 }
 
@@ -212,7 +227,7 @@ export function renderNoteSequence(clusters: readonly CitationCluster[]): string
 
   sequenceEngine ??= createEngine();
   // Registers this text's sources and forgets the previous text's.
-  sequenceEngine.updateItems([...items.keys()]);
+  replaceItems(sequenceEngine, [...items.keys()]);
 
   const rendered = sequenceEngine.rebuildProcessorState(
     clusters.map((cluster, index) => ({
