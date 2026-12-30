@@ -2,10 +2,10 @@
 
 {% block adminTitle %}{{ 'Edit source' if mode == 'edit' else 'New source' }}{% endblock %}
 
-{% macro field(name, label, values, type='text', hint='', suggested=[]) %}
+{% macro field(name, label, values, type='text', hint='', suggested=[], list='') %}
   <p class="field">
     <label for="{{ name }}">{{ label }}</label>
-    <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ values[name] | default('') }}"{% if suggested.length %} list="{{ name }}-used"{% endif %} />
+    <input type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ values[name] | default('') }}"{% if list or suggested.length %} list="{{ list or name + '-used' }}"{% endif %} />
     {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
     {% if suggested.length %}
       <datalist id="{{ name }}-used">
@@ -20,7 +20,7 @@
   <div class="field" data-names="{{ name }}">
     <label for="{{ name }}" id="{{ name }}-label">{{ label }}</label>
     <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}">{{ values[name] | default('') }}</textarea>
-    <span class="hint">One per line, surname first: <code>Deletant, Dennis</code>.</span>
+    <span class="hint">One per line, last name first: <code>Deletant, Dennis</code>.</span>
   </div>
 {% endmacro %}
 
@@ -98,6 +98,10 @@
 
     <fieldset>
       <legend>Authors and editors</legend>
+      {# For the boxes public/js/source-form.js draws, and the agency below. #}
+      <datalist id="organizations-used">
+        {% for name in suggestions.organizations %}<option value="{{ name }}"></option>{% endfor %}
+      </datalist>
       {{ people('authors', 'Authors', values, 4) }}
       {{ people('editors', 'Editors', values) }}
       {{ people('translators', 'Translators', values) }}
@@ -120,7 +124,7 @@
         and its place in the National Archives are printed in the footnote. A
         document printed in a FRUS volume is cited as a book chapter instead.
       </p>
-      {{ field('originatingAgency', 'Originating agency', gov, 'text', 'For example Department of State, Central Intelligence Agency.') }}
+      {{ field('originatingAgency', 'Originating agency', gov, 'text', 'For example Department of State, Central Intelligence Agency.', [], 'organizations-used') }}
       {{ field('documentType', 'Document type', gov, 'text', 'Telegram, memorandum, intelligence report…') }}
       {{ field('fromParty', 'From', gov) }}
       {{ field('toParty', 'To', gov) }}

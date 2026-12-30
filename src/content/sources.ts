@@ -332,11 +332,17 @@ export async function listGovernmentFacets(
 
 /** Names already used in the catalogue, by the form field they belong to. */
 export type SourceSuggestions = Record<
-  'containerTitle' | 'collectionTitle' | 'publisher' | 'publisherPlace' | 'archive',
+  | 'containerTitle'
+  | 'collectionTitle'
+  | 'publisher'
+  | 'publisherPlace'
+  | 'archive'
+  /** Not one field: any box that asks for the name of an organization. */
+  | 'organizations',
   string[]
 >;
 
-const SUGGESTED: Readonly<Record<keyof SourceSuggestions, string>> = {
+const SUGGESTED: Readonly<Record<Exclude<keyof SourceSuggestions, 'organizations'>, string>> = {
   containerTitle: '$."container-title"',
   collectionTitle: '$."collection-title"',
   publisher: '$.publisher',
@@ -362,6 +368,7 @@ export async function listSourceSuggestions(
     publisher: [],
     publisherPlace: [],
     archive: [],
+    organizations: [],
   };
   if (viewer.kind !== 'admin') return suggestions;
 
@@ -380,7 +387,54 @@ export async function listSourceSuggestions(
     );
     suggestions[field as keyof SourceSuggestions] = rows.map((row) => row.value);
   }
+  suggestions.organizations = await listOrganizationNames(db, viewer);
   return suggestions;
+}
+
+/**
+ * Every organization the catalogue names: those with a page of their own,
+ * those that wrote or edited a source, and the agencies of government records.
+ *
+ * A name in CSL is an organization's when it is stored whole, as `literal`.
+ */
+async function listOrganizationNames(db: Pool | PoolConnection, viewer: Viewer): Promise<string[]> {
+  const visible = visibilityFilter(viewer, 'ci');
+  const limit = limitOffsetClause(SUGGESTIONS_MAX, 0);
+  const read = async (sql: string): Promise<string[]> => {
+    const rows = await queryRows<RowDataPacket & { value: string }>(db, sql, visible.params);
+    return rows.map((row) => row.value.trim());
+  };
+
+  const names = [
+    ...(await read(
+      `SELECT ci.title AS value FROM content_item ci
+        WHERE ci.kind = 'organization' AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+    ...(await read(
+      `SELECT DISTINCT named.value AS value
+         FROM content_item ci
+         JOIN source_detail sd ON sd.content_item_id = ci.id
+         JOIN JSON_TABLE(
+                JSON_ARRAY(
+                  JSON_EXTRACT(sd.csl_json, '$.author'),
+                  JSON_EXTRACT(sd.csl_json, '$.editor'),
+                  JSON_EXTRACT(sd.csl_json, '$.translator')
+                ),
+                '$[*][*]' COLUMNS (value VARCHAR(500) PATH '$.literal')
+              ) named
+        WHERE ci.kind = 'source' AND named.value IS NOT NULL AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+    ...(await read(
+      `SELECT DISTINCT gr.originating_agency AS value
+         FROM content_item ci
+         JOIN source_government_record gr ON gr.content_item_id = ci.id
+        WHERE ci.kind = 'source' AND gr.originating_agency IS NOT NULL AND ${visible.sql}
+        ORDER BY value ASC ${limit}`,
+    )),
+  ];
+  return [...new Set(names)].filter((name) => name !== '').sort((a, b) => a.localeCompare(b, 'ro'));
 }
 
 /**

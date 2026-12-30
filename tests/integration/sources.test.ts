@@ -106,6 +106,25 @@ describe.skipIf(!available)('sources', () => {
     expect(Object.values(none).flat()).toEqual([]);
   });
 
+  it('offers each organization of the catalogue once, and no person', async () => {
+    await makeEntity(harness.pool, 'organization', 'Securitate', 'private');
+    await makeEntity(harness.pool, 'person', 'Ion Iliescu', 'private');
+    await create({ title: 'One', authors: 'Securitate\nDeletant, Dennis' });
+    await create({ title: 'Two', editors: 'Amnesty International' });
+    await create({ title: 'Three', originatingAgency: 'Department of State' });
+
+    const viewer = adminViewer(harness.userId);
+    expect((await listSourceSuggestions(harness.pool, viewer)).organizations).toEqual([
+      'Amnesty International',
+      'Department of State',
+      'Securitate',
+    ]);
+    expect((await listSourceSuggestions(harness.pool, ANONYMOUS)).organizations).toEqual([]);
+    const page = await getPage(harness, '/admin/sources/new', admin);
+    expect(page.body).toContain('<datalist id="organizations-used">');
+    expect(page.body).toContain('<option value="Securitate">');
+  });
+
   describe('the footnote shown before saving', () => {
     async function preview(fields: Record<string, string>, jar = admin) {
       const page = await getPage(harness, '/admin/sources/new', admin);

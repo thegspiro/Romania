@@ -27,8 +27,8 @@
     {% if kind == 'person' %}
       <fieldset>
         <legend>Person</legend>
-        {{ ui.field('familyName', 'Family name', values) }}
-        {{ ui.field('givenName', 'Given name', values) }}
+        {{ ui.field('familyName', 'Last name', values) }}
+        {{ ui.field('givenName', 'First name', values) }}
         {{ ui.area('alternateNames', 'Other names', values, 'One per line: maiden names, pseudonyms, transliterations.', 3) }}
         {{ ui.field('birthDate', 'Born', values, 'text', 'Free text: "1882", "c. 1882", "n.d." are all fine.') }}
         {{ ui.field('deathDate', 'Died', values) }}

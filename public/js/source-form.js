@@ -48,7 +48,7 @@
       var whole = name.name.trim();
       return whole.indexOf(',') === -1 ? whole : ', ' + whole;
     }
-    // A comma belongs between the two, so one typed inside a surname goes.
+    // A comma belongs between the two, so one typed inside a last name goes.
     var family = name.family.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
     var given = name.given.trim();
     if (family === '') return given.indexOf(',') === -1 ? given : ', ' + given;
@@ -142,12 +142,14 @@
       function fill(value) {
         parts.textContent = '';
         if (value.kind === 'person') {
-          given = box('Given names', value.given, '');
-          family = box('Surname', value.family, '');
+          given = box('First name', value.given, '');
+          family = box('Last name', value.family, '');
           parts.appendChild(given.element);
           parts.appendChild(family.element);
         } else {
           whole = box('Name of the organization', value.name, 'name-whole');
+          // Names already used, so that one body is spelled one way.
+          whole.input.setAttribute('list', 'organizations-used');
           parts.appendChild(whole.element);
         }
       }
