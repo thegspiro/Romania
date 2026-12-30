@@ -107,7 +107,7 @@
   {% if textImport.state != 'imported' %}
     <form method="post" action="/admin/source-texts/{{ textImport.id }}/discard" class="inline-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-      <button type="submit" class="link-button">Throw this file away</button>
+      <button type="submit" class="link-button danger">Throw this file away</button>
     </form>
   {% endif %}
 {% endblock %}

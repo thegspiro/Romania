@@ -106,4 +106,66 @@ describe.skipIf(!available)('page details', () => {
     // The one id that is not on the block itself. The stylesheet has a rule for it.
     expect(page.body).toContain('<pre><code id="p6">');
   });
+
+  describe("what a reader sees of the author's working state", () => {
+    it('leaves empty sections off a public page, and keeps them for the author', async () => {
+      await makeEntity(harness.pool, 'person', 'Ion Iliescu', 'public');
+      const visitor = await getPage(harness, '/people/ion-iliescu', new Map());
+      expect(visitor.statusCode).toBe(200);
+      expect(visitor.body).not.toContain('Roles and relationships');
+      expect(visitor.body).not.toContain('Mentioned in');
+      expect(visitor.body).not.toContain('No connected events recorded yet.');
+
+      const author = await getPage(harness, '/people/ion-iliescu', admin);
+      expect(author.body).toContain('Roles and relationships');
+      expect(author.body).toContain('Mentioned in');
+    });
+
+    it('prints a recorded date in words and keeps free text as typed', async () => {
+      await makeEntity(harness.pool, 'person', 'Nicolae Ceaușescu', 'public', {
+        givenName: 'Nicolae',
+        familyName: 'Ceaușescu',
+        birthDate: '1918-01-26',
+        deathDate: 'c. 1989',
+      });
+      const page = await getPage(harness, '/people/nicolae-ceausescu', new Map());
+      expect(page.body).toContain('26 January 1918');
+      expect(page.body).not.toContain('1918-01-26');
+      expect(page.body).toContain('c. 1989');
+      // The name repeats the heading, so it is not printed again.
+      expect(page.body).not.toMatch(/<dt>Name<\/dt>/);
+    });
+
+    it("shows an essay's status to its author only", async () => {
+      await makeEssay(harness.pool, 'A public draft', 'public', 'Some words.', {
+        summary: 'What the chapter argues.',
+      });
+      const visitor = await getPage(harness, '/essays/a-public-draft', new Map());
+      expect(visitor.body).toContain('What the chapter argues.');
+      expect(visitor.body).not.toContain('· draft');
+
+      const author = await getPage(harness, '/essays/a-public-draft', admin);
+      expect(author.body).toContain('· draft');
+    });
+
+    it('puts no visibility badge on the public timeline for a visitor', async () => {
+      await makeEntity(harness.pool, 'event', 'Founding of the front', 'public', {
+        startDate: '1989-12-22',
+        datePrecision: 'day',
+      });
+      const visitor = await getPage(harness, '/timeline', new Map());
+      expect(visitor.body).toContain('Founding of the front');
+      expect(visitor.body).not.toContain('badge-public');
+
+      const author = await getPage(harness, '/timeline', admin);
+      expect(author.body).toContain('badge-public');
+    });
+
+    it('gives an admin page one menu, not the public one above it', async () => {
+      const page = await getPage(harness, '/admin', admin);
+      expect(page.body).toContain('View the site');
+      expect(page.body).not.toContain('href="/timeline"');
+      expect(page.body).toContain('href="/admin/security"');
+    });
+  });
 });

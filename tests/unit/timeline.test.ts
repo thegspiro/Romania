@@ -13,6 +13,7 @@ import {
   claimsTime,
   formatEventBounds,
   formatEventDate,
+  formatRecordedDate,
   groupEntries,
   instantOf,
   isCalendarDate,
@@ -849,5 +850,32 @@ describe('layoutTimelineBand', () => {
     expect(band?.labelY ?? 0).toBeGreaterThan(band?.axisY ?? 0);
     // The baseline sits clear of the bottom edge, so descenders are not clipped.
     expect((band?.tickY ?? 0) + (band?.height ?? 0)).toBeGreaterThan(band?.labelY ?? 0);
+  });
+});
+
+describe('formatRecordedDate', () => {
+  it('puts a full ISO date into words', () => {
+    expect(formatRecordedDate('1918-01-26')).toBe('26 January 1918');
+  });
+
+  it('puts a year and month into words at month precision', () => {
+    expect(formatRecordedDate('1989-12')).toBe('December 1989');
+  });
+
+  it('keeps free text exactly as typed', () => {
+    expect(formatRecordedDate('c. 1918')).toBe('c. 1918');
+    expect(formatRecordedDate('n.d.')).toBe('n.d.');
+    expect(formatRecordedDate('1918')).toBe('1918');
+  });
+
+  it('does not invent a date the calendar does not have', () => {
+    expect(formatRecordedDate('1989-02-30')).toBe('1989-02-30');
+    expect(formatRecordedDate('1989-13')).toBe('1989-13');
+  });
+
+  it('reads blank as no date', () => {
+    expect(formatRecordedDate('')).toBeNull();
+    expect(formatRecordedDate('   ')).toBeNull();
+    expect(formatRecordedDate(null)).toBeNull();
   });
 });

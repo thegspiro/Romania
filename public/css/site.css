@@ -166,11 +166,27 @@ h2 {
   max-width: var(--measure);
 }
 
+/* Headings break where the words balance, not wherever the last one falls. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* Dates and counts line up down a column when every digit is one width. */
+.chronology-date,
+.data-table td,
+.stat-value,
+.numeric,
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Labels like this one are in sentence case throughout: tracked capitals read
+   as template chrome, and a heading set in them is harder to scan. */
 .kicker {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-muted);
   margin: 0;
 }
@@ -286,8 +302,6 @@ h2 {
 
 .data-table th {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 
@@ -307,8 +321,6 @@ h2 {
   display: inline-block;
   font-family: var(--sans);
   font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   padding: 0.1rem 0.45rem;
   border-radius: 2px;
 }
@@ -466,8 +478,6 @@ fieldset {
 
 legend {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ink-muted);
   padding: 0 0.4rem;
 }
@@ -554,9 +564,16 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* An outline, not a fill: filled in --warn, which is a shade off --accent,
+   "Delete this essay" looked exactly like "Save version". */
 button.danger {
-  background: var(--warn);
+  background: transparent;
+  color: var(--warn);
   border-color: var(--warn);
+}
+
+button.danger:hover {
+  background: var(--warn-soft);
 }
 
 .link-button {
@@ -630,6 +647,12 @@ button.danger {
   padding-right: 1rem;
 }
 
+.admin-nav-group {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
 .admin-nav a[aria-current='page'] {
   font-weight: 700;
   text-decoration: none;
@@ -672,8 +695,6 @@ button.danger {
 .stat-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 
@@ -717,6 +738,12 @@ button.danger {
     border-right: none;
     border-bottom: 1px solid var(--rule);
     padding: 0 0 0.75rem;
+  }
+
+  /* In a row, a group name starts a new line, so each group reads as one. */
+  .admin-nav-group {
+    flex-basis: 100%;
+    margin: 0.25rem 0 -0.5rem;
   }
 
   .code-list {
@@ -863,8 +890,6 @@ button.danger {
 .relationship-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
   margin-right: 0.5rem;
 }
@@ -924,8 +949,6 @@ button.danger {
 .vocabulary-form legend {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 
@@ -971,6 +994,14 @@ button.danger {
   color: var(--ink-muted);
 }
 
+.route-hops summary {
+  width: fit-content;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
 /*
  * Solid for an edge the operator asserted, dotted for one derived from prose
  * -- the same distinction the drawing makes with a solid and a dashed line.
@@ -993,8 +1024,6 @@ button.danger {
 .hop-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 0 0.35rem;
 }
 
@@ -1770,8 +1799,6 @@ button.danger {
   font-family: var(--sans);
   font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-muted);
 }
 
@@ -2021,8 +2048,6 @@ button.danger {
 
 .search-result-kind {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 

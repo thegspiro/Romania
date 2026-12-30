@@ -24,6 +24,8 @@
   </li>
 {% endmacro %}
 
+{# Empty, the section is noise to a reader; the administrator keeps it, because they can act on it. #}
+{% if chronology.length > 0 or isAdmin %}
 <section class="chronology">
   <h2>{{ chronologyHeading | default('Chronology') }}</h2>
 
@@ -50,3 +52,4 @@
     {% endif %}
   {% endif %}
 </section>
+{% endif %}

@@ -27,7 +27,7 @@
       {{ ui.area('provenance', 'Provenance', values, 'How this came to be where it is.', 3) }}
       {{ ui.field('repositoryName', 'Repository', values, 'text', 'For example Arhivele Naționale ale României.') }}
       {{ ui.field('physicalLocation', 'Location within the repository', values, 'text', 'Fond, dosar, file.') }}
-      {{ ui.field('dateCreated', 'Date created', values, 'text', 'Free text: "c. 1943", "n.d." are fine.') }}
+      {{ ui.field('dateCreated', 'Date created', values, 'text', 'Free text: "c. 1989", "n.d." are fine.') }}
       {{ ui.field('creditLine', 'Credit line', values) }}
       {{ ui.field('rightsStatement', 'Rights', values) }}
     </fieldset>
@@ -41,7 +41,7 @@
         <textarea id="transcription" name="transcription" rows="16">{{ values.transcription | default('') }}</textarea>
         <span class="hint">
           Markdown, and the same reference syntax as an essay —
-          <code>[[person:ion-antonescu]]</code> inside a transcription puts this
+          <code>[[person:ion-iliescu]]</code> inside a transcription puts this
           artifact on that person's page. Typing it here is what makes a
           photograph searchable and quotable.
         </span>

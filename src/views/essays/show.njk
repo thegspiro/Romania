@@ -23,9 +23,14 @@
         </p>
       {% endif %}
 
+      {% if essay.summary %}
+        <p class="lede">{{ essay.summary }}</p>
+      {% endif %}
+
+      {# A working status is the author's business, not the reader's. #}
       <p class="muted small">
         {{ essay.wordCount }} words
-        {% if essay.status != 'final' %} · {{ essay.status | replace('_', ' ') }}{% endif %}
+        {% if isAdmin and essay.status != 'final' %} · {{ essay.status | replace('_', ' ') }}{% endif %}
       </p>
 
       {% if essay.visibility != 'public' %}

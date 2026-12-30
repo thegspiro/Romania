@@ -11,6 +11,8 @@
   `record` is whichever item's page this is. Every kind that may be an end of
   an edge sets it before including this, so one form serves them all.
 #}
+{# Empty, the section is noise to a reader; the administrator keeps it, because they can act on it. #}
+{% if relationships.length > 0 or isAdmin %}
 <section class="relationships">
   <h2>Roles and relationships</h2>
 
@@ -119,7 +121,7 @@
       #}
       <p class="field">
         <label for="targetSlug">Slug</label>
-        <input type="text" id="targetSlug" name="targetSlug" placeholder="ion-antonescu" required
+        <input type="text" id="targetSlug" name="targetSlug" required
                list="targetSlug-options" autocomplete="off"
                data-slug-picker="person" data-slug-picker-kind-from="targetKind" />
         <datalist id="targetSlug-options"></datalist>
@@ -161,7 +163,7 @@
         </select>
         <span class="hint">
           How much of the dates above is actually known. A date entered as
-          1940-01-01 with year precision reads as “1940”.
+          1989-01-01 with year precision reads as “1989”.
         </span>
       </p>
 
@@ -185,3 +187,4 @@
     </form>
   {% endif %}
 </section>
+{% endif %}

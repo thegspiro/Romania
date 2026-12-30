@@ -30,7 +30,7 @@
         {{ ui.field('familyName', 'Family name', values) }}
         {{ ui.field('givenName', 'Given name', values) }}
         {{ ui.area('alternateNames', 'Other names', values, 'One per line: maiden names, pseudonyms, transliterations.', 3) }}
-        {{ ui.field('birthDate', 'Born', values, 'text', 'Free text: "1882", "c. 1882", "n.d." are all fine.') }}
+        {{ ui.field('birthDate', 'Born', values, 'text', 'Free text: "1918", "c. 1918", "n.d." are all fine.') }}
         {{ ui.field('deathDate', 'Died', values) }}
         {{ ui.field('occupation', 'Occupation or role', values) }}
       </fieldset>
@@ -60,7 +60,7 @@
     {% elif kind == 'event' %}
       <fieldset>
         <legend>Event</legend>
-        {{ ui.field('startDate', 'Start date', values, 'text', 'YYYY-MM-DD. For a year you only know as 1944, write 1944-01-01 and set the precision to Year.') }}
+        {{ ui.field('startDate', 'Start date', values, 'text', 'YYYY-MM-DD. For a year you only know as 1989, write 1989-01-01 and set the precision to Year.') }}
         {{ ui.field('startTime', 'Start time', values, 'text', 'HH:MM, optional. Shown only at Hour or Minute precision.') }}
         {{ ui.choose('startPrecision', 'Start precision', values, [
           { value: 'unknown', label: 'Unknown' },
@@ -70,7 +70,7 @@
           { value: 'day', label: 'Day' },
           { value: 'hour', label: 'Hour' },
           { value: 'minute', label: 'Minute' }
-        ], 'How much of the instant is actually known. 1944-01-01 at Year reads as "1944"; 14:37 at Hour reads as "14:00", meaning that hour.') }}
+        ], 'How much of the instant is actually known. 1989-01-01 at Year reads as "1989"; 14:37 at Hour reads as "14:00", meaning that hour.') }}
         {{ ui.field('endDate', 'End date', values, 'text', 'YYYY-MM-DD. Leave blank for a single moment.') }}
         {{ ui.field('endTime', 'End time', values, 'text', 'HH:MM, optional.') }}
         {{ ui.choose('endPrecision', 'End precision', values, [
@@ -82,8 +82,8 @@
           { value: 'day', label: 'Day' },
           { value: 'hour', label: 'Hour' },
           { value: 'minute', label: 'Minute' }
-        ], 'A range is often known at two different precisions: "from June 1943 until 1945".') }}
-        {{ ui.check('isCirca', 'Approximate', values, 'Renders as "c. 1943". Approximate is not the same as imprecise: a date can be known to the day and still be a guess.') }}
+        ], 'A range is often known at two different precisions: "from June 1989 until 1990".') }}
+        {{ ui.check('isCirca', 'Approximate', values, 'Renders as "c. 1989". Approximate is not the same as imprecise: a date can be known to the day and still be a guess.') }}
         {{ ui.slugField('placeSlug', 'Place', values, 'place', "Start typing a place's name; the field stores its URL segment.") }}
       </fieldset>
 
