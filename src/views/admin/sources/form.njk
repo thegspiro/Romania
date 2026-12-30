@@ -36,6 +36,9 @@
       {# citeproc output, sanitised in src/citations/render.ts #}
       <p class="csl-entry">{{ preview.bibliography | safe }}</p>
       <p class="csl-note">{{ preview.note | safe }}</p>
+      {% if preview.missing.length %}
+        <p class="missing-details">A full footnote also needs: {{ preview.missing | join(', ') }}.</p>
+      {% endif %}
     </section>
   {% endif %}
 
@@ -46,23 +49,30 @@
       <legend>Identity</legend>
 
       <p class="field">
+        <label for="cslType">Type</label>
+        <select id="cslType" name="cslType" required>
+          {% for type in sourceTypes %}
+            <option value="{{ type.value }}" data-fields="{{ type.form.fields | join(' ') }}" data-names="{{ type.form.names | dump }}"{% if values.cslType == type.value %} selected{% endif %}>
+              {{ type.label }}
+            </option>
+          {% endfor %}
+        </select>
+      </p>
+
+      {# public/js/source-form.js shows this and does the hiding. Without it the
+         form has every field, which is longer and works the same. #}
+      <p class="field-scope" data-optional="{{ optionalFields | join(' ') }}" hidden>
+        <span role="status" data-scope-text></span>
+        <button type="button" class="link-button" data-all-fields>Show all fields</button>
+      </p>
+
+      <p class="field">
         <label for="title">Title</label>
         <input type="text" id="title" name="title" value="{{ values.title | default('') }}" required maxlength="500" />
       </p>
 
       {{ field('titleOriginal', 'Title in original language', values, 'text',
                'Use when the title above is a translation or transliteration.') }}
-
-      <p class="field">
-        <label for="cslType">Type</label>
-        <select id="cslType" name="cslType" required>
-          {% for type in sourceTypes %}
-            <option value="{{ type.value }}"{% if values.cslType == type.value %} selected{% endif %}>
-              {{ type.label }}
-            </option>
-          {% endfor %}
-        </select>
-      </p>
 
       {{ field('language', 'Language', values, 'text', 'BCP-47 tag such as ro, en, de, hu.') }}
       {{ area('summary', 'Summary', values, 'Shown on the public page. Plain text.', 4) }}
@@ -80,7 +90,7 @@
       {{ area('translators', 'Translators', values, '', 2) }}
     </fieldset>
 
-    <fieldset>
+    <fieldset class="field-pairs">
       <legend>Publication</legend>
       {{ field('containerTitle', 'Journal, newspaper or book title', values) }}
       {{ field('collectionTitle', 'Series', values) }}
@@ -96,7 +106,7 @@
       {{ field('medium', 'Medium', values) }}
     </fieldset>
 
-    <fieldset>
+    <fieldset class="field-pairs">
       <legend>Archival provenance</legend>
       {{ field('archive', 'Archive', values, 'text', 'For example Arhivele Nationale ale Romaniei.') }}
       {{ field('archiveLocation', 'Location within the archive', values, 'text', 'Fond, dosar, file.') }}
@@ -104,8 +114,13 @@
     </fieldset>
 
     {% set gov = values.government or {} %}
-    <fieldset>
-      <legend>Released government record</legend>
+    {% set hasGovernment = false %}
+    {% for name, value in gov %}{% if value %}{% set hasGovernment = true %}{% endif %}{% endfor %}
+    {# `hasGovernment` rather than a script: it opens by itself when it holds
+       something, with or without JavaScript. #}
+    <details class="form-group"{% if hasGovernment %} open{% endif %}>
+      <summary>Released government record <span class="hint">State Department, CIA, NARA, FRUS</span></summary>
+      <div class="field-pairs">
       <p class="hint">
         For declassified State Department, CIA and other government documents.
         Leave every field blank for an ordinary source. Document type, cable or
@@ -129,9 +144,10 @@
       {{ field('declassifiedOn', 'Declassification date', gov, 'text', 'YYYY-MM-DD.') }}
       {{ field('releasedOn', 'Release date', gov, 'text', 'YYYY-MM-DD.') }}
       {{ field('releaseCollection', 'Release collection', gov, 'text', 'Where the released copy came from: CIA Electronic Reading Room, State Department FOIA Virtual Reading Room…') }}
-    </fieldset>
+      </div>
+    </details>
 
-    <fieldset>
+    <fieldset class="field-pairs">
       <legend>Online and identifiers</legend>
       {{ field('url', 'URL', values, 'url') }}
       {{ field('accessed', 'Date accessed', values, 'text', 'YYYY-MM-DD.') }}
@@ -313,4 +329,5 @@
 
 {% block scripts %}
   <script nonce="{{ nonce }}" src="{{ asset('js/editor.js') }}"></script>
+  <script nonce="{{ nonce }}" src="{{ asset('js/source-form.js') }}"></script>
 {% endblock %}

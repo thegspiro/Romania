@@ -1205,6 +1205,92 @@ async function relatedEventIds(
   return rows.map((row) => Number(row.event_id));
 }
 
+export interface TimelineChoice {
+  kind: string;
+  slug: string;
+  title: string;
+}
+
+/**
+ * The names the chronology can be narrowed by: the places events happened at,
+ * and everything an event is connected to.
+ *
+ * The same connections as `relatedEventIds`, read from the other end and
+ * filtered at every hop in the same way. A name is offered only if this viewer
+ * could follow it to an event: a person joined to one by a private edge is
+ * left out, because offering the name would say that the edge exists.
+ */
+export async function listTimelineChoices(
+  db: Pool | PoolConnection,
+  viewer: Viewer,
+): Promise<{ places: TimelineChoice[]; subjects: TimelineChoice[] }> {
+  const edge = visibilityFilter(viewer, 'r');
+  const near = visibilityFilter(viewer, 'ci');
+  const far = visibilityFilter(viewer, 'other');
+  const both = [...near.params, ...far.params];
+
+  const rows = await queryRows<RowDataPacket & TimelineChoice & { is_place: number }>(
+    db,
+    `SELECT ci.kind, ci.slug, ci.title, MAX(link.is_place) AS is_place
+       FROM (SELECT r.from_item_id AS item_id, 0 AS is_place
+               FROM relationship r
+               JOIN content_item ci ON ci.id = r.from_item_id
+               JOIN content_item other ON other.id = r.to_item_id
+              WHERE other.kind = 'event' AND ${edge.sql} AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT r.to_item_id, 0
+               FROM relationship r
+               JOIN content_item ci ON ci.id = r.to_item_id
+               JOIN content_item other ON other.id = r.from_item_id
+              WHERE other.kind = 'event' AND ${edge.sql} AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT m.from_item_id, 0
+               FROM mention m
+               JOIN content_item ci ON ci.id = m.from_item_id
+               JOIN content_item other ON other.id = m.to_item_id
+              WHERE other.kind = 'event' AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT m.to_item_id, 0
+               FROM mention m
+               JOIN content_item ci ON ci.id = m.to_item_id
+               JOIN content_item other ON other.id = m.from_item_id
+              WHERE other.kind = 'event' AND ${near.sql} AND ${far.sql}
+              UNION ALL
+             SELECT d.place_item_id, 1
+               FROM event_detail d
+               JOIN content_item ci ON ci.id = d.place_item_id
+               JOIN content_item other ON other.id = d.content_item_id
+              WHERE ${near.sql} AND ${far.sql}) link
+       JOIN content_item ci ON ci.id = link.item_id
+      WHERE ci.kind IN (${ABOUT_KINDS.map(() => '?').join(', ')}) AND ${near.sql}
+      GROUP BY ci.id, ci.kind, ci.slug, ci.title
+      ORDER BY ci.title ASC, ci.id ASC`,
+    [
+      ...edge.params,
+      ...both,
+      ...edge.params,
+      ...both,
+      ...both,
+      ...both,
+      ...both,
+      ...ABOUT_KINDS,
+      ...near.params,
+    ],
+  );
+
+  const choices = rows.map((row) => ({
+    kind: String(row.kind),
+    slug: String(row.slug),
+    title: String(row.title),
+    isPlace: Number(row.is_place) === 1,
+  }));
+  const strip = ({ kind, slug, title }: TimelineChoice): TimelineChoice => ({ kind, slug, title });
+  return {
+    places: choices.filter((choice) => choice.isPlace).map(strip),
+    subjects: choices.map(strip),
+  };
+}
+
 /** The chronology panel for a person, organization, place or event page. */
 export async function listEventsRelatedTo(
   db: Pool | PoolConnection,

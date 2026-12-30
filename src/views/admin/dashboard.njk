@@ -3,18 +3,94 @@
 {% block adminTitle %}Dashboard{% endblock %}
 
 {% block adminContent %}
-  <h1>Dashboard</h1>
+  <div class="page-heading">
+    <h1>Dashboard</h1>
+    <a href="/admin/sources/new">Add source</a>
+    <a href="/admin/essays/new">New essay</a>
+  </div>
 
-  <ul class="stat-grid">
-    <li><span class="stat-value">{{ counts.sources }}</span><span class="stat-label">Sources</span></li>
-    <li><span class="stat-value">{{ counts.publicSources }}</span><span class="stat-label">Public sources</span></li>
-    <li><span class="stat-value">{{ counts.essays }}</span><span class="stat-label">Essays</span></li>
-  </ul>
+  {# Only until each has been done once. After that the page is about the work. #}
+  {% if steps %}
+    <section class="first-steps">
+      <h2>First steps</h2>
+      <ol>
+        <li{% if steps.writing %} class="is-done"{% endif %}>
+          <strong>Bring in your writing.</strong>{% if steps.writing %} <span class="done-word">Done</span>{% else %}
+          <a href="/admin/imports">Bring in a Word document</a>, which is cut into chapters for you to check, or
+          <a href="/admin/essays/new">start with an empty page</a>.{% endif %}
+        </li>
+        <li{% if steps.sources %} class="is-done"{% endif %}>
+          <strong>Add your sources.</strong>{% if steps.sources %} <span class="done-word">Done</span>{% else %}
+          <a href="/admin/sources/new">Describe one</a>, or
+          <a href="/admin/source-texts">bring in the texts</a> of articles to search and quote from.{% endif %}
+        </li>
+        <li{% if steps.outline %} class="is-done"{% endif %}>
+          <strong>Put the chapters in order.</strong>{% if steps.outline %} <span class="done-word">Done</span>{% elif manuscripts.length %}
+          <a href="/admin/manuscripts/{{ manuscripts[0].id }}/outline">Open the outline</a> and add them.{% else %}
+          <a href="/admin/manuscripts/new">Create the dissertation</a>, then add them to its outline.{% endif %}
+        </li>
+      </ol>
+    </section>
+  {% endif %}
 
-  <h2>Next steps</h2>
-  <ul class="item-list">
-    <li><a href="/admin/sources/new">Add a source</a></li>
-    <li><a href="/admin/sources">Review the bibliography</a></li>
-    <li><a href="/admin/security">Manage passkeys and recovery codes</a></li>
-  </ul>
+  {% if pieces.length %}
+    <section>
+      <h2>Carry on writing</h2>
+      <div class="carry-on">
+        <div>
+          <a class="carry-on-title" href="{{ pieces[0].href }}">{{ pieces[0].title }}</a>
+          <span class="muted small">{{ pieces[0].facts }}</span>
+        </div>
+        <a class="button" href="{{ pieces[0].href }}" aria-label="Continue: {{ pieces[0].title }}">Continue</a>
+      </div>
+      {% if pieces.length > 1 %}
+        <ul class="item-list">
+          {% for piece in pieces.slice(1) %}
+            <li><a href="{{ piece.href }}">{{ piece.title }}</a> <div class="muted small">{{ piece.facts }}</div></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if attention.length %}
+    <section>
+      <h2>Waiting for you</h2>
+      <ul class="item-list">
+        {% for item in attention %}<li><a href="{{ item.href }}">{{ item.text }}</a></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% for manuscript in manuscripts %}
+    {% if manuscript.pieces %}
+      <section class="manuscript-progress">
+        <h2><a href="/admin/manuscripts/{{ manuscript.id }}/outline">{{ manuscript.title }}</a></h2>
+        <p>
+          {{ manuscript.facts }}
+          <a href="/admin/manuscripts/{{ manuscript.id }}/check">Final check</a>
+        </p>
+        {% if manuscript.target %}
+          <p class="target-line">
+            <progress max="{{ manuscript.target.wanted }}" value="{{ manuscript.target.shown }}" aria-label="Written of the length you set"></progress>
+            <span class="muted small">
+              {{ manuscript.target.facts }}
+            </span>
+          </p>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endfor %}
+
+  <section>
+    <h2>Your research</h2>
+    <ul class="holdings">
+      {% for item in holdings %}
+        <li>
+          <a href="{{ item.href }}"><span class="stat-value">{{ item.count }}</span> {{ item.label }}</a>
+          <a class="small" href="{{ item.addHref }}">{{ item.addLabel }}</a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
 {% endblock %}

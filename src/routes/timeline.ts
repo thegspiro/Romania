@@ -16,12 +16,12 @@ import type { AppContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { applyIndexingHeader } from '../http/security.js';
 import { ENTITY_KINDS, ENTITY_LABELS } from '../content/entities.js';
-import { KIND_PATHS } from '../content/references.js';
 import {
   groupEntries,
   isCalendarDate,
   layoutTimelineBand,
   listTimeline,
+  listTimelineChoices,
 } from '../content/timeline.js';
 import { toCsv, toICalendar } from '../content/timeline-export.js';
 import type { Pool } from '../db/pool.js';
@@ -188,6 +188,15 @@ export function registerTimelineRoutes(app: FastifyInstance, context: AppContext
       offset: (pageNumber - 1) * PER_PAGE,
     });
 
+    const choices = await listTimelineChoices(pool, request.viewer);
+    const chosenSubject = subject === undefined ? '' : `${subject.kind}:${subject.slug}`;
+    const subjects = ENTITY_KINDS.map((kind) => ({
+      label: ENTITY_LABELS[kind].plural,
+      options: choices.subjects
+        .filter((choice) => choice.kind === kind)
+        .map((choice) => ({ value: `${kind}:${choice.slug}`, label: choice.title })),
+    })).filter((group) => group.options.length > 0);
+
     return renderPage(config, request, reply, 'timeline/index', {
       entries: result.items,
       // The drawing is built from the page being shown, so it always agrees
@@ -203,7 +212,17 @@ export function registerTimelineRoutes(app: FastifyInstance, context: AppContext
       from: from ?? '',
       to: to ?? '',
       place: place ?? '',
-      related: subject === undefined ? '' : `${subject.kind}:${subject.slug}`,
+      related: chosenSubject,
+      isFiltered: search !== '' || [from, to, place, subject].some((value) => value !== undefined),
+      places: choices.places,
+      subjects,
+      // A link can name something that is not offered: it has no events, or it
+      // is not there for this reader. The box then shows the code as it was
+      // given, the same for both, so that it never says which.
+      placeIsOffered: choices.places.some((choice) => choice.slug === place),
+      relatedIsOffered: subjects.some((group) =>
+        group.options.some((option) => option.value === chosenSubject),
+      ),
       // Everything a paging link must repeat. Built from the validated values,
       // not echoed from the query string, so nothing unchecked reaches the
       // href -- and so page 2 of a filtered chronology is still filtered.
@@ -212,13 +231,8 @@ export function registerTimelineRoutes(app: FastifyInstance, context: AppContext
         from,
         to,
         place,
-        related: subject === undefined ? undefined : `${subject.kind}:${subject.slug}`,
+        related: chosenSubject === '' ? undefined : chosenSubject,
       }),
-      entityKinds: ENTITY_KINDS.map((kind) => ({
-        kind,
-        label: ENTITY_LABELS[kind].singular,
-        path: KIND_PATHS[kind] ?? kind,
-      })),
     });
   });
 }

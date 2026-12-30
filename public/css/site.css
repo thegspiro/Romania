@@ -2722,3 +2722,173 @@ main.wrap:has(.essay-workspace) {
   max-width: 45rem;
   white-space: pre-line;
 }
+
+/* --- Side menu in groups --------------------------------------------------- */
+
+.admin-find,
+.admin-group ul {
+  margin: 0;
+  padding: 0;
+}
+
+.admin-find input {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.admin-group h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.admin-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  list-style: none;
+}
+
+/* On a phone the names of the groups cost more room than they save. */
+@media (max-width: 40rem) {
+  .admin-nav {
+    gap: 0.35rem 1rem;
+  }
+
+  .admin-find {
+    flex: 1 0 100%;
+    margin-bottom: 0.25rem;
+  }
+
+  .admin-group,
+  .admin-group ul {
+    display: contents;
+  }
+
+  .admin-group h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+/* --- Dashboard ------------------------------------------------------------- */
+
+.carry-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.25rem 0 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.carry-on > :first-child {
+  flex: 1 1 16rem;
+}
+
+.carry-on-title {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.carry-on + .item-list {
+  margin-top: 0;
+}
+
+.first-steps ol {
+  padding-left: 1.25rem;
+  max-width: var(--measure);
+}
+
+.first-steps li {
+  padding: 0.3rem 0;
+}
+
+.first-steps .is-done strong {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.done-word {
+  color: var(--ok);
+}
+
+.target-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.target-line progress {
+  width: 12rem;
+  height: 0.5rem;
+  accent-color: var(--ok);
+}
+
+.holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holdings a {
+  display: block;
+}
+
+/* --- Source form ----------------------------------------------------------- */
+
+.field-scope {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.form-group {
+  margin: 0 0 1.5rem;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid var(--rule);
+}
+
+.form-group summary {
+  cursor: pointer;
+}
+
+.form-group summary .hint {
+  display: inline;
+  margin-left: 0.5rem;
+}
+
+.missing-details {
+  color: var(--warn);
+}
+
+/* Short fields two to a row. A box for several lines keeps the whole width. */
+@media (min-width: 48rem) {
+  .field-pairs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1.25rem;
+  }
+
+  .field-pairs > .hint,
+  .field-pairs > summary,
+  .field-pairs .field:has(textarea) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --- Timeline filters ------------------------------------------------------ */
+
+.filter-submit a {
+  margin-left: 0.75rem;
+}

@@ -6,11 +6,9 @@
  * adding a handler cannot accidentally leave it unprotected.
  */
 import type { FastifyInstance } from 'fastify';
-import type { RowDataPacket } from 'mysql2/promise';
 import type { ResolvedContext } from '../http/server.js';
 import { renderPage } from '../http/context.js';
 import { badRequest, notFound } from '../http/errors.js';
-import { queryOne } from '../db/pool.js';
 import { isAdmin } from '../content/visibility.js';
 import { isVisibility, type Visibility } from '../content/visibility.js';
 import {
@@ -34,8 +32,10 @@ import {
   formatCreators,
   formatCslDate,
   isSourceType,
+  missingDetails,
   type CslItem,
 } from '../citations/csl.js';
+import { OPTIONAL_SOURCE_FIELDS, sourceTypeForm } from '../citations/source-fields.js';
 import { renderBibliographyEntry, renderNote } from '../citations/render.js';
 import { POSITION_LABELS, listStandsOf } from '../content/claims.js';
 import { countPages } from '../content/source-text.js';
@@ -58,6 +58,7 @@ import {
 import { generateRecoveryCodes, hashRecoveryCode } from '../auth/recovery.js';
 import { policyFromConfig } from '../auth/password.js';
 import { actorId, flashFor, parseId, readCheckbox, readString } from './form.js';
+import { registerAdminDashboardRoutes } from './admin-dashboard.js';
 import { registerAdminEntityRoutes } from './admin-entities.js';
 import { registerAdminEssayRoutes } from './admin-essays.js';
 import { registerAdminWordImportRoutes } from './admin-word-import.js';
@@ -68,6 +69,12 @@ import { registerAdminSourceLinkRoutes } from './admin-source-links.js';
 import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
 import { registerAdminSearchRoutes } from './admin-search.js';
+
+/** The types, each with the fields the form shows for it. */
+const TYPE_CHOICES = {
+  sourceTypes: SOURCE_TYPES.map((type) => ({ ...type, form: sourceTypeForm(type.value) })),
+  optionalFields: OPTIONAL_SOURCE_FIELDS,
+};
 
 /** Collects the source form into the repository's input shape. */
 function readSourceForm(body: unknown): { input: SourceInput; errors: string[] } {
@@ -193,6 +200,7 @@ export async function registerAdminRoutes(
         void reply.redirect(target);
       });
 
+      registerAdminDashboardRoutes(admin, context);
       registerAdminEntityRoutes(admin, context);
       registerAdminEssayRoutes(admin, context);
       registerAdminSourceLinkRoutes(admin, context);
@@ -203,38 +211,6 @@ export async function registerAdminRoutes(
       registerAdminArtifactRoutes(admin, context);
       registerAdminManuscriptRoutes(admin, context);
       registerAdminSearchRoutes(admin, context);
-
-      admin.get('/admin', async (request, reply) => {
-        const counts = await queryOne<
-          RowDataPacket & { sources: number; publicSources: number; essays: number }
-        >(
-          pool,
-          `SELECT
-             SUM(kind = 'source') AS sources,
-             -- visibility-literal-ok: counts what is published for the admin
-             -- dashboard. Not a viewer decision -- this page is admin-only and
-             -- the number is the same whoever asks, so visibilityFilter would
-             -- be the wrong tool, not merely a heavier one.
-             SUM(kind = 'source' AND visibility = 'public') AS publicSources,
-             SUM(kind = 'essay') AS essays
-           FROM content_item`,
-        );
-
-        return renderPage(
-          config,
-          request,
-          reply,
-          'admin/dashboard',
-          {
-            counts: {
-              sources: Number(counts?.sources ?? 0),
-              publicSources: Number(counts?.publicSources ?? 0),
-              essays: Number(counts?.essays ?? 0),
-            },
-          },
-          { noindex: true, flash: flashFor(request) },
-        );
-      });
 
       // --- Sources ---------------------------------------------------------
 
@@ -335,7 +311,7 @@ export async function registerAdminRoutes(
           {
             mode: 'create',
             action: '/admin/sources',
-            sourceTypes: SOURCE_TYPES,
+            ...TYPE_CHOICES,
             values: { visibility: 'private', cslType: 'book', noindex: false },
             errors: [],
           },
@@ -355,7 +331,7 @@ export async function registerAdminRoutes(
             {
               mode: 'create',
               action: '/admin/sources',
-              sourceTypes: SOURCE_TYPES,
+              ...TYPE_CHOICES,
               values: input,
               errors,
             },
@@ -393,7 +369,7 @@ export async function registerAdminRoutes(
             mode: 'edit',
             action: `/admin/sources/${id}`,
             source,
-            sourceTypes: SOURCE_TYPES,
+            ...TYPE_CHOICES,
             values: formValuesFrom(source),
             links: await listLinksOfSource(pool, id, request.viewer),
             uses: await listUsesOfSource(pool, source, request.viewer),
@@ -405,6 +381,7 @@ export async function registerAdminRoutes(
             preview: {
               bibliography: renderBibliographyEntry(source.citableCsl),
               note: renderNote(source.citableCsl),
+              missing: missingDetails(source.citableCsl),
             },
           },
           { noindex: true, flash: flashFor(request) },
@@ -432,7 +409,7 @@ export async function registerAdminRoutes(
               stands: await listStandsOf(pool, request.viewer, id),
               textPages: (await countPages(pool, request.viewer, id)).pages,
               positionLabels: POSITION_LABELS,
-              sourceTypes: SOURCE_TYPES,
+              ...TYPE_CHOICES,
               values: input,
               errors,
               maxUploadBytes: config.UPLOAD_MAX_BYTES,

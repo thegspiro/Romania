@@ -481,6 +481,20 @@ terms shorter than three characters, and `utf8mb4_0900_ai_ci` already makes
   wrong person ends up in a footnote, so that flag is not decoration -- do not
   drop it, and do not let the fallback run when the strict pass had hits.
 
+**The source form hides fields, and never drops one.**
+`src/citations/source-fields.ts` says which fields a type shows first, and
+`public/js/source-form.js` does the hiding. A field that holds something is
+always shown, whatever the type: the style prints nearly every variable for
+nearly every type, so a hidden value would be a hidden part of a footnote. A new
+form field goes in one of its two lists, and a test compares them with the
+template.
+
+**The timeline offers names, and an offer is a disclosure.**
+`listTimelineChoices` reads the connections of `relatedEventIds` from the other
+end, with the same filter at every hop. Change one and change the other. A name
+that was asked for and is not offered is shown as the code in the address, the
+same for a private item as for one that does not exist.
+
 **What finds a source is one list.** `src/content/source-search.ts` names the
 authors, years and identifiers inside `csl_json`, and the source list, the
 corpus search and the editor's picker all read it. Its JSON is collated like the
@@ -964,6 +978,8 @@ the properties being asserted actually live.
 | Config validation                           | `src/config.ts`                     |
 | Chicago rendering, HTML sanitising          | `src/citations/render.ts`           |
 | CSL-JSON model, form mapping                | `src/citations/csl.ts`              |
+| The first admin page, what is waiting       | `src/content/dashboard.ts`          |
+| Which fields a type of source shows         | `src/citations/source-fields.ts`    |
 | Passkey ceremonies                          | `src/auth/webauthn.ts`              |
 | Sessions, CSRF comparison, IP packing       | `src/auth/session.ts`               |
 | Security headers, CSP, robots policy        | `src/http/security.ts`              |

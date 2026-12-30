@@ -5,20 +5,44 @@
 {% block content %}
   <div class="admin-shell">
     <nav class="admin-nav" aria-label="Administration">
+      <form method="get" action="/admin/search" role="search" class="admin-find">
+        <label for="admin-find" class="visually-hidden">Search everything</label>
+        <input type="search" id="admin-find" name="q" placeholder="Search everything" />
+      </form>
       <a href="/admin"{% if currentPath == '/admin' %} aria-current="page"{% endif %}>Dashboard</a>
-      <a href="/admin/essays"{% if currentPath.startsWith('/admin/essays') %} aria-current="page"{% endif %}>Essays</a>
-      <a href="/admin/to-finish"{% if currentPath.startsWith('/admin/to-finish') %} aria-current="page"{% endif %}>To finish</a>
-      <a href="/admin/arguments"{% if currentPath.startsWith('/admin/arguments') %} aria-current="page"{% endif %}>Arguments</a>
-      <a href="/admin/manuscripts"{% if currentPath.startsWith('/admin/manuscripts') %} aria-current="page"{% endif %}>Manuscripts</a>
-      <a href="/admin/sources"{% if currentPath.startsWith('/admin/sources') %} aria-current="page"{% endif %}>Sources</a>
-      <a href="/admin/artifacts"{% if currentPath.startsWith('/admin/artifacts') %} aria-current="page"{% endif %}>Artifacts</a>
-      <a href="/admin/people"{% if currentPath.startsWith('/admin/people') %} aria-current="page"{% endif %}>People</a>
-      <a href="/admin/organizations"{% if currentPath.startsWith('/admin/organizations') %} aria-current="page"{% endif %}>Organizations</a>
-      <a href="/admin/places"{% if currentPath.startsWith('/admin/places') %} aria-current="page"{% endif %}>Places</a>
-      <a href="/admin/events"{% if currentPath.startsWith('/admin/events') %} aria-current="page"{% endif %}>Events</a>
-      <a href="/admin/vocabulary"{% if currentPath.startsWith('/admin/vocabulary') %} aria-current="page"{% endif %}>Vocabulary</a>
-      <a href="/admin/search"{% if currentPath.startsWith('/admin/search') %} aria-current="page"{% endif %}>Search</a>
-      <a href="/admin/security"{% if currentPath.startsWith('/admin/security') %} aria-current="page"{% endif %}>Security</a>
+      <div class="admin-group">
+        <h2 id="admin-group-1">Writing</h2>
+        <ul aria-labelledby="admin-group-1">
+          <li><a href="/admin/essays"{% if currentPath.startsWith('/admin/essays') or currentPath.startsWith('/admin/imports') %} aria-current="page"{% endif %}>Essays</a></li>
+          <li><a href="/admin/manuscripts"{% if currentPath.startsWith('/admin/manuscripts') %} aria-current="page"{% endif %}>Manuscripts</a></li>
+          <li><a href="/admin/arguments"{% if currentPath.startsWith('/admin/arguments') %} aria-current="page"{% endif %}>Arguments</a></li>
+          <li><a href="/admin/to-finish"{% if currentPath.startsWith('/admin/to-finish') %} aria-current="page"{% endif %}>To finish</a></li>
+        </ul>
+      </div>
+      <div class="admin-group">
+        <h2 id="admin-group-2">Sources</h2>
+        <ul aria-labelledby="admin-group-2">
+          <li><a href="/admin/sources"{% if currentPath.startsWith('/admin/sources') %} aria-current="page"{% endif %}>Sources</a></li>
+          <li><a href="/admin/source-texts"{% if currentPath.startsWith('/admin/source-texts') %} aria-current="page"{% endif %}>Texts of sources</a></li>
+          <li><a href="/admin/artifacts"{% if currentPath.startsWith('/admin/artifacts') %} aria-current="page"{% endif %}>Artifacts</a></li>
+        </ul>
+      </div>
+      <div class="admin-group">
+        <h2 id="admin-group-3">People and events</h2>
+        <ul aria-labelledby="admin-group-3">
+          <li><a href="/admin/people"{% if currentPath.startsWith('/admin/people') %} aria-current="page"{% endif %}>People</a></li>
+          <li><a href="/admin/organizations"{% if currentPath.startsWith('/admin/organizations') %} aria-current="page"{% endif %}>Organizations</a></li>
+          <li><a href="/admin/places"{% if currentPath.startsWith('/admin/places') %} aria-current="page"{% endif %}>Places</a></li>
+          <li><a href="/admin/events"{% if currentPath.startsWith('/admin/events') %} aria-current="page"{% endif %}>Events</a></li>
+        </ul>
+      </div>
+      <div class="admin-group">
+        <h2 id="admin-group-4">Settings</h2>
+        <ul aria-labelledby="admin-group-4">
+          <li><a href="/admin/vocabulary"{% if currentPath.startsWith('/admin/vocabulary') %} aria-current="page"{% endif %}>Vocabulary</a></li>
+          <li><a href="/admin/security"{% if currentPath.startsWith('/admin/security') %} aria-current="page"{% endif %}>Security</a></li>
+        </ul>
+      </div>
     </nav>
     <div class="admin-body">
       {% block adminContent %}{% endblock %}
