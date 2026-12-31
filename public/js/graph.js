@@ -272,8 +272,10 @@
     var visible = cy.elements().not('.hidden');
     var nodes = visible.nodes();
 
-    // More items need more room, or fitting them in shrinks the titles.
-    container.style.height = Math.min(Math.max(420, 300 + nodes.length * 20), 760) + 'px';
+    // More items need more room, or fitting them in shrinks the titles. Two or
+    // three need far less, and a tall empty box under them reads as a fault.
+    var height = nodes.length <= 3 ? 240 : Math.min(Math.max(420, 300 + nodes.length * 20), 760);
+    container.style.height = height + 'px';
     cy.resize();
 
     // From the same start every time, so that hiding a kind and showing it

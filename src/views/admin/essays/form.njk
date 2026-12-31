@@ -22,7 +22,7 @@
       <form method="post" action="/admin/essays/{{ essay.id }}/draft/discard" class="inline-form" data-discard-draft>
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
         <input type="hidden" name="draftVersion" value="{{ draftVersion }}" />
-        <button type="submit" class="link-button">Discard it and go back to the saved version</button>
+        <button type="submit" class="link-button danger">Discard it and go back to the saved version</button>
       </form>
     </div>
   {% endif %}
@@ -181,10 +181,10 @@
 
     <p class="hint" data-plain-only>
       Markdown. Use the search above to insert a reference — it writes
-      something like <code>[[person:ion-antonescu|Antonescu]]</code> at the
+      something like <code>[[person:ion-iliescu|Iliescu]]</code> at the
       cursor. A reference to a source becomes a footnote. <strong>Note</strong>
       writes a footnote in your own words, like
-      <code>^[See also [[cite:hooligan-year|45]].]</code>, and it can hold
+      <code>^[See also [[cite:siani-davies-2005|45]].]</code>, and it can hold
       references too. <strong>Mark</strong> leaves a code such as
       <code>[[source-needed:k7f2m9qd]]</code>, which prints as “[source needed]”.
     </p>
@@ -263,7 +263,7 @@
     </aside>
     </div>
 
-    <section class="shares">
+    <section id="shares" class="shares">
       <h2>Send this chapter for review</h2>
       <p class="hint">
         A link lets one person read <em>this chapter only</em>, without signing
@@ -332,7 +332,7 @@
                       class="inline-form"
                     >
                       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-                      <button type="submit" class="link-button">Revoke</button>
+                      <button type="submit" class="link-button danger">Revoke</button>
                     </form>
                   {% endif %}
                 </td>

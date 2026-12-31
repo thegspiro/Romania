@@ -21,12 +21,24 @@ import {
   type RecentPiece,
 } from '../content/dashboard.js';
 import { countOpenMarks } from '../content/writing-marks.js';
+import { readAttention, SHARE_EXPIRY_WARNING_DAYS } from '../content/attention.js';
 import { STATUS_LABELS } from './admin-manuscripts.js';
 import { editorHref, flashFor } from './form.js';
 
 interface Attention {
   text: string;
   href: string;
+  /** A line under the link, such as the reason a sync gave for failing. */
+  detail?: string;
+}
+
+function day(date: Date): string {
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 function many(amount: number, one: string, more: string): string {
@@ -90,15 +102,17 @@ export function registerAdminDashboardRoutes(
 
   admin.get('/admin', async (request, reply) => {
     const { viewer } = request;
-    const [pieces, marks, commented, documents, texts, manuscripts, holdings] = await Promise.all([
-      listRecentPieces(pool, viewer),
-      countOpenMarks(pool, viewer),
-      listCommentedPieces(pool, viewer),
-      countWaitingImports(pool, viewer),
-      countWaitingTexts(pool, viewer),
-      listManuscriptProgress(pool, viewer),
-      countHoldings(pool, viewer),
-    ]);
+    const [pieces, marks, commented, documents, texts, manuscripts, holdings, more] =
+      await Promise.all([
+        listRecentPieces(pool, viewer),
+        countOpenMarks(pool, viewer),
+        listCommentedPieces(pool, viewer),
+        countWaitingImports(pool, viewer),
+        countWaitingTexts(pool, viewer),
+        listManuscriptProgress(pool, viewer),
+        countHoldings(pool, viewer),
+        readAttention(pool, viewer),
+      ]);
 
     const attention: Attention[] = [];
     if (marks['source-needed'] > 0) {
@@ -147,6 +161,29 @@ export function registerAdminDashboardRoutes(
       attention.push({
         text: `${many(texts.failed, 'text of a source', 'texts of sources')} could not be read`,
         href: '/admin/source-texts',
+      });
+    }
+
+    for (const build of more.failedBuilds) {
+      attention.push({
+        text: `“${build.title}” failed to compile on ${day(build.failedAt)}`,
+        href: `/admin/manuscripts/${build.manuscriptId}/outline#compile`,
+      });
+    }
+    for (const share of more.expiringShares) {
+      const label = share.label === null ? '' : ` (${share.label})`;
+      attention.push({
+        text:
+          `A share link${label} for “${share.title}” ends on ${day(share.expiresAt)}, ` +
+          `within ${SHARE_EXPIRY_WARNING_DAYS} days`,
+        href: `${editorHref('essay', share.essayId)}#shares`,
+      });
+    }
+    if (more.zoteroSync !== null) {
+      attention.push({
+        text: `The last Zotero sync failed, on ${day(more.zoteroSync.failedAt)}`,
+        href: '/admin/sources',
+        ...(more.zoteroSync.error === null ? {} : { detail: more.zoteroSync.error.slice(0, 300) }),
       });
     }
 

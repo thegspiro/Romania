@@ -271,11 +271,27 @@ h2 {
   max-width: var(--measure);
 }
 
+/* Headings break where the words balance, not wherever the last one falls. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* Dates and counts line up down a column when every digit is one width. */
+.chronology-date,
+.data-table td,
+.stat-value,
+.numeric,
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Labels like this one are in sentence case throughout: tracked capitals read
+   as template chrome, and a heading set in them is harder to scan. */
 .kicker {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-muted);
   margin: 0;
 }
@@ -391,8 +407,6 @@ h2 {
 
 .data-table th {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 
@@ -412,8 +426,6 @@ h2 {
   display: inline-block;
   font-family: var(--sans);
   font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   padding: 0.1rem 0.45rem;
   border-radius: 2px;
 }
@@ -571,8 +583,6 @@ fieldset {
 
 legend {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ink-muted);
   padding: 0 0.4rem;
 }
@@ -660,9 +670,16 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* An outline, not a fill: filled in --warn, which is a shade off --accent,
+   "Delete this essay" looked exactly like "Save version". */
 button.danger {
-  background: var(--warn);
+  background: transparent;
+  color: var(--warn);
   border-color: var(--warn);
+}
+
+button.danger:hover {
+  background: var(--warn-soft);
 }
 
 .link-button {
@@ -880,8 +897,6 @@ body:has(.admin-shell) .site-footer .wrap {
 .stat-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 
@@ -1068,8 +1083,6 @@ body:has(.admin-shell) .site-footer .wrap {
 .relationship-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
   margin-right: 0.5rem;
 }
@@ -1129,8 +1142,6 @@ body:has(.admin-shell) .site-footer .wrap {
 .vocabulary-form legend {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 
@@ -1176,6 +1187,14 @@ body:has(.admin-shell) .site-footer .wrap {
   color: var(--ink-muted);
 }
 
+.route-hops summary {
+  width: fit-content;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
 /*
  * Solid for an edge the operator asserted, dotted for one derived from prose
  * -- the same distinction the drawing makes with a solid and a dashed line.
@@ -1198,8 +1217,6 @@ body:has(.admin-shell) .site-footer .wrap {
 .hop-label {
   font-family: var(--sans);
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 0 0.35rem;
 }
 
@@ -1987,8 +2004,6 @@ body:has(.admin-shell) .site-footer .wrap {
   font-family: var(--sans);
   font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-muted);
 }
 
@@ -2296,8 +2311,6 @@ body:has(.admin-shell) .site-footer .wrap {
 
 .search-result-kind {
   font-size: 0.8125rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-muted);
 }
 
@@ -3187,8 +3200,6 @@ main.wrap:has(.essay-workspace) {
   font-family: var(--sans);
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--ink-muted);
 }
 
@@ -3510,6 +3521,47 @@ main.wrap:has(.essay-workspace) {
   select,
   textarea {
     font-size: max(1rem, 16px) !important;
+  }
+}
+
+/* A filter panel: open, with no summary, on a wide screen; folded behind a
+   "Filter" control on a phone (filters.js closes it when no filter is in
+   use). */
+.filter-panel > summary {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .filter-panel {
+    margin: 1rem 0;
+  }
+
+  .filter-panel > summary {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    color: var(--accent);
+    font-family: var(--sans);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .filter-panel[open] > summary {
+    margin-bottom: 0.75rem;
+  }
+}
+
+/* Only where the band is drawn wider than the screen (the same breakpoint as
+   `.timeline-band { overflow-x: auto }`). */
+.band-scroll-hint {
+  display: none;
+  margin: 1.25rem 0 -0.75rem;
+}
+
+@media (max-width: 62rem) {
+  .band-scroll-hint {
+    display: block;
   }
 }
 

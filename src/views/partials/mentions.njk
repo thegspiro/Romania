@@ -5,6 +5,8 @@
   essay never reaches this template at all. The context snippet is a quotation
   from an item the viewer may read, which is why it is safe to show.
 #}
+{# Empty, the section is noise to a reader; the administrator keeps it, because they can act on it. #}
+{% if mentions.length > 0 or isAdmin %}
 <section class="mentions">
   <h2>{{ heading | default('Mentioned in') }}</h2>
 
@@ -27,3 +29,4 @@
     </ul>
   {% endif %}
 </section>
+{% endif %}
