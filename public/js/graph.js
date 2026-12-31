@@ -197,6 +197,10 @@
 
   var filters = document.getElementById('graph-kinds');
   var boxes = filters ? Array.from(filters.querySelectorAll('input[type="checkbox"]')) : [];
+  // Named together: a reading of the prose, off until asked for. Only an
+  // administrator is sent these lines, so for anyone else the switch stays hidden.
+  var togetherSwitch = document.getElementById('graph-together');
+  var togetherBox = togetherSwitch ? togetherSwitch.querySelector('input') : null;
 
   function shownGroups() {
     var shown = {};
@@ -223,6 +227,10 @@
         }
       });
 
+      if (!togetherBox || !togetherBox.checked) {
+        cy.edges('[relation = "together"]').addClass('hidden');
+      }
+
       var joined = {};
       ['asserted', 'mentioned'].forEach(function (relation) {
         var pairs = [];
@@ -244,6 +252,9 @@
         frontier = frontier
           .connectedEdges()
           .filter(function (edge) {
+            // Nor through being named together, which is not being connected:
+            // those lines join items that are drawn and keep none of them there.
+            if (edge.data('relation') === 'together') return false;
             return edge.data('relation') !== 'cited' || kept.contains(edge.source());
           })
           .not('.hidden')
@@ -408,6 +419,30 @@
           return edge.data('context') ? [element('q', edge.data('context')), where] : [where];
         }),
     );
+    if (togetherBox && togetherBox.checked) {
+      section(
+        'Named in the same paragraph as',
+        node
+          .connectedEdges('[relation = "together"]')
+          .toArray()
+          .sort(function (a, b) {
+            return b.data('paragraphs') - a.data('paragraphs');
+          })
+          .map(function (edge) {
+            var other = edge.source().same(node) ? edge.target() : edge.source();
+            var count = edge.data('paragraphs');
+            return [
+              link(other.data('title'), other.data('href')),
+              element(
+                'span',
+                ', ' + count + ' paragraph' + (count === 1 ? '' : 's'),
+                'muted small',
+              ),
+            ];
+          }),
+      );
+    }
+
     if (kind === 'essay') {
       section(
         'Names',
@@ -555,6 +590,7 @@
             context: edge.context,
             href: edge.href,
             pages: edge.pages,
+            paragraphs: edge.paragraphs || 0,
           },
         });
       });
@@ -641,6 +677,19 @@
               selector: 'edge[relation = "cited"]',
               style: { 'line-style': 'dotted', 'target-arrow-shape': 'none', label: '' },
             },
+            {
+              // Thicker the more paragraphs name both; no arrow, because a
+              // paragraph naming two items points from neither to the other.
+              selector: 'edge[relation = "together"]',
+              style: {
+                'line-style': 'dashed',
+                'line-dash-pattern': [2, 4],
+                'line-color': '#7a2e2e',
+                'target-arrow-shape': 'none',
+                width: 'mapData(paragraphs, 1, 10, 1, 4)',
+                label: '',
+              },
+            },
             { selector: 'edge.quiet', style: { label: '' } },
             {
               selector: 'edge.pointed',
@@ -688,6 +737,10 @@
       if (filters) {
         filters.hidden = false;
         filters.addEventListener('change', draw);
+      }
+      if (togetherSwitch && cy.edges('[relation = "together"]').length > 0) {
+        togetherSwitch.hidden = false;
+        togetherBox.addEventListener('change', draw);
       }
       if (panel) panel.hidden = false;
       container.parentElement.classList.add('has-panel');

@@ -1,0 +1,195 @@
+{% extends "layouts/admin.njk" %}
+
+{% block adminTitle %}Who reported to whom{% endblock %}
+
+{#
+  Government records grouped by sender and recipient. Everything here came from
+  reads that applied the viewer's filter; the parties are printed as the
+  documents give them unless the operator has said which organization a
+  spelling means. Plain text under autoescape; nothing marked safe.
+#}
+
+{% macro dayOrBlank(value) %}{{ value if value else '—' }}{% endmacro %}
+
+{% block adminContent %}
+  <div class="page-heading">
+    <h1>Who reported to whom</h1>
+  </div>
+
+  <p class="hint">
+    Government records counted by sender and recipient, from the
+    <em>From</em> and <em>To</em> fields of each record. Several recipients
+    separated by a semicolon or a new line are counted separately. A document
+    dated only to a month or a year is left out of a date range it might fall
+    outside, and is never counted as before or after a date it could fall either side of.
+  </p>
+
+  <form method="get" action="/admin/reporting" class="filter-form">
+    <p class="field">
+      <label for="from">From</label>
+      <input type="date" id="from" name="from" value="{{ fromText }}" />
+    </p>
+    <p class="field">
+      <label for="to">To</label>
+      <input type="date" id="to" name="to" value="{{ toText }}" />
+      <span class="hint">Up to 120 days is counted by day, longer by month.</span>
+    </p>
+    <p class="field">
+      <label for="before">Compare with a date</label>
+      <input type="date" id="before" name="before" value="{{ beforeText }}" />
+      <span class="hint">e.g. 1989-12-16</span>
+    </p>
+    <p class="field filter-submit">
+      <button type="submit">Show</button>
+    </p>
+  </form>
+
+  {% if flows.total == 0 %}
+    <p class="empty">
+      No government record {{ 'in that range ' if fromText or toText }}has a sender or a recipient recorded.
+    </p>
+  {% else %}
+    <h2>Channels</h2>
+    <p class="muted small">
+      {{ flows.total }} document{{ 's' if flows.total != 1 }}
+      {%- if flows.undatedLeftOut > 0 %}, and {{ flows.undatedLeftOut }} undated left out of the range{% endif %}.
+    </p>
+    <div class="reporting-table">
+      <table class="data-table stack-narrow">
+        <thead>
+          <tr>
+            <th scope="col">From</th>
+            <th scope="col">To</th>
+            <th scope="col">Documents</th>
+            <th scope="col">First</th>
+            <th scope="col">Last</th>
+            {% if cutoff %}
+              <th scope="col">Before {{ cutoff }}</th>
+              <th scope="col">After</th>
+              <th scope="col">Can't tell</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for channel in channels %}
+            <tr{% if flows.selected and flows.selected.key == channel.key %} aria-current="true"{% endif %}>
+              <td>{% if channel.from.href %}<a href="{{ channel.from.href }}">{{ channel.from.label }}</a>{% else %}{{ channel.from.label }}{% endif %}</td>
+              <td data-label="To">{% if channel.to.href %}<a href="{{ channel.to.href }}">{{ channel.to.label }}</a>{% else %}{{ channel.to.label }}{% endif %}</td>
+              <td data-label="Documents"><a href="{{ channel.href }}">{{ channel.documents }}</a></td>
+              <td class="reporting-day" data-label="First">{{ dayOrBlank(channel.first) }}</td>
+              <td class="reporting-day" data-label="Last">{{ dayOrBlank(channel.last) }}</td>
+              {% if cutoff %}
+                <td data-label="Before {{ cutoff }}">{{ channel.timing.before }}</td>
+                <td data-label="After">{{ channel.timing.after }}</td>
+                <td data-label="Can't tell">{{ channel.timing.uncertain + channel.timing.undated }}</td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>
+      {%- if flows.selected -%}
+        {{ flows.selected.from.label }} to {{ flows.selected.to.label }}
+      {%- else -%}
+        All documents
+      {%- endif -%}
+      , by {{ flows.bucketUnit }}
+    </h2>
+    {% if flows.selected %}
+      <p><a href="{{ clearChannelHref }}">Show every channel</a></p>
+    {% endif %}
+
+    {% if bars.length > 0 %}
+      <div class="reporting-chart">
+        <svg viewBox="0 0 {{ chart.width }} {{ chart.total }}" width="{{ chart.width }}" height="{{ chart.total }}"
+             role="img" aria-label="Documents per {{ flows.bucketUnit }}">
+          {% for bar in bars %}
+            <rect class="reporting-bar" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}">
+              <title>{{ bar.label }}: {{ bar.count }}</title>
+            </rect>
+            {% if bar.labelled %}
+              <text class="reporting-label" x="{{ bar.x }}" y="{{ chart.labelY }}">{{ bar.label }}</text>
+            {% endif %}
+          {% endfor %}
+        </svg>
+      </div>
+      {% if flows.unbucketed > 0 %}
+        <p class="muted small">
+          {{ flows.unbucketed }} document{{ 's' if flows.unbucketed != 1 }} dated less exactly than a
+          {{ flows.bucketUnit }} {{ 'is' if flows.unbucketed == 1 else 'are' }} not on the chart.
+        </p>
+      {% endif %}
+    {% endif %}
+
+    <ol class="reporting-documents">
+      {% for document in flows.documents %}
+        <li>
+          <span class="muted small">{{ document.dateLabel or 'Undated' }}</span>
+          <a href="{{ document.editHref }}">{{ document.title }}</a>
+          {% if document.cableNumber and document.cableNumber != document.title %}<span class="muted small">{{ document.cableNumber }}</span>{% endif %}
+          {% if document.classification %}<span class="muted small">· {{ document.classification }}</span>{% endif %}
+          <span class="muted small">· {{ document.fromParty or 'no sender' }} → {{ document.toParty or 'no recipient' }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+    {% if flows.moreDocuments > 0 %}
+      <p class="muted small">and {{ flows.moreDocuments }} more.</p>
+    {% endif %}
+  {% endif %}
+
+  <h2>Spellings</h2>
+  <p class="hint">
+    Say which organization a spelling means and its documents are counted
+    under that organization. The records themselves keep the spelling as printed.
+  </p>
+
+  {% if flows.unmapped.length > 0 %}
+    {% if organizations.length == 0 %}
+      <p class="empty">Add the organizations first, such as the embassy and the department, then group spellings under them here.</p>
+    {% else %}
+      <ul class="connection-list">
+        {% for item in flows.unmapped %}
+          <li>
+            <form method="post" action="/admin/reporting/aliases" class="reporting-alias">
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+              <input type="hidden" name="spelling" value="{{ item.spelling }}" />
+              <input type="hidden" name="returnTo" value="{{ returnTo }}" />
+              <span>{{ item.spelling }}</span>
+              <span class="muted small">{{ item.documents }} document{{ 's' if item.documents != 1 }}</span>
+              <label class="visually-hidden" for="alias-{{ loop.index }}">Organization for {{ item.spelling }}</label>
+              <select id="alias-{{ loop.index }}" name="organizationId">
+                <option value="">Means…</option>
+                {% for organization in organizations %}
+                  <option value="{{ organization.id }}">{{ organization.title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit">Group</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% else %}
+    <p class="muted small">Every spelling in range is grouped under an organization.</p>
+  {% endif %}
+
+  {% if aliases.length > 0 %}
+    <h3>Grouped</h3>
+    <ul class="connection-list">
+      {% for alias in aliases %}
+        <li>
+          <form method="post" action="/admin/reporting/aliases/remove" class="reporting-alias">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+            <input type="hidden" name="spelling" value="{{ alias.spelling }}" />
+            <input type="hidden" name="returnTo" value="{{ returnTo }}" />
+            <span>{{ alias.spelling }}</span>
+            <span class="muted small">means <a href="{{ alias.organization.href }}">{{ alias.organization.title }}</a></span>
+            <button type="submit" class="link-button">Ungroup</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}
