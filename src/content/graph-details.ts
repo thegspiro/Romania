@@ -14,6 +14,7 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { queryRows, type Pool, type PoolConnection } from '../db/pool.js';
 import { parseStoredCslItem, sourceByline } from '../citations/csl.js';
+import { namedTogetherAmong } from './named-together.js';
 import { isEntityKind } from './entities.js';
 import type { Graph, GraphEdge, GraphNode } from './graph.js';
 import { backlinkHref } from './mentions.js';
@@ -74,7 +75,14 @@ export interface DescribedNode extends GraphNode {
 }
 
 export interface DescribedEdge extends Omit<GraphEdge, 'relation'> {
-  relation: GraphEdge['relation'] | 'cited';
+  /**
+   * `together` joins two items named in the same paragraph somewhere. It is a
+   * reading of the prose, never a claim, and only an administrator is sent it.
+   */
+  relation: GraphEdge['relation'] | 'cited' | 'together';
+  /** For `together`, how many paragraphs and texts name both. */
+  paragraphs?: number;
+  texts?: number;
   /**
    * For a mention, the sentence, and where to read it. The sentence is for the
    * operator alone: it was stored when the text was saved, and may name
@@ -307,7 +315,15 @@ export async function describeGraph(
   ];
   const ids = all.map((node) => node.id);
 
-  const [mentions, citing, events] = await Promise.all([
+  // Only between items the walk already reached: a paragraph naming two of
+  // them draws a line, and never adds a third item to the drawing. Kept to the
+  // administrator, as the stored sentences are, until showing a visitor this
+  // reading of the corpus is a decision somebody has made.
+  const togetherIds = graph.nodes
+    .filter((node) => node.kind !== 'essay' && node.kind !== 'source')
+    .map((node) => node.id);
+
+  const [mentions, citing, events, together] = await Promise.all([
     firstMentions(db, ids, viewer),
     writingCiting(
       db,
@@ -320,6 +336,7 @@ export async function describeGraph(
       viewer,
       200,
     ),
+    isAdmin(viewer) ? namedTogetherAmong(db, togetherIds, viewer) : Promise.resolve([]),
   ]);
 
   const labels = new Map(sources.items.map((source) => [source.id, source.label]));
@@ -380,6 +397,20 @@ export async function describeGraph(
           pages: item.pages,
         })),
       ),
+      ...together.map((pair) => ({
+        source: pair.a,
+        target: pair.b,
+        label: 'Named together',
+        roleTitle: null,
+        period: null,
+        display: `Named together in ${pair.paragraphs} paragraph${pair.paragraphs === 1 ? '' : 's'}`,
+        relation: 'together' as const,
+        context: null,
+        href: null,
+        pages: [],
+        paragraphs: pair.paragraphs,
+        texts: pair.texts,
+      })),
     ],
   };
 }

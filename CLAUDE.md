@@ -194,6 +194,37 @@ is the graph's and nobody else's. Three rules:
   the corpus as routes between named people is a publishing decision nobody has
   made. The read takes a `Viewer` anyway, so moving it out costs no second rule.
 
+**Being named together is counted, never walked.**
+`src/content/named-together.ts` pairs mentions that share a paragraph
+(`from_item_id` and `block_index`) of one text. Three rules:
+
+- The citing text **and** both items are filtered for the viewer. A private
+  chapter naming two public people adds nothing for a visitor; a private person
+  beside a public one is not listed.
+- It never adds an item to a drawing or a route. `describeGraph` draws
+  `together` lines only between nodes `buildGraph` already reached, and the
+  drawing's reachability walk does not follow them. Two people in one paragraph
+  are not connected by it, which is why `connections.ts` does not use it.
+- It is sent to an administrator only: on the drawing, and as "Often named
+  with" in the editor, where "Nothing recorded" marks a pair with no
+  relationship. It points; the operator decides.
+
+**Who reported to whom is read from the records as printed.**
+`src/content/reporting.ts` groups government records by `from_party` and
+`to_party`. Three rules:
+
+- The record is never rewritten. A spelling is folded by `normaliseParty`
+  and grouped under an organization only through `record_party_alias`
+  (migration 0026), which is working data with no visibility column. The
+  organization is filtered on every read, so a visitor sees the spelling, not
+  a private organization's title.
+- Several recipients split on `;` and line breaks, never on commas, which
+  too many agency names contain.
+- A document is dated to the precision of its CSL `issued` date. A range
+  counts only what certainly falls inside it, and a cutoff uses `timingOf`
+  from `connections.ts`, so "December 1989" is neither before nor after 16
+  December.
+
 **The vocabulary is typed, and the typing is a chokepoint too.**
 `relationship_predicate.domain_kinds` and `range_kinds` say which kinds a verb
 joins; migration 0014 seeds them and `/admin/vocabulary` edits them. Three
@@ -1064,6 +1095,8 @@ the properties being asserted actually live.
 | Page layouts, contents, numbering           | `worker/filters/layout.lua`         |
 | Graph traversal with per-hop filtering      | `src/content/graph.ts`              |
 | Routes between two chosen items             | `src/content/connections.ts`        |
+| Items named in the same paragraph           | `src/content/named-together.ts`     |
+| Who reported to whom, party spellings       | `src/content/reporting.ts`          |
 | Sources and details on the graph            | `src/content/graph-details.ts`      |
 | Dates, chronological reads, the band        | `src/content/timeline.ts`           |
 | Path safety, magic bytes, hashing           | `src/files/storage.ts`              |

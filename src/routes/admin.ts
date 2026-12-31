@@ -85,6 +85,7 @@ import { registerAdminArtifactRoutes } from './admin-artifacts.js';
 import { registerAdminManuscriptRoutes } from './admin-manuscripts.js';
 import { registerAdminSearchRoutes } from './admin-search.js';
 import { registerAdminConnectionRoutes } from './admin-connections.js';
+import { registerAdminReportingRoutes } from './admin-reporting.js';
 
 /** The types, each with the fields the form shows for it. */
 const TYPE_CHOICES = {
@@ -274,6 +275,7 @@ export async function registerAdminRoutes(
       registerAdminManuscriptRoutes(admin, context);
       registerAdminSearchRoutes(admin, context);
       registerAdminConnectionRoutes(admin, context);
+      registerAdminReportingRoutes(admin, context);
 
       // --- Sources ---------------------------------------------------------
 

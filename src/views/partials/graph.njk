@@ -75,6 +75,17 @@
     {% endfor %}
   </fieldset>
 
+  {#
+    Lines between items named in the same paragraph of some text. Sent to an
+    administrator only, and hidden here until the script finds some to draw.
+  #}
+  <p id="graph-together" class="graph-together" hidden>
+    <label class="checkbox">
+      <input type="checkbox" autocomplete="off" />
+      Named together: a thin red line between items named in the same paragraph
+    </label>
+  </p>
+
   <p class="graph-item" hidden>
     <label for="graph-item">Details of</label>
     <select id="graph-item" autocomplete="off"></select>

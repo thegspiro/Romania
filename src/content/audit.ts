@@ -49,6 +49,8 @@ export type AuditAction =
   | 'relationship.unpublish'
   // Retyping a verb changes what may be asserted with it from then on.
   | 'predicate.retype'
+  | 'record_party_alias.set'
+  | 'record_party_alias.remove'
   | 'word.import'
   | 'zotero.sync'
   | 'zotero.sync.full'
